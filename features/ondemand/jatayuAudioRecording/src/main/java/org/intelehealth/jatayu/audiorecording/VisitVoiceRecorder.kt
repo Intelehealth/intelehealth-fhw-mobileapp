@@ -42,10 +42,10 @@ import org.json.JSONTokener
  * recording finished offline, or after an app restart) can still be matched back to its visit,
  * and a visit can be recorded more than once.
  *
- * Results are announced in-app through LocalBroadcastManager:
- *  1. [ACTION_RESULT_CAPTURED] as soon as VoiceDoc returns the transcript and section summary;
- *  2. [ACTION_PATIENT_SUMMARY_CAPTURED] right after, with the patient visit summary
- *     (FinalizeResult.shortSummary), when VoiceDoc returned one.
+ * Results are announced in-app through LocalBroadcastManager as [ACTION_RESULT_CAPTURED], as soon
+ * as VoiceDoc returns the transcript and section summary. The patient visit summary
+ * (FinalizeResult.shortSummary) is inside the section summary JSON as [KEY_SHORT_SUMMARY].
+ * ([ACTION_PATIENT_SUMMARY_CAPTURED] is no longer sent.)
  *
  * A visit is "pending" from [stopForVisit] until the app reports the result saved through
  * [onResultSaved] (which announces [ACTION_RESULT_SAVED]), so the visit upload can wait for it.
@@ -64,8 +64,13 @@ object VisitVoiceRecorder {
     const val EXTRA_SESSION_NAME = "sessionName"
     const val EXTRA_SESSION_ID = "sessionId"
     const val EXTRA_TRANSCRIPT = "transcript"
-    /** Section summary as a JSON object string, e.g. {"Vitals":[...],"Family History":[...]}. */
+    /**
+     * Section summary as a JSON object string, e.g. {"Vitals":[...],"Family History":[...]},
+     * with the patient visit summary under [KEY_SHORT_SUMMARY] when VoiceDoc returned one.
+     */
     const val EXTRA_SUMMARY_JSON = "summaryJson"
+    /** Key of the patient visit summary (FinalizeResult.shortSummary) inside [EXTRA_SUMMARY_JSON]. */
+    const val KEY_SHORT_SUMMARY = "patientSummary"
     /** Same as [EXTRA_SUMMARY_JSON] in the consultation's original language. */
     const val EXTRA_ORIGINAL_LANG_SUMMARY_JSON = "originalLangSummaryJson"
     /** Patient visit summary (FinalizeResult.shortSummary). */
@@ -289,8 +294,11 @@ object VisitVoiceRecorder {
         val sessionName = result.name
         val visitUuid = sessionName.substringBefore(NAME_SEPARATOR)
         // The SDK now hands the summary over as JSON text as well; fall back to the map.
-        val summaryJson = result.summaryJson?.takeIf { it.isNotBlank() } ?: toJson(result.summary).toString()
+        val sectionSummaryJson = result.summaryJson?.takeIf { it.isNotBlank() } ?: toJson(result.summary).toString()
         val shortSummary = result.shortSummary
+        // The patient visit summary travels inside the section summary as "shortSummary",
+        // so the whole result is saved together in the obs value.
+        val summaryJson = withShortSummary(sectionSummaryJson, shortSummary)
 
         Timber.d {
             "VoiceDoc: result for visit $visitUuid (session ${result.sessionId}), " +
@@ -306,17 +314,8 @@ object VisitVoiceRecorder {
                 .putExtra(EXTRA_ORIGINAL_LANG_SUMMARY_JSON, toJson(result.originalLangSummary).toString())
         )
 
-        // The patient visit summary now comes inside the result, so it's announced straight away
-        // (receivers save it after the result above, in order).
         if (shortSummary.isNullOrBlank()) {
             Timber.w { "VoiceDoc: result for visit $visitUuid has no patient visit summary (shortSummary)" }
-        } else {
-            broadcast(
-                Intent(ACTION_PATIENT_SUMMARY_CAPTURED)
-                    .putExtra(EXTRA_VISIT_UUID, visitUuid)
-                    .putExtra(EXTRA_SESSION_NAME, sessionName)
-                    .putExtra(EXTRA_PATIENT_SUMMARY_JSON, shortSummary)
-            )
         }
         // Earlier flow: patient summary fetched separately from /api/patient-visit-summary.
        /* scope.launch {
@@ -329,6 +328,17 @@ object VisitVoiceRecorder {
                     .putExtra(EXTRA_PATIENT_SUMMARY_JSON, patientSummary)
             )
         }*/
+    }
+
+    /**
+     * Adds [shortSummary] to the section summary object under [KEY_SHORT_SUMMARY]. If the summary
+     * isn't a JSON object, wraps it as {"summary": <it>, "patientSummary": ...} so nothing is lost.
+     */
+    private fun withShortSummary(summaryJson: String, shortSummary: String?): String {
+        if (shortSummary.isNullOrBlank()) return summaryJson
+        val obj = runCatching { JSONObject(summaryJson) }.getOrNull()
+            ?: JSONObject().put("summary", runCatching { JSONTokener(summaryJson).nextValue() }.getOrNull() ?: summaryJson)
+        return obj.put(KEY_SHORT_SUMMARY, shortSummary).toString()
     }
 
     /**

@@ -170,6 +170,7 @@ import org.intelehealth.app.services.DownloadService;
 import org.intelehealth.app.shared.BaseActivity;
 import org.intelehealth.app.syncModule.SyncUtils;
 import org.intelehealth.jatayu.audiorecording.VisitVoiceRecorder;
+import org.intelehealth.jatayu.audiorecording.debug.JatayuResultViewer; // TEMP Jatayu debug viewer
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.intelehealth.app.ui.billgeneration.models.BillDetails;
 import org.intelehealth.app.ui.patient.activity.PatientRegistrationActivity;
@@ -3030,6 +3031,7 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
         });
 
         // Bottom Buttons - end
+        setUpJatayuDebugViewer(); // TEMP Jatayu debug viewer
         refresh.setOnClickListener(v -> {
             syncNow(VisitSummaryActivity_New.this, refresh, syncAnimator);
         });
@@ -3567,6 +3569,36 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
             uploadButton.setAlpha(1f);
         }
     }*/
+
+    // TEMP Jatayu debug viewer - start. Remove together with JatayuResultViewer and btn_jatayu_debug.
+    private void setUpJatayuDebugViewer() {
+        View btn = findViewById(R.id.btn_jatayu_debug);
+        if (btn == null || !VisitVoiceRecorder.isEnabled()) return;
+        btn.setVisibility(View.VISIBLE);
+        btn.setOnClickListener(v -> new Thread(() -> {
+            String value = null, comments = null;
+            try (Cursor c = IntelehealthApplication.inteleHealthDatabaseHelper.getReadableDatabase().rawQuery(
+                    "SELECT o.value, o.comments FROM tbl_obs o JOIN tbl_encounter e ON o.encounteruuid = e.uuid"
+                            + " WHERE e.visituuid = ? AND e.encounter_type_uuid = ? AND o.conceptuuid = ?"
+                            + " AND IFNULL(o.voided, '0') = '0' ORDER BY o.modified_date DESC LIMIT 1",
+                    new String[]{visitUuid, UuidDictionary.ENCOUNTER_ADULTINITIAL,
+                            UuidDictionary.PATIENT_HW_TALK_AUDIO_SUMMARY_CONCEPT_UUID})) {
+                if (c.moveToFirst()) {
+                    value = c.getString(0);
+                    comments = c.getString(1);
+                }
+            } catch (Exception e) {
+                Logger.logE(TAG, "Jatayu debug viewer: obs read failed", e);
+            }
+            String finalValue = value, finalComments = comments;
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed())
+                    JatayuResultViewer.show(VisitSummaryActivity_New.this, visitUuid, finalValue, finalComments);
+            });
+        }).start());
+    }
+    // TEMP Jatayu debug viewer - end
+
     /** Longest the visit upload waits for this visit's Jatayu VoiceDoc result to be saved. */
     private static final long VOICEDOC_RESULT_WAIT_MS = 60_000L;
 
