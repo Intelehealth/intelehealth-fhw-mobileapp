@@ -185,6 +185,11 @@ public class NcdEligibilityFragment extends Fragment {
                 Toast.makeText(getActivity(), R.string.ncd_answer_all_questions, Toast.LENGTH_SHORT).show();
                 return;
             }
+            // A changed multi-choice answer counts only after its Submit
+            if (question.isMultiChoice() && !question.isDataCaptured()) {
+                Toast.makeText(getActivity(), R.string.please_submit_to_proceed_next_step, Toast.LENGTH_SHORT).show();
+                return;
+            }
             String answerId = selected.get(0).getId();
             switch (question.getId()) {
                 case PREGNANCY:
@@ -199,6 +204,11 @@ public class NcdEligibilityFragment extends Fragment {
                     // DM, HTN or Both needs at least one medicine photo
                     if (INPUT_TYPE_CAMERA.equals(selected.get(0).getInputType()) && !hasPhoto) {
                         Toast.makeText(getActivity(), R.string.ncd_add_medicine_photo, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    // Photos count only after Upload, as in Physical Examination
+                    if (INPUT_TYPE_CAMERA.equals(selected.get(0).getInputType()) && !question.isImageUploaded()) {
+                        Toast.makeText(getActivity(), R.string.image_upload_pending_alert, Toast.LENGTH_SHORT).show();
                         return;
                     }
                     state.setKnownCaseOptionId(answerId);
