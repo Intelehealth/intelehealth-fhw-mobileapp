@@ -24,6 +24,7 @@
             android:layout_weight="1"
             android:background="@drawable/bg_ncd_back_button"
             android:stateListAnimator="@null"
+            android:letterSpacing="0"
             android:lineHeight="@dimen/button_skip_line_height"
             android:paddingStart="@dimen/common_button_padding_left"
             android:paddingTop="@dimen/common_button_padding_top"
@@ -45,7 +46,9 @@
             android:background="@drawable/ui2_common_primary_bg"
             android:drawableEnd="@drawable/ui2_ic_baseline_arrow_forward_24"
             android:drawableTint="@color/iconTintWhite"
+            android:letterSpacing="0"
             android:lineHeight="@dimen/button_skip_line_height"
+            android:maxLines="1"
             android:paddingStart="@dimen/common_button_padding_left"
             android:paddingTop="@dimen/common_button_padding_top"
             android:paddingEnd="@dimen/common_button_padding_right"
@@ -54,6 +57,10 @@
             android:textAllCaps="false"
             android:textColor="@color/white"
             android:textSize="@dimen/common_button_text_size"
+            app:autoSizeMaxTextSize="@dimen/common_button_text_size"
+            app:autoSizeMinTextSize="12sp"
+            app:autoSizeStepGranularity="1sp"
+            app:autoSizeTextType="uniform"
             app:fontFamily="@font/lato_bold" />
     </LinearLayout>
 
