@@ -1487,6 +1487,39 @@ public class PatientsDAO extends BaseDao {
 
     }
 
+    /**
+     * NAS-1752 one-time repair. Consent recorded for an existing patient used to be saved after that
+     * patient had already been pushed and marked synced, and the push selects patients by
+     * tbl_patient.sync alone, so those consent rows never left the tablet. Marks every patient that
+     * still holds a Patient_Consent / ABDM_Consent row the server has not confirmed (attribute
+     * sync still 0/false) as unsynced, so the next push sends the patient with its consent.
+     *
+     * The push never marks attribute rows synced (only a later pull does), so this also re-sends some
+     * patients whose consent already reached the server. That costs one extra push each and is
+     * harmless.
+     *
+     * @return the number of patients marked unsynced
+     */
+    public int markPatientsWithUnsyncedConsentAsUnsynced() throws DAOException {
+        SQLiteDatabase db = IntelehealthApplication.inteleHealthDatabaseHelper.getWritableDatabase();
+        ContentValues values = new ContentValues();
+        values.put("sync", false);
+        String whereClause = "LOWER(sync) NOT IN ('0', 'false') AND (voided = '0' OR voided IS NULL) AND uuid IN (" +
+                "SELECT patientuuid FROM tbl_patient_attribute " +
+                "WHERE person_attribute_type_uuid IN (?, ?) AND LOWER(sync) IN ('0', 'false'))";
+        db.beginTransaction();
+        try {
+            int updated = db.update("tbl_patient", values, whereClause,
+                    new String[]{UuidDictionary.PATIENT_CONSENT, UuidDictionary.ABDM_CONSENT});
+            db.setTransactionSuccessful();
+            return updated;
+        } catch (SQLException e) {
+            throw new DAOException(e.getMessage(), e);
+        } finally {
+            db.endTransaction();
+        }
+    }
+
     public HouseholdSurveyModel retrievePatientHouseholdSurveyAttributes(String patientUuid) {
         Timber.tag("devkz").d("retrievePatientHouseholdSurveyAttributes");
         SQLiteDatabase db = IntelehealthApplication.inteleHealthDatabaseHelper.getWritableDatabase();

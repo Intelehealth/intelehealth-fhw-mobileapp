@@ -50,6 +50,7 @@ public class SessionManager {
     private static final String LAST_SYNC_TIME_AGO = "LAST_SYNC_TIME_AGO";
     private static final String PULL_SYNC_FINISHED = "pullsyncfinished";
     private static final String PUSH_SYNC_FINISHED = "pushsyncfinished";
+    private static final String STUCK_CONSENT_RESYNC_DONE = "stuck_consent_resync_done";
     private static final String MIND_MAP_SERVER_URL = "mindmapurl";
     private static final String RETURNING_USER = "returninguser";
     private static final String VISIT_SUMMARY = "visit_summary";
@@ -457,6 +458,16 @@ public class SessionManager {
 
     public void setPullSyncFinished(Boolean syncFinished) {
         editor.putBoolean(PULL_SYNC_FINISHED, syncFinished);
+        editor.commit();
+    }
+
+    /** NAS-1752: whether the one-time re-sync of consent stuck on this tablet has already run. */
+    public boolean isStuckConsentResyncDone() {
+        return pref.getBoolean(STUCK_CONSENT_RESYNC_DONE, false);
+    }
+
+    public void setStuckConsentResyncDone(boolean done) {
+        editor.putBoolean(STUCK_CONSENT_RESYNC_DONE, done);
         editor.commit();
     }
 

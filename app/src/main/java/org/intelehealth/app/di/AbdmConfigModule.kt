@@ -16,7 +16,6 @@ import org.intelehealth.app.BuildConfig
 import org.intelehealth.app.database.dao.ImagesDAO
 import org.intelehealth.app.database.dao.PatientsDAO
 import org.intelehealth.app.models.dto.PatientDTO
-import org.intelehealth.app.syncModule.SyncUtils
 import org.intelehealth.app.utilities.AbhaPhotoUtils
 import org.intelehealth.app.utilities.SessionManager
 import org.intelehealth.app.utilities.bifurcateAbhaAddress
@@ -130,10 +129,10 @@ object AbdmConfigModule {
          * Only the street line is taken from the compared address. The village, district and state
          * hierarchy stays as recorded locally — see updatePatientAfterAbhaComparison for why.
          *
-         * A successful merge pushes straight away. The write marks the row unsynced but nothing else on
-         * this route would carry it up: unlike registration, which syncs at the end of createNewPatient
-         * and updatePatient, compare ends at Patient Details, so the linked ABHA would otherwise wait
-         * for the next scheduled sync.
+         * No sync is started here. The write marks the row unsynced, and the host writes this
+         * patient's consent (PersonalConsentActivity.recordConsentForExistingPatient) as soon as the
+         * compare result returns, then requests the sync itself. Syncing here pushed the patient
+         * before the consent rows existed and marked it synced, so the consent never went up.
          */
         override suspend fun savePatientAfterComparison(record: LocalPatientRecord): Boolean =
             withContext(Dispatchers.IO) {
@@ -161,7 +160,6 @@ object AbdmConfigModule {
                             ImagesDAO().updatePatientProfileImages(path, record.uuid)
                         }
                     }
-                    runCatching { SyncUtils().syncBackground() }
                 }
                 saved
             }

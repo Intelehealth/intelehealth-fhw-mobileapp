@@ -64,6 +64,7 @@ class OptimizedSyncDao {
     fun periodicSync(): Boolean {
         val sessionManager = SessionManager(appContext)
 
+        resyncStuckConsentOnce(sessionManager)
         val pushSuccess = pushDataApiPeriodicSync()
         val pullSuccess = pullDataBackgroundSync(appContext)
 
@@ -78,6 +79,23 @@ class OptimizedSyncDao {
         enqueuePostSyncBroadcasts()
 
         return pushSuccess && pullSuccess
+    }
+
+    /**
+     * NAS-1752 one-time repair, run before the first push after this release. Consent saved for an
+     * existing patient by older builds can sit on the tablet while the patient is marked synced, and
+     * the push skips synced patients, so that consent never went up. Flagging those patients unsynced
+     * here lets the push that follows send them with their consent.
+     *
+     * The done flag is set once the patients are flagged, not when the push succeeds: a failed push
+     * leaves them unsynced, so a later sync still sends them. A failure to flag leaves the done flag
+     * unset, so the next sync tries again.
+     */
+    private fun resyncStuckConsentOnce(sessionManager: SessionManager) {
+        if (sessionManager.isStuckConsentResyncDone) return
+        runCatching { PatientsDAO().markPatientsWithUnsyncedConsentAsUnsynced() }
+            .onSuccess { sessionManager.setStuckConsentResyncDone(true) }
+            .onFailure { FirebaseCrashlytics.getInstance().recordException(it) }
     }
 
     /**

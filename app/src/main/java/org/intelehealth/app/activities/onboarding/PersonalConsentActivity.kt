@@ -30,6 +30,7 @@ import org.intelehealth.app.activities.patientDetailActivity.PatientDetailActivi
 import org.intelehealth.app.app.AppConstants
 import org.intelehealth.app.database.dao.PatientsDAO
 import org.intelehealth.app.models.dto.PatientAttributesDTO
+import org.intelehealth.app.syncModule.SyncUtils
 import org.intelehealth.app.ui.patient.activity.PatientRegistrationActivity
 import org.intelehealth.app.utilities.ConfigUtils
 import org.intelehealth.app.utilities.ConsentUtils
@@ -270,7 +271,13 @@ class PersonalConsentActivity : AppCompatActivity(), WebViewStatus {
                     value = abdmConsentValue
                 })
             }
-            PatientsDAO().insertPatientAttributes(attributes)
+            val patientsDAO = PatientsDAO()
+            patientsDAO.insertPatientAttributes(attributes)
+            // The push selects patients by tbl_patient.sync alone and only then sends their
+            // attributes, so a consent row written for an already-synced patient would never go up
+            // on its own. Flag the patient unsynced after the rows exist, then ask for a sync.
+            patientsDAO.updatePatientSyncValue(patientUuid)
+            SyncUtils().syncBackground()
             // TODO(NAS-1752): temporary QA logging, remove once consent testing is done.
             CustomLog.d(
                 "NAS1752", "consent stored for existing patient - patientUuid=$patientUuid " +
