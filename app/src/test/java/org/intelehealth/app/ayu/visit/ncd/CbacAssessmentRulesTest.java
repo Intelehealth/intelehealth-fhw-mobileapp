@@ -72,11 +72,18 @@ public class CbacAssessmentRulesTest {
     }
 
     @Test
-    public void waistMustBeWithin40To200() {
+    public void waistMustBeWithin40To250() {
         assertNull(CbacAssessmentRules.parseWaistCm("39.9"));
         assertEquals(40.0, CbacAssessmentRules.parseWaistCm("40"), 0);
-        assertEquals(200.0, CbacAssessmentRules.parseWaistCm("200"), 0);
-        assertNull(CbacAssessmentRules.parseWaistCm("200.1"));
+        assertEquals(200.1, CbacAssessmentRules.parseWaistCm("200.1"), 0);
+        assertEquals(250.0, CbacAssessmentRules.parseWaistCm("250"), 0);
+        assertNull(CbacAssessmentRules.parseWaistCm("250.1"));
+    }
+
+    @Test
+    public void waistAbove200TakesTheTopBand() {
+        assertEquals(2, CbacAssessmentRules.waistBand("M", 230));
+        assertEquals(2, CbacAssessmentRules.waistBand("F", 230));
     }
 
     @Test

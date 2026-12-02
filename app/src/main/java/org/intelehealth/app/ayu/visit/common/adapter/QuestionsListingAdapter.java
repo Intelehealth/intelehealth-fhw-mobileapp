@@ -22,6 +22,7 @@ import android.widget.CalendarView;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.RelativeLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -30,6 +31,7 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.core.widget.TextViewCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -187,6 +189,18 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
     public void setRootNodeIndex(int rootIndex) {
         CustomLog.v(TAG, "setRootNodeIndex()");
         mRootIndex = rootIndex;
+    }
+
+    // Live check for decimal fields: the error to show under the field, or null when the value is fine
+    public interface DecimalInputCheck {
+        String errorFor(String typedValue);
+    }
+
+    // Off unless a screen sets it, so other protocols keep today's decimal fields
+    private DecimalInputCheck mDecimalInputCheck;
+
+    public void setDecimalInputCheck(DecimalInputCheck check) {
+        mDecimalInputCheck = check;
     }
 
     public void setAssociateSymptomNestedQueryFlag(boolean isAssociateSymptom) {
@@ -2611,6 +2625,13 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
             public void onClick(View view) {
                 if (editText.getText().toString().trim().isEmpty()) {
                     Toast.makeText(mContext, mContext.getString(R.string.please_enter_the_value), Toast.LENGTH_SHORT).show();
+                } else if (isDecimalAllowed && mDecimalInputCheck != null
+                        && mDecimalInputCheck.errorFor(editText.getText().toString().trim()) != null) {
+                    // Out-of-range value: not taken, no tick; the screen says why
+                    node.setDataCaptured(false);
+                    holder.node.setDataCaptured(false);
+                    AdapterUtils.setToDefault(submitButton);
+                    mOnItemSelection.onSelect(node, index, false, null);
                 } else {
                     if (!editText.getText().toString().equalsIgnoreCase("")) {
                         if (node.getLanguage().contains("_")) {
@@ -2663,6 +2684,7 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
         // Decimal fields use the option text as the hint, e.g. "Enter value"
         String hint = isDecimalAllowed ? node.findDisplay() : null;
         editText.setHint(hint == null || hint.isEmpty() ? mContext.getString(R.string.describe_hint_txt) : hint);
+        if (isDecimalAllowed && mDecimalInputCheck != null) addDecimalInputError(view, editText, submitButton, skipButton);
         /*if (node.isDataCaptured() && node.isDataCaptured()) {
             submitButton.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_baseline_check_24_white, 0, 0, 0);
         } else {
@@ -2673,6 +2695,43 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
             skipButton.setVisibility(View.GONE);
         holder.singleComponentContainer.addView(view);
         holder.singleComponentContainer.setVisibility(View.VISIBLE);
+    }
+
+    // Red message under a decimal field, as on Diagnostics, updated while typing; the buttons sit below it
+    private void addDecimalInputError(View view, EditText editText, Button submitButton, Button skipButton) {
+        TextView errorView = new TextView(mContext);
+        errorView.setId(View.generateViewId());
+        TextViewCompat.setTextAppearance(errorView, R.style.registr_error_msg);
+        errorView.setTextColor(ContextCompat.getColor(mContext, R.color.red));
+        RelativeLayout.LayoutParams errorParams = new RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        errorParams.addRule(RelativeLayout.BELOW, R.id.actv_reasons);
+        errorParams.addRule(RelativeLayout.ALIGN_PARENT_END);
+        errorParams.topMargin = mContext.getResources().getDimensionPixelSize(R.dimen.hamburger_margin_start);
+        ((RelativeLayout) view).addView(errorView, errorParams);
+        // A gone message is skipped, so the buttons stay right under the field when the value is fine
+        ((RelativeLayout.LayoutParams) submitButton.getLayoutParams()).addRule(RelativeLayout.BELOW, errorView.getId());
+        ((RelativeLayout.LayoutParams) skipButton.getLayoutParams()).addRule(RelativeLayout.BELOW, errorView.getId());
+        Runnable showError = () -> {
+            String error = mDecimalInputCheck.errorFor(editText.getText().toString().trim());
+            errorView.setText(error);
+            errorView.setVisibility(error == null ? View.GONE : View.VISIBLE);
+        };
+        showError.run();
+        editText.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable editable) {
+                showError.run();
+            }
+        });
     }
 
     // Pre-filled answer (the node's "language") that can't be edited, only confirmed

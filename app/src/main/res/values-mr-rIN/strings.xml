@@ -1647,6 +1647,7 @@
     <string name="cbac_step_title">%1$d/%2$d CBAC</string>
     <string name="cbac_age_years">%1$d वर्षे</string>
     <string name="cbac_enter_valid_waist">कृपया कंबरेचे योग्य माप cm मध्ये टाका</string>
+    <string name="cbac_waist_range_error">कंबरेचे माप %1$s ते %2$s cm दरम्यान असावे</string>
     <string name="cbac_score">CBAC गुण</string>
     <string name="cbac_view_result">निकाल पहा</string>
     <string name="cbac_high_risk_title">NCD तपासणी सुरू ठेवा</string>

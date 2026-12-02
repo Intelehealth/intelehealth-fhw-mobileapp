@@ -1889,6 +1889,7 @@
     <string name="cbac_step_title">%1$d/%2$d CBAC</string>
     <string name="cbac_age_years">%1$d Years</string>
     <string name="cbac_enter_valid_waist">Please enter a valid waist measurement in cm</string>
+    <string name="cbac_waist_range_error">Waist measurement should be in between %1$s and %2$s cm</string>
     <string name="cbac_score">CBAC Score</string>
     <string name="cbac_view_result">View result</string>
     <string name="cbac_high_risk_title">Continue NCD screening</string>
