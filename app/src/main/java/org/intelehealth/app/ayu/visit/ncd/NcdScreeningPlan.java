@@ -38,13 +38,12 @@ public final class NcdScreeningPlan {
     public static NcdScreeningPlan of(NcdEligibilityRules.Result result, String knownCaseOptionId, Integer cbacScore) {
         if (result == NcdEligibilityRules.Result.URGENT) return new NcdScreeningPlan(SkipReason.URGENT, SkipReason.URGENT);
         if (result == NcdEligibilityRules.Result.NOT_ELIGIBLE) return new NcdScreeningPlan(SkipReason.NOT_ELIGIBLE, SkipReason.NOT_ELIGIBLE);
-        // A known case skips its own screening whatever the CBAC score
-        if (NcdEligibilityRules.KNOWN_CASE_DM.equals(knownCaseOptionId)) return new NcdScreeningPlan(SkipReason.KNOWN_DM, null);
-        if (NcdEligibilityRules.KNOWN_CASE_HTN.equals(knownCaseOptionId)) return new NcdScreeningPlan(null, SkipReason.KNOWN_HTN);
-        if (cbacScore != null && !CbacAssessmentRules.isHighRisk(cbacScore)) {
-            return new NcdScreeningPlan(SkipReason.LOW_CBAC_SCORE, SkipReason.LOW_CBAC_SCORE);
-        }
-        return new NcdScreeningPlan(null, null);
+        SkipReason lowScore = cbacScore != null && !CbacAssessmentRules.isHighRisk(cbacScore)
+                ? SkipReason.LOW_CBAC_SCORE : null;
+        // A known case skips its own screening; the other one needs a CBAC score above 4, like a new case
+        if (NcdEligibilityRules.KNOWN_CASE_DM.equals(knownCaseOptionId)) return new NcdScreeningPlan(SkipReason.KNOWN_DM, lowScore);
+        if (NcdEligibilityRules.KNOWN_CASE_HTN.equals(knownCaseOptionId)) return new NcdScreeningPlan(lowScore, SkipReason.KNOWN_HTN);
+        return new NcdScreeningPlan(lowScore, lowScore);
     }
 
     public SkipReason getDmSkipReason() {

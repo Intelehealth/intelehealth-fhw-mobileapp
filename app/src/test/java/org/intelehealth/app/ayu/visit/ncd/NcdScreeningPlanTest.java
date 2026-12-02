@@ -60,8 +60,8 @@ public class NcdScreeningPlanTest {
     }
 
     @Test
-    public void knownDmShowsOnlyHtnWhateverTheScore() {
-        for (int score : new int[]{2, 4, 5, 12}) {
+    public void knownDmAbove4ShowsOnlyHtn() {
+        for (int score : new int[]{5, 12}) {
             NcdScreeningPlan plan = NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_DM, score);
             assertTrue(plan.isHidden(DM));
             assertFalse(plan.isHidden(HTN));
@@ -70,13 +70,37 @@ public class NcdScreeningPlanTest {
     }
 
     @Test
-    public void knownHtnShowsOnlyDmWhateverTheScore() {
-        for (int score : new int[]{2, 4, 5, 12}) {
+    public void knownDmWithScore4OrLessHidesBoth() {
+        for (int score : new int[]{1, 4}) {
+            NcdScreeningPlan plan = NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_DM, score);
+            assertEquals(SkipReason.KNOWN_DM, plan.getDmSkipReason());
+            assertEquals(SkipReason.LOW_CBAC_SCORE, plan.getHtnSkipReason());
+        }
+    }
+
+    @Test
+    public void knownHtnAbove4ShowsOnlyDm() {
+        for (int score : new int[]{5, 12}) {
             NcdScreeningPlan plan = NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_HTN, score);
             assertFalse(plan.isHidden(DM));
             assertTrue(plan.isHidden(HTN));
             assertEquals(SkipReason.KNOWN_HTN, plan.getHtnSkipReason());
         }
+    }
+
+    @Test
+    public void knownHtnWithScore4OrLessHidesBoth() {
+        for (int score : new int[]{1, 4}) {
+            NcdScreeningPlan plan = NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_HTN, score);
+            assertEquals(SkipReason.LOW_CBAC_SCORE, plan.getDmSkipReason());
+            assertEquals(SkipReason.KNOWN_HTN, plan.getHtnSkipReason());
+        }
+    }
+
+    @Test
+    public void knownCaseWithoutScoreStillOffersTheOther() {
+        assertFalse(NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_DM, null).isHidden(HTN));
+        assertFalse(NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_HTN, null).isHidden(DM));
     }
 
     @Test
