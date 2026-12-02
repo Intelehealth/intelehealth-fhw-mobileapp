@@ -34,6 +34,16 @@ public class NcdScreeningPlanTest {
     }
 
     @Test
+    public void belowScreeningAgeHidesBothAndKeepsOtherProtocols() {
+        NcdScreeningPlan plan = NcdScreeningPlan.belowScreeningAge();
+        assertTrue(plan.isHidden(DM));
+        assertTrue(plan.isHidden(HTN));
+        assertFalse(plan.isHidden("Fever"));
+        assertEquals(SkipReason.BELOW_SCREENING_AGE, plan.getDmSkipReason());
+        assertEquals(SkipReason.BELOW_SCREENING_AGE, plan.getHtnSkipReason());
+    }
+
+    @Test
     public void urgentHidesBoth() {
         NcdScreeningPlan plan = NcdScreeningPlan.of(Result.URGENT, "NCD_KNOWN_CASE_NONE", null);
         assertTrue(plan.isHidden(DM));
