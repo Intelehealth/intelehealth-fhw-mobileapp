@@ -9,9 +9,13 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.IntentCompat
 import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.github.ajalt.timberkt.Timber
 import com.google.gson.Gson
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.intelehealth.abdm.result.AbdmOutcomes
 import org.intelehealth.abdm.result.AbdmResult
 import org.intelehealth.app.abha.AbhaAvailability
@@ -78,7 +82,21 @@ class PatientOtherInfoFragment : BasePatientFragment(R.layout.fragment_patient_o
         Timber.d { Gson().toJson(patient) }
         binding.patient = patient
         binding.isEditMode = patientViewModel.isEditMode
+        bindAbhaAvailability()
         fetchPersonalInfoConfig()
+    }
+
+    /**
+     * Shows the ABHA number/address fields only when ABHA is shipped in this build and switched on
+     * by `abha_section`. Until the flag is read the fields stay hidden (abhaEnabled is null).
+     */
+    private fun bindAbhaAvailability() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val enabled = withContext(Dispatchers.IO) {
+                AbhaAvailability.enabledFeature(requireContext().applicationContext) != null
+            }
+            binding.abhaEnabled = enabled
+        }
     }
 
     private fun fetchPersonalInfoConfig() {

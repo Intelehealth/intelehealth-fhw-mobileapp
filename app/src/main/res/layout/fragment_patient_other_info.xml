@@ -20,6 +20,11 @@
             name="isEditMode"
             type="Boolean" />
 
+        <!-- ABHA shipped in this build and switched on by `abha_section`; set by the fragment. -->
+        <variable
+            name="abhaEnabled"
+            type="Boolean" />
+
     </data>
 
     <androidx.constraintlayout.widget.ConstraintLayout
@@ -666,6 +671,8 @@
                   pushed to the server as patient identifiers, and must never diverge from it.
                   Visibility is bound to the patient record rather than set from the fragment, so it
                   works identically for a fresh ABHA registration and for editing a linked patient.
+                  Hidden when ABHA is off (abhaEnabled), and when the value is the server's "NA"
+                  placeholder for a patient without ABHA.
                 -->
                 <LinearLayout
                     android:id="@+id/llAbhaNumber"
@@ -673,7 +680,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/std_12dp"
                     android:orientation="vertical"
-                    android:visibility="@{patient.abhaNumber != null &amp;&amp; !patient.abhaNumber.empty ? View.VISIBLE : View.GONE}"
+                    android:visibility="@{safeUnbox(abhaEnabled) &amp;&amp; patient.abhaNumber != null &amp;&amp; !patient.abhaNumber.empty &amp;&amp; !`NA`.equalsIgnoreCase(patient.abhaNumber) ? View.VISIBLE : View.GONE}"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintStart_toStartOf="parent"
                     app:layout_constraintTop_toBottomOf="@id/llDepartment"
@@ -715,7 +722,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/std_12dp"
                     android:orientation="vertical"
-                    android:visibility="@{patient.abhaAddress != null &amp;&amp; !patient.abhaAddress.empty ? View.VISIBLE : View.GONE}"
+                    android:visibility="@{safeUnbox(abhaEnabled) &amp;&amp; patient.abhaAddress != null &amp;&amp; !patient.abhaAddress.empty &amp;&amp; !`NA`.equalsIgnoreCase(patient.abhaAddress) ? View.VISIBLE : View.GONE}"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintStart_toStartOf="parent"
                     app:layout_constraintTop_toBottomOf="@id/llAbhaNumber"
