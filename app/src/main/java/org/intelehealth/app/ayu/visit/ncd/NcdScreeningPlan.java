@@ -1,5 +1,8 @@
 package org.intelehealth.app.ayu.visit.ncd;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Which DM/HTN screening protocols the NCD result leaves at Visit reason (no Android code, so it is unit tested).
  * Skipped ones are hidden; the others stay for the health worker to choose. Rules signed off by the PO.
@@ -58,5 +61,13 @@ public final class NcdScreeningPlan {
         if (DM_SCREENING.equalsIgnoreCase(protocolName)) return dmSkipReason != null;
         if (HTN_SCREENING.equalsIgnoreCase(protocolName)) return htnSkipReason != null;
         return false;
+    }
+
+    // NCD: the DM/HTN screening protocols that stay visible at Visit reason (Diabetes first); Visit reason pre-selects and locks these
+    public List<String> offeredScreenings() {
+        List<String> offered = new ArrayList<>();
+        if (dmSkipReason == null) offered.add(DM_SCREENING);
+        if (htnSkipReason == null) offered.add(HTN_SCREENING);
+        return offered;
     }
 }

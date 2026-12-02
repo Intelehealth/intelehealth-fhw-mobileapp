@@ -9,6 +9,9 @@ import org.intelehealth.app.ayu.visit.ncd.NcdEligibilityRules.Result;
 import org.intelehealth.app.ayu.visit.ncd.NcdScreeningPlan.SkipReason;
 import org.junit.Test;
 
+import java.util.Arrays;
+import java.util.Collections;
+
 // One test per row of the NAS-1861 decision table
 public class NcdScreeningPlanTest {
 
@@ -129,6 +132,36 @@ public class NcdScreeningPlanTest {
         NcdScreeningPlan plan = NcdScreeningPlan.of(Result.ELIGIBLE, "NCD_KNOWN_CASE_NONE", null);
         assertFalse(plan.isHidden(DM));
         assertFalse(plan.isHidden(HTN));
+    }
+
+    @Test
+    public void newCaseAbove4OffersBothDmFirst() {
+        for (String knownCase : new String[]{"NCD_KNOWN_CASE_NONE", "NCD_KNOWN_CASE_VAGUE"}) {
+            assertEquals(Arrays.asList(DM, HTN), NcdScreeningPlan.of(Result.ELIGIBLE, knownCase, 5).offeredScreenings());
+        }
+    }
+
+    @Test
+    public void knownCaseAbove4OffersOnlyTheOther() {
+        assertEquals(Collections.singletonList(HTN),
+                NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_DM, 5).offeredScreenings());
+        assertEquals(Collections.singletonList(DM),
+                NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_HTN, 5).offeredScreenings());
+    }
+
+    @Test
+    public void nothingOfferedWhenBothAreHidden() {
+        NcdScreeningPlan[] plans = {
+                NcdScreeningPlan.of(Result.ELIGIBLE, "NCD_KNOWN_CASE_NONE", 4),
+                NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_DM, 4),
+                NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_HTN, 1),
+                NcdScreeningPlan.of(Result.NOT_ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_BOTH, null),
+                NcdScreeningPlan.of(Result.URGENT, "NCD_KNOWN_CASE_NONE", null),
+                NcdScreeningPlan.consentDeclined(),
+                NcdScreeningPlan.ncdSwitchedOff(),
+                NcdScreeningPlan.belowScreeningAge()
+        };
+        for (NcdScreeningPlan plan : plans) assertTrue(plan.offeredScreenings().isEmpty());
     }
 
     @Test

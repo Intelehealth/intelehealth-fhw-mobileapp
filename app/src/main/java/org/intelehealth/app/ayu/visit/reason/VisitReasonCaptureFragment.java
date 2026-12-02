@@ -84,6 +84,8 @@ public class VisitReasonCaptureFragment extends Fragment {
     private List<ReasonData> mRawReasonDataList = new ArrayList<>();
     // DM/HTN screenings the NCD result skips are left out of the list and the search; null without NCD
     private NcdScreeningPlan mNcdScreeningPlan;
+    // NCD: the DM/HTN screenings the plan leaves are pre-selected and locked; empty outside the NCD flow
+    private final List<String> mLockedReasonNames = new ArrayList<>();
     private boolean mIsEditMode = false;
     private Button btnCancel, btnSubmit;
 
@@ -317,6 +319,8 @@ public class VisitReasonCaptureFragment extends Fragment {
                 }
             });
             recyclerView.setAdapter(mReasonListingAdapter);
+            // NCD: pre-select the offered DM/HTN screenings once the list is ready
+            preselectNcdScreenings();
 
             btnCancel = view.findViewById(R.id.btn_cancel);
             btnSubmit = view.findViewById(R.id.btn_submit);
@@ -337,6 +341,26 @@ public class VisitReasonCaptureFragment extends Fragment {
                 }
             }
         });
+    }
+
+    // NCD: select the DM/HTN screenings the patient is offered, as a tap would, and lock them
+    private void preselectNcdScreenings() {
+        // No NCD result (non-NCD flow): nothing is pre-selected
+        if (mNcdScreeningPlan == null) return;
+        mLockedReasonNames.clear();
+        for (String name : mNcdScreeningPlan.offeredScreenings()) {
+            if (!mFinalEnabledMMList.contains(name)) continue;
+            for (ReasonData data : mRawReasonDataList) {
+                if (!data.getReasonName().equals(name)) continue;
+                data.setSelected(true);
+                if (!mSelectedComplains.contains(data)) mSelectedComplains.add(data);
+                mLockedReasonNames.add(name);
+                break;
+            }
+        }
+        if (mLockedReasonNames.isEmpty()) return;
+        mReasonListingAdapter.refresh(mVisitReasonItemList);
+        showSelectedComplains();
     }
 
     private void showSelectedComplains() {
@@ -379,6 +403,8 @@ public class VisitReasonCaptureFragment extends Fragment {
                 showSelectedComplains();
             }
         });
+        // NCD: the pre-selected DM/HTN screening protocols chips locked, shown without the remove icon
+        reasonChipsGridAdapter.setLockedNames(mLockedReasonNames);
         mSelectedComplainRecyclerView.setAdapter(reasonChipsGridAdapter);
 
         /*for (String value : mSelectedComplains) {
