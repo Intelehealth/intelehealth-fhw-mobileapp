@@ -61,6 +61,10 @@ class PatientPersonalInfoFragment :
     BasePatientFragment(R.layout.fragment_patient_personal_info_old_design) {
     private lateinit var binding: FragmentPatientPersonalInfoOldDesignBinding
     var selectedDate = Calendar.getInstance().timeInMillis
+
+    // Last picked age and its DOB: a DOB reads 30/31 days back as a month, so keep the picked age
+    private var pickedAge: Triple<Int, Int, Int>? = null
+    private var pickedAgeDob: String? = null
     private val permissionRegistry by lazy {
         PermissionRegistry(requireContext(), requireActivity().activityResultRegistry)
     }
@@ -84,10 +88,10 @@ class PatientPersonalInfoFragment :
                 dialogBinding.dialog2NumbersUnit.maxValue = 12
                 dialogBinding.dialog3NumbersUnit.minValue = 0
                 dialogBinding.dialog3NumbersUnit.maxValue = 31
-                val period = getAgePeriod()
-                dialogBinding.dialog2NumbersQuantity.value = period.years
-                dialogBinding.dialog2NumbersUnit.value = period.months
-                dialogBinding.dialog3NumbersUnit.value = period.days
+                val (years, months, days) = currentAge()
+                dialogBinding.dialog2NumbersQuantity.value = years
+                dialogBinding.dialog2NumbersUnit.value = months
+                dialogBinding.dialog3NumbersUnit.value = days
             }.create().also { dialog ->
 
                 dialog.window?.let {
@@ -113,12 +117,24 @@ class PatientPersonalInfoFragment :
     private fun bindAgeAndDobValue(year: Int, month: Int, days: Int) {
         bindAgeValue(year, month, days)
 
+        // Days, then months, then years: the reverse of getAgePeriod, so the DOB reads back as the same age
         Calendar.getInstance().apply {
-            add(Calendar.YEAR, -year)
-            add(Calendar.MONTH, -month)
             add(Calendar.DAY_OF_MONTH, -days)
+            add(Calendar.MONTH, -month)
+            add(Calendar.YEAR, -year)
         }.also { bindDobValue(it) }
+
+        pickedAge = Triple(year, month, days)
+        pickedAgeDob = selectedDobText()
     }
+
+    // The picked age while its DOB is unchanged, else the age counted from the DOB
+    private fun currentAge(): Triple<Int, Int, Int> =
+        pickedAge?.takeIf { pickedAgeDob == selectedDobText() }
+            ?: getAgePeriod().let { Triple(it.years, it.months, it.days) }
+
+    private fun selectedDobText(): String =
+        DateTimeUtils.formatToEnglishDate(Date(selectedDate), DateTimeUtils.YYYY_MM_DD_HYPHEN)
 
     private fun bindAgeValue(year: Int, month: Int, days: Int) {
         DateAndTimeUtils.formatAgeInYearsMonthsDate(
@@ -365,8 +381,8 @@ class PatientPersonalInfoFragment :
 
     private fun parseDob(date: String, format: String) {
         selectedDate = DateTimeUtils.parseDate(date, format, TimeZone.getDefault()).time
-        val period = getAgePeriod()
-        bindAgeValue(period.years, period.months, period.days)
+        val (years, months, days) = currentAge()
+        bindAgeValue(years, months, days)
     }
 
     private fun getAgePeriod(): Period {
@@ -411,6 +427,8 @@ class PatientPersonalInfoFragment :
 
     private val dateListener = object : CalendarDialog.OnDatePickListener {
         override fun onDatePick(day: Int, month: Int, year: Int, value: String?) {
+            // A date picked in the calendar replaces the picked age
+            pickedAge = null
             value?.let { parseDob(it, DateTimeUtils.MMM_DD_YYYY_FORMAT) }
             updateDob()
             binding.textInputETDob.setText(value)

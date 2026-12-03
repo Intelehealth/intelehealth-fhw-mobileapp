@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -133,6 +134,8 @@ public class CbacAssessmentFragment extends Fragment {
         mAdapter = new QuestionsListingAdapter(mRecyclerView, getActivity(), false, false, null, 0, infoMap, false, new QuestionSelection());
         mRecyclerView.setAdapter(mAdapter);
         mAdapter.setRootNodeIndex(0);
+        // Waist is the only decimal field here: show its range while typing
+        mAdapter.setDecimalInputCheck(this::waistRangeError);
         // Start with the first question; the next one appears after each answer (Confirm for the age)
         mAdapter.addItem(mQuestions.get(0), ENGINE_VERSION);
         return view;
@@ -246,6 +249,14 @@ public class CbacAssessmentFragment extends Fragment {
         }
         List<Node> selected = selectedOptions(question);
         return selected.isEmpty() ? null : selected.get(0);
+    }
+
+    // Range message for a typed waist; null while empty or within 40-250 cm
+    private String waistRangeError(String typed) {
+        if (typed.isEmpty() || CbacAssessmentRules.parseWaistCm(typed) != null) return null;
+        return getString(R.string.cbac_waist_range_error,
+                String.format(Locale.ENGLISH, "%.1f", CbacAssessmentRules.MIN_WAIST_CM),
+                String.format(Locale.ENGLISH, "%.1f", CbacAssessmentRules.MAX_WAIST_CM));
     }
 
     // Null until a valid value is submitted on the waist card

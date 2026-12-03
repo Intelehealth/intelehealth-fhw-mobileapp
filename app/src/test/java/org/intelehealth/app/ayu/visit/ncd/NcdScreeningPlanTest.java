@@ -9,6 +9,9 @@ import org.intelehealth.app.ayu.visit.ncd.NcdEligibilityRules.Result;
 import org.intelehealth.app.ayu.visit.ncd.NcdScreeningPlan.SkipReason;
 import org.junit.Test;
 
+import java.util.Arrays;
+import java.util.Collections;
+
 // One test per row of the NAS-1861 decision table
 public class NcdScreeningPlanTest {
 
@@ -34,6 +37,16 @@ public class NcdScreeningPlanTest {
     }
 
     @Test
+    public void belowScreeningAgeHidesBothAndKeepsOtherProtocols() {
+        NcdScreeningPlan plan = NcdScreeningPlan.belowScreeningAge();
+        assertTrue(plan.isHidden(DM));
+        assertTrue(plan.isHidden(HTN));
+        assertFalse(plan.isHidden("Fever"));
+        assertEquals(SkipReason.BELOW_SCREENING_AGE, plan.getDmSkipReason());
+        assertEquals(SkipReason.BELOW_SCREENING_AGE, plan.getHtnSkipReason());
+    }
+
+    @Test
     public void urgentHidesBoth() {
         NcdScreeningPlan plan = NcdScreeningPlan.of(Result.URGENT, "NCD_KNOWN_CASE_NONE", null);
         assertTrue(plan.isHidden(DM));
@@ -50,8 +63,8 @@ public class NcdScreeningPlanTest {
     }
 
     @Test
-    public void knownDmShowsOnlyHtnWhateverTheScore() {
-        for (int score : new int[]{2, 4, 5, 12}) {
+    public void knownDmAbove4ShowsOnlyHtn() {
+        for (int score : new int[]{5, 12}) {
             NcdScreeningPlan plan = NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_DM, score);
             assertTrue(plan.isHidden(DM));
             assertFalse(plan.isHidden(HTN));
@@ -60,13 +73,37 @@ public class NcdScreeningPlanTest {
     }
 
     @Test
-    public void knownHtnShowsOnlyDmWhateverTheScore() {
-        for (int score : new int[]{2, 4, 5, 12}) {
+    public void knownDmWithScore4OrLessHidesBoth() {
+        for (int score : new int[]{1, 4}) {
+            NcdScreeningPlan plan = NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_DM, score);
+            assertEquals(SkipReason.KNOWN_DM, plan.getDmSkipReason());
+            assertEquals(SkipReason.LOW_CBAC_SCORE, plan.getHtnSkipReason());
+        }
+    }
+
+    @Test
+    public void knownHtnAbove4ShowsOnlyDm() {
+        for (int score : new int[]{5, 12}) {
             NcdScreeningPlan plan = NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_HTN, score);
             assertFalse(plan.isHidden(DM));
             assertTrue(plan.isHidden(HTN));
             assertEquals(SkipReason.KNOWN_HTN, plan.getHtnSkipReason());
         }
+    }
+
+    @Test
+    public void knownHtnWithScore4OrLessHidesBoth() {
+        for (int score : new int[]{1, 4}) {
+            NcdScreeningPlan plan = NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_HTN, score);
+            assertEquals(SkipReason.LOW_CBAC_SCORE, plan.getDmSkipReason());
+            assertEquals(SkipReason.KNOWN_HTN, plan.getHtnSkipReason());
+        }
+    }
+
+    @Test
+    public void knownCaseWithoutScoreStillOffersTheOther() {
+        assertFalse(NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_DM, null).isHidden(HTN));
+        assertFalse(NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_HTN, null).isHidden(DM));
     }
 
     @Test
@@ -95,6 +132,36 @@ public class NcdScreeningPlanTest {
         NcdScreeningPlan plan = NcdScreeningPlan.of(Result.ELIGIBLE, "NCD_KNOWN_CASE_NONE", null);
         assertFalse(plan.isHidden(DM));
         assertFalse(plan.isHidden(HTN));
+    }
+
+    @Test
+    public void newCaseAbove4OffersBothDmFirst() {
+        for (String knownCase : new String[]{"NCD_KNOWN_CASE_NONE", "NCD_KNOWN_CASE_VAGUE"}) {
+            assertEquals(Arrays.asList(DM, HTN), NcdScreeningPlan.of(Result.ELIGIBLE, knownCase, 5).offeredScreenings());
+        }
+    }
+
+    @Test
+    public void knownCaseAbove4OffersOnlyTheOther() {
+        assertEquals(Collections.singletonList(HTN),
+                NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_DM, 5).offeredScreenings());
+        assertEquals(Collections.singletonList(DM),
+                NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_HTN, 5).offeredScreenings());
+    }
+
+    @Test
+    public void nothingOfferedWhenBothAreHidden() {
+        NcdScreeningPlan[] plans = {
+                NcdScreeningPlan.of(Result.ELIGIBLE, "NCD_KNOWN_CASE_NONE", 4),
+                NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_DM, 4),
+                NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_HTN, 1),
+                NcdScreeningPlan.of(Result.NOT_ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_BOTH, null),
+                NcdScreeningPlan.of(Result.URGENT, "NCD_KNOWN_CASE_NONE", null),
+                NcdScreeningPlan.consentDeclined(),
+                NcdScreeningPlan.ncdSwitchedOff(),
+                NcdScreeningPlan.belowScreeningAge()
+        };
+        for (NcdScreeningPlan plan : plans) assertTrue(plan.offeredScreenings().isEmpty());
     }
 
     @Test

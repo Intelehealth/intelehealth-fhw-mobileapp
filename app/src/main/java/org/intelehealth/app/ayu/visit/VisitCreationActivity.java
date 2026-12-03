@@ -1932,6 +1932,9 @@ public class VisitCreationActivity extends BaseActivity implements
     // NCD screening switched on in the admin config
     public boolean isNcdEnabled() { return featureActiveStatus != null && featureActiveStatus.getActiveStatusNcd(); }
 
+    // Patient is old enough for NCD screening (same age rule as the NCD consent)
+    public boolean isNcdScreeningAge() { return NcdEligibilityRules.isScreeningAge(float_ageYear_Month); }
+
     public void setTitle(int screenId) {
         Timber.tag(TAG).d("setTitle=>%s", screenId);
         int currentScreenIndex = 1; String title = "";
