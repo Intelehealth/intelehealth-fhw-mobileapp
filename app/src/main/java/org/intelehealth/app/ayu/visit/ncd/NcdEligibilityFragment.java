@@ -176,10 +176,13 @@ public class NcdEligibilityFragment extends Fragment {
         String answerId = selected.isEmpty() ? null : selected.get(0).getId();
         boolean sameAnswer = answerId != null && answerId.equals(mPhotoAnswerId);
         mPhotoAnswerId = answerId;
+        if (sameAnswer) return;
         List<String> photos = question.getImagePathList();
-        if (sameAnswer || photos == null || photos.isEmpty()) return;
-        for (String photo : photos) deletePhoto(photo);
-        question.removeImagesAllNestedNode();
+        if (photos != null && !photos.isEmpty()) {
+            for (String photo : photos) deletePhoto(photo);
+            question.removeImagesAllNestedNode();
+        }
+        // Redraw the card even without photos: No and Unsure don't remove the old photo box themselves
         mRecyclerView.post(() -> mAdapter.notifyItemChanged(index));
     }
 
