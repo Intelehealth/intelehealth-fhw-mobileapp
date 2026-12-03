@@ -62,6 +62,8 @@ public class NcdEligibilityFragment extends Fragment {
     private View mFooter;
     // True once the answers and photos were passed to the activity
     private boolean mResultHandedOver = false;
+    // The known-case answer the medicine photos were taken for
+    private String mPhotoAnswerId;
 
     public NcdEligibilityFragment() {
         // Required empty public constructor
@@ -133,6 +135,10 @@ public class NcdEligibilityFragment extends Fragment {
         mAdapter = new QuestionsListingAdapter(mRecyclerView, getActivity(), false, false, null, 0, infoMap, false, new QuestionSelection());
         mRecyclerView.setAdapter(mAdapter);
         mAdapter.setRootNodeIndex(0);
+        // A new known-case answer clears the photos taken for the old one
+        mAdapter.setOnAnswerTap((question, index) -> {
+            if (KNOWN_CASE.equals(question.getId())) clearPhotosIfNotNeeded(question, index);
+        });
         // Start with the first question; the next one appears after each answer
         mAdapter.addItem(mQuestions.get(0), ENGINE_VERSION);
         return view;
@@ -164,12 +170,14 @@ public class NcdEligibilityFragment extends Fragment {
         }
     }
 
-    // A photo is only kept while DM, HTN or Both is selected
+    // Photos belong to the answer they were taken for; any other answer (or none) clears them
     private void clearPhotosIfNotNeeded(Node question, int index) {
         List<Node> selected = selectedOptions(question);
-        boolean needsPhoto = !selected.isEmpty() && INPUT_TYPE_CAMERA.equals(selected.get(0).getInputType());
+        String answerId = selected.isEmpty() ? null : selected.get(0).getId();
+        boolean sameAnswer = answerId != null && answerId.equals(mPhotoAnswerId);
+        mPhotoAnswerId = answerId;
         List<String> photos = question.getImagePathList();
-        if (needsPhoto || photos == null || photos.isEmpty()) return;
+        if (sameAnswer || photos == null || photos.isEmpty()) return;
         for (String photo : photos) deletePhoto(photo);
         question.removeImagesAllNestedNode();
         mRecyclerView.post(() -> mAdapter.notifyItemChanged(index));
@@ -269,8 +277,6 @@ public class NcdEligibilityFragment extends Fragment {
 
         @Override
         public void onSelect(Node node, int index, boolean isSkipped, Node selectedNode) {
-            Node question = mAdapter.geItems().get(index);
-            if (KNOWN_CASE.equals(question.getId())) clearPhotosIfNotNeeded(question, index);
             // Only the newest card moves the flow on; changing an earlier answer just updates it
             if (index == mAdapter.geItems().size() - 1) showNextQuestion();
             // After the first answer, cards list from the top

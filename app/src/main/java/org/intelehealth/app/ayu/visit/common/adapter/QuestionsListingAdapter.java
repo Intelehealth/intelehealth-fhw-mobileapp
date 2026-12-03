@@ -203,6 +203,18 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
         mDecimalInputCheck = check;
     }
 
+    // NCD: told on every answer tap, before the card redraws (a photo answer tap reaches no other callback)
+    public interface OnAnswerTap {
+        void onAnswerTap(Node question, int index);
+    }
+
+    // NCD: off unless a screen sets it (only NCD Eligibility), so other protocols are unchanged
+    private OnAnswerTap mOnAnswerTap;
+
+    public void setOnAnswerTap(OnAnswerTap listener) {
+        mOnAnswerTap = listener;
+    }
+
     public void setAssociateSymptomNestedQueryFlag(boolean isAssociateSymptom) {
         CustomLog.v(TAG, "setAssociateSymptomNestedQueryFlag()");
         mIsAssociateSymptomsNestedQuery = isAssociateSymptom;
@@ -1292,6 +1304,9 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                         mItemList.get(index), options, new OptionsChipsGridAdapter.OnItemSelection() {
                     @Override
                     public void onSelect(Node node, boolean isLoadingForNestedEditData) {
+                        // NCD: let the screen react to the new answer before the card redraws
+                        if (!isLoadingForNestedEditData && mOnAnswerTap != null)
+                            mOnAnswerTap.onAnswerTap(mItemList.get(index), index);
 
                         if (!isLoadingForNestedEditData)
                             VisitUtils.scrollNow(mRecyclerView, 1000, 0, 300, mIsEditMode, mLoadedIds.contains(mItemList.get(index).getId()));
