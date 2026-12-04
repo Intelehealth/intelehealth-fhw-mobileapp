@@ -39,6 +39,8 @@ class ManageSummaryScreenTitles {
             var adjustedTotalScreen = 5 + ncdOffset
             if (!isVitalEnabled) adjustedTotalScreen--
             if (!isDiagnosticsEnabled) adjustedTotalScreen--
+            // NCD: No complaints skips Physical exam and Medical history
+            adjustedTotalScreen -= (context as? VisitCreationActivity)?.ncdSkippedStepCount ?: 0
 
             when (screenId) {
                 STEP_1_VITAL_SUMMARY -> {

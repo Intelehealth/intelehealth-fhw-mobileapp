@@ -17,6 +17,7 @@ public class NcdScreeningPlanTest {
 
     private static final String DM = NcdScreeningPlan.DM_SCREENING;
     private static final String HTN = NcdScreeningPlan.HTN_SCREENING;
+    private static final String NO_COMPLAINTS = NcdScreeningPlan.NO_COMPLAINTS;
 
     @Test
     public void declinedConsentHidesBoth() {
@@ -169,6 +170,43 @@ public class NcdScreeningPlanTest {
         NcdScreeningPlan plan = NcdScreeningPlan.consentDeclined();
         assertFalse(plan.isHidden("Fever"));
         assertFalse(plan.isHidden("Follow up in person"));
+    }
+
+    // NCD: "NCD - No complaints" only for an eligible patient with a CBAC score of 4 or less
+    @Test
+    public void noComplaintsShownForScore4OrLess() {
+        String[] knownCases = {"NCD_KNOWN_CASE_NONE", "NCD_KNOWN_CASE_VAGUE", NcdEligibilityRules.KNOWN_CASE_DM, NcdEligibilityRules.KNOWN_CASE_HTN};
+        for (String knownCase : knownCases) {
+            assertFalse(NcdScreeningPlan.of(Result.ELIGIBLE, knownCase, 4).isHidden(NO_COMPLAINTS));
+            assertFalse(NcdScreeningPlan.of(Result.ELIGIBLE, knownCase, 0).isHidden(NO_COMPLAINTS));
+        }
+    }
+
+    @Test
+    public void noComplaintsHiddenOtherwise() {
+        NcdScreeningPlan[] plans = {
+                NcdScreeningPlan.of(Result.ELIGIBLE, "NCD_KNOWN_CASE_NONE", 5),
+                NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_DM, 5),
+                NcdScreeningPlan.of(Result.ELIGIBLE, "NCD_KNOWN_CASE_NONE", null),
+                NcdScreeningPlan.of(Result.NOT_ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_BOTH, null),
+                NcdScreeningPlan.of(Result.URGENT, "NCD_KNOWN_CASE_NONE", null),
+                NcdScreeningPlan.consentDeclined(),
+                NcdScreeningPlan.ncdSwitchedOff(),
+                NcdScreeningPlan.belowScreeningAge()
+        };
+        for (NcdScreeningPlan plan : plans) assertTrue(plan.isHidden(NO_COMPLAINTS));
+        // A visit without NCD answers has no plan: only No complaints is hidden
+        assertTrue(NcdScreeningPlan.isHidden(null, NO_COMPLAINTS));
+        assertFalse(NcdScreeningPlan.isHidden(null, DM));
+        assertFalse(NcdScreeningPlan.isHidden(null, "Fever"));
+    }
+
+    @Test
+    public void noComplaintsVisitIsReadFromTheSavedComplaint() {
+        assertTrue(NcdScreeningPlan.isNoComplaintsVisit("{\"en\":\"►<b>NCD - No complaints</b>: <br/>• Recent illness or hospital visit - None.<br/>\"}"));
+        assertTrue(NcdScreeningPlan.isNoComplaintsVisit("{\"en\":\"►<b>NCD - No complaints<\\/b>: <br\\/>\"}"));
+        assertFalse(NcdScreeningPlan.isNoComplaintsVisit("{\"en\":\"►<b>Fever</b>: <br/>• Duration - 2 Days.<br/>\"}"));
+        assertFalse(NcdScreeningPlan.isNoComplaintsVisit(null));
     }
 
     @Test

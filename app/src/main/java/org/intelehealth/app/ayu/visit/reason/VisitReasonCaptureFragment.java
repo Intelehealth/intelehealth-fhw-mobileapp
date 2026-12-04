@@ -239,6 +239,12 @@ public class VisitReasonCaptureFragment extends Fragment {
                 @Override
                 public void onItemClick(AdapterView<?> adapterView, View view, int position, long l) {
                     String name = NodeAdapterUtils.getEngChiefComplainNameOnly((String) adapterView.getItemAtPosition(position));
+                    // NCD: No complaints can't be picked with another complaint
+                    if (!name.isEmpty() && isBlockedByNoComplaints(name)) {
+                        mVisitReasonAutoCompleteTextView.setText("");
+                        WindowsUtils.hideSoftKeyboard((AppCompatActivity) getActivity());
+                        return;
+                    }
                     if (!name.isEmpty()) {
                         ReasonData data = new ReasonData();
                         data.setReasonName(name);
@@ -294,6 +300,11 @@ public class VisitReasonCaptureFragment extends Fragment {
             mReasonListingAdapter = new ReasonListingAdapter(recyclerView, getActivity(), mVisitReasonItemList, new ReasonListingAdapter.OnItemSelection() {
                 @Override
                 public void onSelect(ReasonData data) {
+                    // NCD: No complaints can't be picked with another complaint; undo the chip's selection
+                    if (isBlockedByNoComplaints(data.getReasonName())) {
+                        data.setSelected(false);
+                        return;
+                    }
                     if (!mSelectedComplains.contains(data)) {
                         //mSelectedComplains.clear(); //TODO: Need to remove this line in next release after fixing the multiple MMs crash issue
                         mSelectedComplains.add(data);
@@ -363,7 +374,41 @@ public class VisitReasonCaptureFragment extends Fragment {
         showSelectedComplains();
     }
 
+    // NCD: No complaints and other complaints exclude each other; shows why and returns true when blocked
+    private boolean isBlockedByNoComplaints(String name) {
+        boolean picksNoComplaints = NcdScreeningPlan.NO_COMPLAINTS.equalsIgnoreCase(name);
+        for (ReasonData selected : mSelectedComplains) {
+            if (NcdScreeningPlan.NO_COMPLAINTS.equalsIgnoreCase(selected.getReasonName()) != picksNoComplaints) {
+                Toast.makeText(getActivity(), getString(R.string.ncd_no_complaints_with_other_complaint), Toast.LENGTH_SHORT).show();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // NCD: No complaints is greyed out (taps ignored) while another complaint is selected
+    private void refreshNoComplaintsAvailability() {
+        if (mVisitReasonItemList == null || mReasonListingAdapter == null) return;
+        boolean otherSelected = false;
+        for (ReasonData selected : mSelectedComplains) {
+            if (!NcdScreeningPlan.NO_COMPLAINTS.equalsIgnoreCase(selected.getReasonName())) otherSelected = true;
+        }
+        for (ReasonGroupData group : mVisitReasonItemList) {
+            for (ReasonData reason : group.getReasons()) {
+                if (!NcdScreeningPlan.NO_COMPLAINTS.equalsIgnoreCase(reason.getReasonName())) continue;
+                boolean enabled = mFinalEnabledMMList.contains(reason.getReasonName()) && !otherSelected;
+                if (reason.isEnabled() == enabled) return;
+                reason.setEnabled(enabled);
+                // Redraw after the tapped chip finishes its own update
+                mSelectedComplainRecyclerView.post(() -> mReasonListingAdapter.refresh(mVisitReasonItemList));
+                return;
+            }
+        }
+    }
+
     private void showSelectedComplains() {
+        // NCD: keep No complaints in step with the selection
+        refreshNoComplaintsAvailability();
         if (mSelectedComplains.isEmpty()) {
             mEmptyReasonLabelTextView.setVisibility(View.VISIBLE);
             //mClearImageView.setVisibility(View.GONE);
@@ -438,7 +483,8 @@ public class VisitReasonCaptureFragment extends Fragment {
             }
             for (String s : temp) {
                 String fileName = s.split(".json")[0];
-                if (mNcdScreeningPlan != null && mNcdScreeningPlan.isHidden(fileName)) continue;
+                // NCD: also hides No complaints in visits without NCD answers (no plan)
+                if (NcdScreeningPlan.isHidden(mNcdScreeningPlan, fileName)) continue;
                 //Timber.tag("VisitReasonCaptureFragment").d("File name=>%s", fileName);
                 ReasonData reasonData = new ReasonData();
                 reasonData.setReasonName(fileName);
