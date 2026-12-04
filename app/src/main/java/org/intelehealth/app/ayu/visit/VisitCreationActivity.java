@@ -53,6 +53,13 @@ import org.intelehealth.app.ayu.visit.diagnostics.DiagnosticsCollectionSummaryFr
 import org.intelehealth.app.ayu.visit.familyhist.FamilyHistoryFragment;
 import org.intelehealth.app.ayu.visit.model.CommonVisitData;
 import org.intelehealth.app.ayu.visit.model.ReasonData;
+import org.intelehealth.app.ayu.visit.ncd.CbacAssessmentFragment;
+import org.intelehealth.app.ayu.visit.ncd.CbacAssessmentState;
+import org.intelehealth.app.ayu.visit.ncd.NcdEligibilityFragment;
+import org.intelehealth.app.ayu.visit.ncd.NcdEligibilityRules;
+import org.intelehealth.app.ayu.visit.ncd.NcdEligibilityState;
+import org.intelehealth.app.ayu.visit.ncd.NcdScreeningPlan;
+import org.intelehealth.app.ayu.visit.ncd.NcdScreeningRepository;
 import org.intelehealth.app.ayu.visit.pastmedicalhist.MedicalHistorySummaryFragment;
 import org.intelehealth.app.ayu.visit.pastmedicalhist.PastMedicalHistoryFragment;
 import org.intelehealth.app.ayu.visit.physicalexam.PhysicalExamSummaryFragment;
@@ -153,6 +160,16 @@ public class VisitCreationActivity extends BaseActivity implements
     private static final String DIGITAL_SETHSCOPE_FRAGMENT = "DIGITAL_SETHA_SCOPE";
     private static final String DIGITAL_SUMMARY_FRAGMENT = "DIGITAL_SUMMARY";
 
+    // NCD eligibility runs before the first regular step
+    public static final int STEP_0_NCD_ELIGIBILITY = 60;
+    public static final int STEP_0_NCD_ELIGIBILITY_DONE = 61;
+    public static final String EXTRA_NCD_CONSENT_ACCEPTED = "ncdConsentAccepted";
+    private static final String NCD_ELIGIBILITY_FRAGMENT = "NCD_ELIGIBILITY";
+    // CBAC follows an Eligible NCD result, still before the first regular step
+    public static final int STEP_0_CBAC_ASSESSMENT = 62;
+    public static final int STEP_0_CBAC_ASSESSMENT_DONE = 63;
+    private static final String CBAC_ASSESSMENT_FRAGMENT = "CBAC_ASSESSMENT";
+
     public static final int STEP_1_VITAL = 1;
     public static final int STEP_1_VITAL_SUMMARY = 1001;
     public static final int STEP_2_DIAGNOSTICS = 2;
@@ -228,6 +245,15 @@ public class VisitCreationActivity extends BaseActivity implements
 
     private FrameLayout mSummaryFrameLayout;
     private ProgressBar mStep1ProgressBar, mStep2ProgressBar, mStep3ProgressBar, mStep4ProgressBar, mStep5ProgressBar;
+    private ProgressBar mNcdProgressBar, mCbacProgressBar;
+
+    // NCD consent answer (null = not asked) and the eligibility answers, saved under the NCD Screening encounter
+    private Boolean mNcdConsentAccepted;
+    private NcdEligibilityState mNcdEligibilityState;
+    private int mStepAfterNcdEligibility;
+    // Set once the NCD result sends the patient to CBAC; CBAC answers are saved like the eligibility ones
+    private boolean mCbacStepShown;
+    private CbacAssessmentState mCbacAssessmentState;
 
     private List<Node> mChiefComplainRootNodeList = new ArrayList<>();
     private List<Node> mAssociateSymptomsNodeList = new ArrayList<>();
@@ -383,6 +409,12 @@ public class VisitCreationActivity extends BaseActivity implements
                 if (isVitalsActive && !isDiagnosticsActive) { mStep1ProgressBar.setVisibility(View.VISIBLE); mStep2ProgressBar.setVisibility(View.GONE); mCurrentStep = STEP_1_VITAL; totalScreen = 4; }
                 if (!isVitalsActive && !isDiagnosticsActive) { mStep1ProgressBar.setVisibility(View.GONE); mStep2ProgressBar.setVisibility(View.GONE); mCurrentStep = STEP_3_VISIT_REASON; totalScreen = 3; }
             }
+            // New visits with NCD consent start at the NCD step; the usual first step opens after it
+            if (!mIsEditMode && isNcdEligibilityStepShown()) {
+                mStepAfterNcdEligibility = mCurrentStep;
+                mCurrentStep = STEP_0_NCD_ELIGIBILITY;
+                mNcdProgressBar.setVisibility(View.VISIBLE);
+            }
             if (!mIsEditMode) onFormSubmitted(mCurrentStep, mIsEditMode, mCommonVisitData);
             else makeReadyForEdit();
         }
@@ -406,6 +438,8 @@ public class VisitCreationActivity extends BaseActivity implements
         mStep3ProgressBar = findViewById(R.id.prog_bar_step3);
         mStep4ProgressBar = findViewById(R.id.prog_bar_step4);
         mStep5ProgressBar = findViewById(R.id.prog_bar_step5);
+        mNcdProgressBar = findViewById(R.id.prog_bar_step0);
+        mCbacProgressBar = findViewById(R.id.prog_bar_step0_cbac);
 
         // PROD-221: true only when Android is rebuilding this screen (rotation, process restore) and a
         // visit was saved before. A normal launch from the consent or Visit Summary screen has no saved
@@ -420,9 +454,17 @@ public class VisitCreationActivity extends BaseActivity implements
             intentTag = mCommonVisitData.getIntentTag();
             if (intentTag.equalsIgnoreCase("new")) {
                 privacy_value_selected = mCommonVisitData.getPrivacyNote();
+                // Accept/Decline from NcdConsentActivity; stays null when consent wasn't asked
+                if (intent.hasExtra(EXTRA_NCD_CONSENT_ACCEPTED))
+                    mNcdConsentAccepted = intent.getBooleanExtra(EXTRA_NCD_CONSENT_ACCEPTED, false);
                 // Create the visit only on the first launch. A rebuilt screen keeps the visit it already
                 // created (ids restored just below) instead of starting a duplicate one.
-                if (!isRecreated) startVisit();
+                if (!isRecreated) {
+                    startVisit();
+                    // Accepted or declined, the NCD consent is kept with the visit
+                    if (mNcdConsentAccepted != null)
+                        ncdScreeningRepository().saveConsent(visitUuid, mNcdConsentAccepted, sessionManager.getAppLanguage());
+                }
             } else {
                 visitUuid = mCommonVisitData.getVisitUuid();
                 encounterVitals = mCommonVisitData.getEncounterUuidVitals();
@@ -923,6 +965,35 @@ public class VisitCreationActivity extends BaseActivity implements
         mCurrentStep = nextAction;
         Timber.tag(TAG).d("first screen=>%s", nextAction);
         switch (nextAction) {
+            case STEP_0_NCD_ELIGIBILITY:
+                // NCD bar part-filled; Vitals bar emptied (its layout default is 80)
+                mNcdProgressBar.setProgress(30); mStep1ProgressBar.setProgress(0); mSummaryFrameLayout.setVisibility(View.GONE); setTitle(nextAction);
+                getSupportFragmentManager().beginTransaction().replace(R.id.fl_steps_body, NcdEligibilityFragment.newInstance(patientGender, float_ageYear_Month), NCD_ELIGIBILITY_FRAGMENT).commit();
+                break;
+            case STEP_0_NCD_ELIGIBILITY_DONE:
+                // Eligible goes to CBAC; every other exit continues the regular visit
+                mNcdEligibilityState = (NcdEligibilityState) object;
+                if (mNcdEligibilityState != null) ncdScreeningRepository().saveEligibility(visitUuid, mNcdEligibilityState);
+                mNcdProgressBar.setProgress(100);
+                if (mNcdEligibilityState != null && NcdEligibilityRules.isCbacShown(mNcdEligibilityState.getResult())) {
+                    mCbacStepShown = true;
+                    mCbacProgressBar.setVisibility(View.VISIBLE);
+                    onFormSubmitted(STEP_0_CBAC_ASSESSMENT, false, null);
+                } else {
+                    onFormSubmitted(mStepAfterNcdEligibility, false, mCommonVisitData);
+                }
+                break;
+            case STEP_0_CBAC_ASSESSMENT:
+                mCbacProgressBar.setProgress(30); setTitle(nextAction);
+                getSupportFragmentManager().beginTransaction().replace(R.id.fl_steps_body, CbacAssessmentFragment.newInstance(patientGender, float_ageYear_Month), CBAC_ASSESSMENT_FRAGMENT).commit();
+                break;
+            case STEP_0_CBAC_ASSESSMENT_DONE:
+                // Both result pop-ups continue the regular visit for now
+                mCbacAssessmentState = (CbacAssessmentState) object;
+                if (mCbacAssessmentState != null) ncdScreeningRepository().saveCbac(visitUuid, mCbacAssessmentState);
+                mCbacProgressBar.setProgress(100);
+                onFormSubmitted(mStepAfterNcdEligibility, false, mCommonVisitData);
+                break;
             case STEP_1_VITAL_SUMMARY:
                 if (object != null) mVitalsObject = (VitalsObject) object;
                 if (mVitalsObject != null) {
@@ -958,6 +1029,9 @@ public class VisitCreationActivity extends BaseActivity implements
             case STEP_3_VISIT_REASON_QUESTION:
                 if (BuildConfig.FLAVOR_client == FlavorKeys.UNFPA) { getSupportFragmentManager().popBackStack(); mSummaryFrameLayout.setVisibility(View.GONE); }
                 mSelectedComplainList = (List<ReasonData>) object;
+                // NCD: hide the Physical exam and Medical history bars when No complaints skips them
+                int examHistoryBars = isNoComplaintsSelected() ? View.GONE : View.VISIBLE;
+                mStep4ProgressBar.setVisibility(examHistoryBars); mStep5ProgressBar.setVisibility(examHistoryBars);
                 loadChiefComplainNodeForSelectedNames(mSelectedComplainList);
                 mStep3ProgressBar.setProgress(60); setTitle(nextAction);
                 getSupportFragmentManager().beginTransaction().replace(R.id.fl_steps_body, VisitReasonQuestionsFragment.newInstance(mCommonVisitData, isEditMode, mChiefComplainRootNodeList), VISIT_REASON_QUESTION_FRAGMENT).commit();
@@ -982,6 +1056,8 @@ public class VisitCreationActivity extends BaseActivity implements
                 }
                 break;
             case STEP_4_PHYSICAL_EXAMINATION:
+                // NCD: No complaints skips Physical exam and Medical history, straight to the Visit summary
+                if (isNoComplaintsSelected()) { onFormSubmitted(STEP_7_VISIT_SUMMARY, isEditMode, null); break; }
                 getSupportFragmentManager().popBackStack(); mStep4ProgressBar.setProgress(10); mSummaryFrameLayout.setVisibility(View.GONE);
                 loadPhysicalExam(); setTitle(nextAction);
                 getSupportFragmentManager().beginTransaction().replace(R.id.fl_steps_body, PhysicalExaminationFragment.newInstance(mCommonVisitData, isEditMode, physicalExamMap), PHYSICAL_EXAM_FRAGMENT).commit();
@@ -1087,6 +1163,15 @@ public class VisitCreationActivity extends BaseActivity implements
 
     private boolean isSavedPastHistory() { return savePastHistoryData(); }
     private boolean isSavedPhysicalExam() { return savePhysicalExamData(); }
+
+    // NCD: whether the No complaints protocol is the visit's complaint
+    private boolean isNoComplaintsSelected() {
+        if (mSelectedComplainList == null) return false;
+        for (ReasonData reason : mSelectedComplainList) {
+            if (NcdScreeningPlan.NO_COMPLAINTS.equalsIgnoreCase(reason.getReasonName())) return true;
+        }
+        return false;
+    }
 
     private boolean isSavedVisitReason() {
         // load the existing AI summary into en vars before saving the new one
@@ -1858,18 +1943,31 @@ public class VisitCreationActivity extends BaseActivity implements
 
     public FeatureActiveStatus getFeatureActiveStatus() { return featureActiveStatus; }
 
+    // NCD screening switched on in the admin config
+    public boolean isNcdEnabled() { return featureActiveStatus != null && featureActiveStatus.getActiveStatusNcd(); }
+
+    // Patient is old enough for NCD screening (same age rule as the NCD consent)
+    public boolean isNcdScreeningAge() { return NcdEligibilityRules.isScreeningAge(float_ageYear_Month); }
+
     public void setTitle(int screenId) {
         Timber.tag(TAG).d("setTitle=>%s", screenId);
         int currentScreenIndex = 1; String title = "";
         boolean isVitalEnabled = featureActiveStatus.getVitalSection();
         boolean isDiagnosticsEnabled = featureActiveStatus.getActiveStatusDiagnosticsSection();
-        int vitalScreenIndex = isVitalEnabled ? 1 : 0;
+        int ncdStepOffset = getNcdStepOffset(); // NCD (and CBAC) come first, the rest move up
+        int vitalScreenIndex = isVitalEnabled ? ncdStepOffset + 1 : ncdStepOffset;
         int diagnosticsScreenIndex = isDiagnosticsEnabled ? vitalScreenIndex + 1 : vitalScreenIndex;
         int visitReasonScreenIndex = Math.max(vitalScreenIndex, diagnosticsScreenIndex) + 1;
-        int adjustedTotalScreen = 5;
+        // 5 regular screens (Vitals, Diagnostics, Visit reason, Physical exam, History), plus NCD and CBAC when shown
+        int adjustedTotalScreen = 5 + ncdStepOffset;
         if (!isVitalEnabled) adjustedTotalScreen--;
         if (!isDiagnosticsEnabled) adjustedTotalScreen--;
+        adjustedTotalScreen -= getNcdSkippedStepCount(); // NCD: No complaints skips exam and history
         switch (screenId) {
+            // Always the first screen when shown, e.g. "1/6 NCD Eligibility"
+            case STEP_0_NCD_ELIGIBILITY: currentScreenIndex = 1; title = getString(R.string.ncd_eligibility_step_title, currentScreenIndex, adjustedTotalScreen); break;
+            // Right after NCD, e.g. "2/7 CBAC"
+            case STEP_0_CBAC_ASSESSMENT: currentScreenIndex = 2; title = getString(R.string.cbac_step_title, currentScreenIndex, adjustedTotalScreen); break;
             case STEP_1_VITAL: if (isVitalEnabled) { currentScreenIndex = vitalScreenIndex; title = getString(R.string._1_4_vitals, currentScreenIndex, adjustedTotalScreen); } break;
             case STEP_2_DIAGNOSTICS: if (isDiagnosticsEnabled) { currentScreenIndex = diagnosticsScreenIndex; title = getString(R.string.diagnostics_section, currentScreenIndex, adjustedTotalScreen); } break;
             case STEP_3_VISIT_REASON: currentScreenIndex = visitReasonScreenIndex; title = getString(R.string.visit_reason, currentScreenIndex, adjustedTotalScreen); if (BuildConfig.FLAVOR_client == FlavorKeys.UNFPA) title = getString(R.string.visit_reason, currentScreenIndex, totalScreen); break;
@@ -1887,10 +1985,42 @@ public class VisitCreationActivity extends BaseActivity implements
         ((TextView) findViewById(R.id.tv_sub_title)).setText(title);
     }
 
+    // Only after the patient accepted the NCD consent (NAS, age 30+, new visits)
+    private boolean isNcdEligibilityStepShown() {
+        return BuildConfig.FLAVOR_client == FlavorKeys.NAS && Boolean.TRUE.equals(mNcdConsentAccepted);
+    }
+
+    // NCD: No complaints skips Physical exam and Medical history, so their 2 steps drop from the step count
+    public int getNcdSkippedStepCount() {
+        return isNoComplaintsSelected() ? 2 : 0;
+    }
+
+    // Screens before Vitals: 1 for NCD, 2 once CBAC follows it, so later step titles move up
+    public int getNcdStepOffset() {
+        if (!isNcdEligibilityStepShown()) return 0;
+        return mCbacStepShown ? 2 : 1;
+    }
+
+    private NcdScreeningRepository ncdScreeningRepository() {
+        return new NcdScreeningRepository(sessionManager.getProviderID(), sessionManager.getCreatorID());
+    }
+
+    // Read from the saved NCD answers, so editing the visit reason later follows the same rules; null without NCD
+    public NcdScreeningPlan getNcdScreeningPlan() {
+        if (BuildConfig.FLAVOR_client != FlavorKeys.NAS || visitUuid == null) return null;
+        return ncdScreeningRepository().loadPlan(this, visitUuid);
+    }
+
+    // Discard deletes the photo obs with the visit; the files must go too
+    private void deleteNcdPhotos() {
+        if (mNcdEligibilityState == null) return;
+        for (String photo : mNcdEligibilityState.getMedicinePhotoPaths()) new File(photo).delete();
+    }
+
     private void showConfirmationDialog(String content) {
         new DialogUtils().showCommonDialog(this, R.drawable.fingerprint_dialog_error, getResources().getString(R.string.confirm_discard_changes_title), content, false,
                 getResources().getString(R.string.confirm_continue_changes_button_dialog), getResources().getString(R.string.confirm_discard_changes_button_dialog), action -> {
-                    if (action == DialogUtils.CustomDialogListener.NEGATIVE_CLICK) { new VisitsDAO().deleteAllDataForOngoingIncompleteVisit(visitUuid); finish(); }
+                    if (action == DialogUtils.CustomDialogListener.NEGATIVE_CLICK) { new VisitsDAO().deleteAllDataForOngoingIncompleteVisit(visitUuid); deleteNcdPhotos(); finish(); }
                 });
     }
 

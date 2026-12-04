@@ -32,6 +32,7 @@ import org.intelehealth.app.R;
 import org.intelehealth.app.app.AppConstants;
 import org.intelehealth.app.ayu.visit.VisitCreationActionListener;
 import org.intelehealth.app.ayu.visit.VisitCreationActivity;
+import org.intelehealth.app.ayu.visit.ncd.NcdScreeningPlan;
 import org.intelehealth.app.ayu.visit.common.VisitUtils;
 import org.intelehealth.app.ayu.visit.common.adapter.NodeAdapterUtils;
 import org.intelehealth.app.ayu.visit.model.CommonVisitData;
@@ -81,6 +82,10 @@ public class VisitReasonCaptureFragment extends Fragment {
     private String encounterAdultIntials = "", EncounterAdultInitial_LatestVisit = "";
     private List<String> mFinalEnabledMMList = new ArrayList<>();
     private List<ReasonData> mRawReasonDataList = new ArrayList<>();
+    // DM/HTN screenings the NCD result skips are left out of the list and the search; null without NCD
+    private NcdScreeningPlan mNcdScreeningPlan;
+    // NCD: the DM/HTN screenings the plan leaves are pre-selected and locked; empty outside the NCD flow
+    private final List<String> mLockedReasonNames = new ArrayList<>();
     private boolean mIsEditMode = false;
     private Button btnCancel, btnSubmit;
 
@@ -94,6 +99,16 @@ public class VisitReasonCaptureFragment extends Fragment {
         super.onAttach(context);
         mActionListener = (VisitCreationActionListener) context;
         sessionManager = new SessionManager(context);
+        if (context instanceof VisitCreationActivity) {
+            VisitCreationActivity activity = (VisitCreationActivity) context;
+            mNcdScreeningPlan = activity.getNcdScreeningPlan();
+            // A NAS visit without NCD answers gets no DM/HTN screening while NCD is switched off,
+            // nor for a patient under 30, who is never offered NCD
+            if (mNcdScreeningPlan == null && BuildConfig.FLAVOR_client == FlavorKeys.NAS) {
+                if (!activity.isNcdEnabled()) mNcdScreeningPlan = NcdScreeningPlan.ncdSwitchedOff();
+                else if (!activity.isNcdScreeningAge()) mNcdScreeningPlan = NcdScreeningPlan.belowScreeningAge();
+            }
+        }
         mRawReasonDataList = getVisitReasonFilesNamesOnly();
     }
 
@@ -224,6 +239,12 @@ public class VisitReasonCaptureFragment extends Fragment {
                 @Override
                 public void onItemClick(AdapterView<?> adapterView, View view, int position, long l) {
                     String name = NodeAdapterUtils.getEngChiefComplainNameOnly((String) adapterView.getItemAtPosition(position));
+                    // NCD: No complaints can't be picked with another complaint
+                    if (!name.isEmpty() && isBlockedByNoComplaints(name)) {
+                        mVisitReasonAutoCompleteTextView.setText("");
+                        WindowsUtils.hideSoftKeyboard((AppCompatActivity) getActivity());
+                        return;
+                    }
                     if (!name.isEmpty()) {
                         ReasonData data = new ReasonData();
                         data.setReasonName(name);
@@ -279,6 +300,11 @@ public class VisitReasonCaptureFragment extends Fragment {
             mReasonListingAdapter = new ReasonListingAdapter(recyclerView, getActivity(), mVisitReasonItemList, new ReasonListingAdapter.OnItemSelection() {
                 @Override
                 public void onSelect(ReasonData data) {
+                    // NCD: No complaints can't be picked with another complaint; undo the chip's selection
+                    if (isBlockedByNoComplaints(data.getReasonName())) {
+                        data.setSelected(false);
+                        return;
+                    }
                     if (!mSelectedComplains.contains(data)) {
                         //mSelectedComplains.clear(); //TODO: Need to remove this line in next release after fixing the multiple MMs crash issue
                         mSelectedComplains.add(data);
@@ -304,6 +330,8 @@ public class VisitReasonCaptureFragment extends Fragment {
                 }
             });
             recyclerView.setAdapter(mReasonListingAdapter);
+            // NCD: pre-select the offered DM/HTN screenings once the list is ready
+            preselectNcdScreenings();
 
             btnCancel = view.findViewById(R.id.btn_cancel);
             btnSubmit = view.findViewById(R.id.btn_submit);
@@ -326,7 +354,61 @@ public class VisitReasonCaptureFragment extends Fragment {
         });
     }
 
+    // NCD: select the DM/HTN screenings the patient is offered, as a tap would, and lock them
+    private void preselectNcdScreenings() {
+        // No NCD result (non-NCD flow): nothing is pre-selected
+        if (mNcdScreeningPlan == null) return;
+        mLockedReasonNames.clear();
+        for (String name : mNcdScreeningPlan.offeredScreenings()) {
+            if (!mFinalEnabledMMList.contains(name)) continue;
+            for (ReasonData data : mRawReasonDataList) {
+                if (!data.getReasonName().equals(name)) continue;
+                data.setSelected(true);
+                if (!mSelectedComplains.contains(data)) mSelectedComplains.add(data);
+                mLockedReasonNames.add(name);
+                break;
+            }
+        }
+        if (mLockedReasonNames.isEmpty()) return;
+        mReasonListingAdapter.refresh(mVisitReasonItemList);
+        showSelectedComplains();
+    }
+
+    // NCD: No complaints and other complaints exclude each other; shows why and returns true when blocked
+    private boolean isBlockedByNoComplaints(String name) {
+        boolean picksNoComplaints = NcdScreeningPlan.NO_COMPLAINTS.equalsIgnoreCase(name);
+        for (ReasonData selected : mSelectedComplains) {
+            if (NcdScreeningPlan.NO_COMPLAINTS.equalsIgnoreCase(selected.getReasonName()) != picksNoComplaints) {
+                Toast.makeText(getActivity(), getString(R.string.ncd_no_complaints_with_other_complaint), Toast.LENGTH_SHORT).show();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // NCD: No complaints is greyed out (taps ignored) while another complaint is selected
+    private void refreshNoComplaintsAvailability() {
+        if (mVisitReasonItemList == null || mReasonListingAdapter == null) return;
+        boolean otherSelected = false;
+        for (ReasonData selected : mSelectedComplains) {
+            if (!NcdScreeningPlan.NO_COMPLAINTS.equalsIgnoreCase(selected.getReasonName())) otherSelected = true;
+        }
+        for (ReasonGroupData group : mVisitReasonItemList) {
+            for (ReasonData reason : group.getReasons()) {
+                if (!NcdScreeningPlan.NO_COMPLAINTS.equalsIgnoreCase(reason.getReasonName())) continue;
+                boolean enabled = mFinalEnabledMMList.contains(reason.getReasonName()) && !otherSelected;
+                if (reason.isEnabled() == enabled) return;
+                reason.setEnabled(enabled);
+                // Redraw after the tapped chip finishes its own update
+                mSelectedComplainRecyclerView.post(() -> mReasonListingAdapter.refresh(mVisitReasonItemList));
+                return;
+            }
+        }
+    }
+
     private void showSelectedComplains() {
+        // NCD: keep No complaints in step with the selection
+        refreshNoComplaintsAvailability();
         if (mSelectedComplains.isEmpty()) {
             mEmptyReasonLabelTextView.setVisibility(View.VISIBLE);
             //mClearImageView.setVisibility(View.GONE);
@@ -366,6 +448,8 @@ public class VisitReasonCaptureFragment extends Fragment {
                 showSelectedComplains();
             }
         });
+        // NCD: the pre-selected DM/HTN screening protocols chips locked, shown without the remove icon
+        reasonChipsGridAdapter.setLockedNames(mLockedReasonNames);
         mSelectedComplainRecyclerView.setAdapter(reasonChipsGridAdapter);
 
         /*for (String value : mSelectedComplains) {
@@ -399,6 +483,8 @@ public class VisitReasonCaptureFragment extends Fragment {
             }
             for (String s : temp) {
                 String fileName = s.split(".json")[0];
+                // NCD: also hides No complaints in visits without NCD answers (no plan)
+                if (NcdScreeningPlan.isHidden(mNcdScreeningPlan, fileName)) continue;
                 //Timber.tag("VisitReasonCaptureFragment").d("File name=>%s", fileName);
                 ReasonData reasonData = new ReasonData();
                 reasonData.setReasonName(fileName);

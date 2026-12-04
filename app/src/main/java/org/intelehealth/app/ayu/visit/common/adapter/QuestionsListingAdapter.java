@@ -22,6 +22,7 @@ import android.widget.CalendarView;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.RelativeLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -30,6 +31,7 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.core.widget.TextViewCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -187,6 +189,30 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
     public void setRootNodeIndex(int rootIndex) {
         CustomLog.v(TAG, "setRootNodeIndex()");
         mRootIndex = rootIndex;
+    }
+
+    // Live check for decimal fields: the error to show under the field, or null when the value is fine
+    public interface DecimalInputCheck {
+        String errorFor(String typedValue);
+    }
+
+    // Off unless a screen sets it, so other protocols keep today's decimal fields
+    private DecimalInputCheck mDecimalInputCheck;
+
+    public void setDecimalInputCheck(DecimalInputCheck check) {
+        mDecimalInputCheck = check;
+    }
+
+    // NCD: told on every answer tap, before the card redraws (a photo answer tap reaches no other callback)
+    public interface OnAnswerTap {
+        void onAnswerTap(Node question, int index);
+    }
+
+    // NCD: off unless a screen sets it (only NCD Eligibility), so other protocols are unchanged
+    private OnAnswerTap mOnAnswerTap;
+
+    public void setOnAnswerTap(OnAnswerTap listener) {
+        mOnAnswerTap = listener;
     }
 
     public void setAssociateSymptomNestedQueryFlag(boolean isAssociateSymptom) {
@@ -407,7 +433,11 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                     break;
                 case "number":
                     // askNumber(questionNode, context, adapter);
-                    addNumberView(mItemList.get(position), genericViewHolder, position);
+                    addNumberView(mItemList.get(position), genericViewHolder, position, false);
+                    break;
+                case "decimal":
+                    // askNumber(questionNode, context, adapter);
+                    addNumberView(mItemList.get(position), genericViewHolder, position, true);
                     break;
                 case "area":
                     // askArea(questionNode, context, adapter);
@@ -934,7 +964,14 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                     break;
                 case "number":
                     // askNumber(questionNode, context, adapter);
-                    addNumberView(options.get(0), holder, index);
+                    addNumberView(options.get(0), holder, index, false);
+                    break;
+                case "decimal":
+                    // askNumber(questionNode, context, adapter);
+                    addNumberView(options.get(0), holder, index, true);
+                    break;
+                case "readonly":
+                    addReadOnlyView(options.get(0), holder, index);
                     break;
                 case "area":
                     // askArea(questionNode, context, adapter);
@@ -1267,6 +1304,9 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                         mItemList.get(index), options, new OptionsChipsGridAdapter.OnItemSelection() {
                     @Override
                     public void onSelect(Node node, boolean isLoadingForNestedEditData) {
+                        // NCD: let the screen react to the new answer before the card redraws
+                        if (!isLoadingForNestedEditData && mOnAnswerTap != null)
+                            mOnAnswerTap.onAnswerTap(mItemList.get(index), index);
 
                         if (!isLoadingForNestedEditData)
                             VisitUtils.scrollNow(mRecyclerView, 1000, 0, 300, mIsEditMode, mLoadedIds.contains(mItemList.get(index).getId()));
@@ -1526,7 +1566,13 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                                 holder.submitButton.setVisibility(View.GONE);
                                 holder.skipButton.setVisibility(View.GONE);
                                 // askNumber(questionNode, context, adapter);
-                                addNumberView(node, holder, index);
+                                addNumberView(node, holder, index, false);
+                                break;
+                            case "decimal":
+                                holder.submitButton.setVisibility(View.GONE);
+                                holder.skipButton.setVisibility(View.GONE);
+                                // askNumber(questionNode, context, adapter);
+                                addNumberView(node, holder, index, true);
                                 break;
                             case "area":
                                 holder.submitButton.setVisibility(View.GONE);
@@ -1665,7 +1711,11 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                     break;
                 case "number":
                     // askNumber(questionNode, context, adapter);
-                    addNumberView(options.get(0), holder, index);
+                    addNumberView(options.get(0), holder, index, false);
+                    break;
+                case "decimal":
+                    // askNumber(questionNode, context, adapter);
+                    addNumberView(options.get(0), holder, index, true);
                     break;
                 case "area":
                     // askArea(questionNode, context, adapter);
@@ -2095,7 +2145,13 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                                 holder.submitButton.setVisibility(View.GONE);
                                 holder.skipButton.setVisibility(View.GONE);
                                 // askNumber(questionNode, context, adapter);
-                                addNumberView(node, holder, index);
+                                addNumberView(node, holder, index, false);
+                                break;
+                            case "decimal":
+                                holder.submitButton.setVisibility(View.GONE);
+                                holder.skipButton.setVisibility(View.GONE);
+                                // askNumber(questionNode, context, adapter);
+                                addNumberView(node, holder, index, true);
                                 break;
                             case "area":
                                 // askArea(questionNode, context, adapter);
@@ -2508,7 +2564,7 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
     }
 
 
-    private void addNumberView(Node node, GenericViewHolder holder, int index) {
+    private void addNumberView(Node node, GenericViewHolder holder, int index, boolean isDecimalAllowed) {
         holder.singleComponentContainer.removeAllViews();
         holder.singleComponentContainer.setVisibility(View.VISIBLE);
         View view = View.inflate(mContext, R.layout.visit_reason_input_text, null);
@@ -2584,6 +2640,13 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
             public void onClick(View view) {
                 if (editText.getText().toString().trim().isEmpty()) {
                     Toast.makeText(mContext, mContext.getString(R.string.please_enter_the_value), Toast.LENGTH_SHORT).show();
+                } else if (isDecimalAllowed && mDecimalInputCheck != null
+                        && mDecimalInputCheck.errorFor(editText.getText().toString().trim()) != null) {
+                    // Out-of-range value: not taken, no tick; the screen says why
+                    node.setDataCaptured(false);
+                    holder.node.setDataCaptured(false);
+                    AdapterUtils.setToDefault(submitButton);
+                    mOnItemSelection.onSelect(node, index, false, null);
                 } else {
                     if (!editText.getText().toString().equalsIgnoreCase("")) {
                         if (node.getLanguage().contains("_")) {
@@ -2630,8 +2693,13 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
             }
         });
 
-        editText.setInputType(InputType.TYPE_CLASS_NUMBER);
-        editText.setHint(mContext.getString(R.string.describe_hint_txt));
+        editText.setInputType(isDecimalAllowed
+                ? InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL
+                : InputType.TYPE_CLASS_NUMBER);
+        // Decimal fields use the option text as the hint, e.g. "Enter value"
+        String hint = isDecimalAllowed ? node.findDisplay() : null;
+        editText.setHint(hint == null || hint.isEmpty() ? mContext.getString(R.string.describe_hint_txt) : hint);
+        if (isDecimalAllowed && mDecimalInputCheck != null) addDecimalInputError(view, editText, submitButton, skipButton);
         /*if (node.isDataCaptured() && node.isDataCaptured()) {
             submitButton.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_baseline_check_24_white, 0, 0, 0);
         } else {
@@ -2640,6 +2708,70 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
         boolean isParentNodeIsMandatory = mItemList.get(index).isRequired();
         if (isParentNodeIsMandatory)
             skipButton.setVisibility(View.GONE);
+        holder.singleComponentContainer.addView(view);
+        holder.singleComponentContainer.setVisibility(View.VISIBLE);
+    }
+
+    // Red message under a decimal field, as on Diagnostics, updated while typing; the buttons sit below it
+    private void addDecimalInputError(View view, EditText editText, Button submitButton, Button skipButton) {
+        TextView errorView = new TextView(mContext);
+        errorView.setId(View.generateViewId());
+        TextViewCompat.setTextAppearance(errorView, R.style.registr_error_msg);
+        errorView.setTextColor(ContextCompat.getColor(mContext, R.color.red));
+        RelativeLayout.LayoutParams errorParams = new RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        errorParams.addRule(RelativeLayout.BELOW, R.id.actv_reasons);
+        errorParams.addRule(RelativeLayout.ALIGN_PARENT_END);
+        errorParams.topMargin = mContext.getResources().getDimensionPixelSize(R.dimen.hamburger_margin_start);
+        ((RelativeLayout) view).addView(errorView, errorParams);
+        // A gone message is skipped, so the buttons stay right under the field when the value is fine
+        ((RelativeLayout.LayoutParams) submitButton.getLayoutParams()).addRule(RelativeLayout.BELOW, errorView.getId());
+        ((RelativeLayout.LayoutParams) skipButton.getLayoutParams()).addRule(RelativeLayout.BELOW, errorView.getId());
+        Runnable showError = () -> {
+            String error = mDecimalInputCheck.errorFor(editText.getText().toString().trim());
+            errorView.setText(error);
+            errorView.setVisibility(error == null ? View.GONE : View.VISIBLE);
+        };
+        showError.run();
+        editText.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable editable) {
+                showError.run();
+            }
+        });
+    }
+
+    // Pre-filled answer (the node's "language") that can't be edited, only confirmed
+    private void addReadOnlyView(Node node, GenericViewHolder holder, int index) {
+        holder.singleComponentContainer.removeAllViews();
+        View view = View.inflate(mContext, R.layout.visit_reason_input_text, null);
+        Button submitButton = view.findViewById(R.id.btn_submit);
+        submitButton.setText(mContext.getString(R.string.confirm));
+        submitButton.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, node.isDataCaptured() ? R.drawable.ic_baseline_check_18_white : 0, 0);
+        submitButton.setBackgroundResource(node.isDataCaptured() ? R.drawable.ui2_common_primary_bg : R.drawable.ui2_common_button_bg_submit);
+        view.findViewById(R.id.btn_skip).setVisibility(View.GONE);
+
+        EditText editText = view.findViewById(R.id.actv_reasons);
+        editText.setText(node.getLanguage());
+        editText.setEnabled(false);
+        // Grey like a placeholder, as in Figma
+        editText.setTextColor(ContextCompat.getColor(mContext, R.color.edittext_hint_color));
+
+        submitButton.setOnClickListener(v -> {
+            node.setSelected(true);
+            holder.node.setSelected(true);
+            node.setDataCaptured(true);
+            holder.node.setDataCaptured(true);
+            AdapterUtils.buttonProgressAnimation(mContext, submitButton, true, () -> mOnItemSelection.onSelect(node, index, false, null));
+        });
         holder.singleComponentContainer.addView(view);
         holder.singleComponentContainer.setVisibility(View.VISIBLE);
     }
