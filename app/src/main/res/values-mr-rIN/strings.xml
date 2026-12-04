@@ -1667,4 +1667,5 @@
     <string name="ncd_camp_eligible_message">आरोग्य टीमकडून संपर्क झाल्यावर कृपया NCD कॅम्पला भेट द्या.</string>
     <string name="ncd_camp_not_eligible_title">कॅम्पसाठी अपात्र</string>
     <string name="ncd_camp_not_eligible_message">कॅम्पसाठी पात्र नाही. डॉक्टर आरोग्यविषयक समुपदेशन करतील.</string>
+    <string name="ncd_no_complaints_with_other_complaint">एनसीडी - कोणतीही तक्रार नाही सोबत दुसरी तक्रार निवडता येत नाही.</string>
 </resources>

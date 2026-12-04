@@ -1053,6 +1053,8 @@ public class VisitCreationActivity extends BaseActivity implements
                 }
                 break;
             case STEP_4_PHYSICAL_EXAMINATION:
+                // NCD: No complaints skips Physical exam and Medical history, straight to the Visit summary
+                if (isNoComplaintsSelected()) { onFormSubmitted(STEP_7_VISIT_SUMMARY, isEditMode, null); break; }
                 getSupportFragmentManager().popBackStack(); mStep4ProgressBar.setProgress(10); mSummaryFrameLayout.setVisibility(View.GONE);
                 loadPhysicalExam(); setTitle(nextAction);
                 getSupportFragmentManager().beginTransaction().replace(R.id.fl_steps_body, PhysicalExaminationFragment.newInstance(mCommonVisitData, isEditMode, physicalExamMap), PHYSICAL_EXAM_FRAGMENT).commit();
@@ -1158,6 +1160,14 @@ public class VisitCreationActivity extends BaseActivity implements
 
     private boolean isSavedPastHistory() { return savePastHistoryData(); }
     private boolean isSavedPhysicalExam() { return savePhysicalExamData(); }
+
+    // NCD: whether the No complaints protocol is the visit's complaint
+    private boolean isNoComplaintsSelected() {
+        for (ReasonData reason : mSelectedComplainList) {
+            if (NcdScreeningPlan.NO_COMPLAINTS.equalsIgnoreCase(reason.getReasonName())) return true;
+        }
+        return false;
+    }
 
     private boolean isSavedVisitReason() {
         // load the existing AI summary into en vars before saving the new one

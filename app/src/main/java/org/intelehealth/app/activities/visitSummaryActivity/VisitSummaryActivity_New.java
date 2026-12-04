@@ -951,6 +951,12 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
                 editFamHist.setVisibility(View.VISIBLE);
                 editMedHist.setVisibility(View.VISIBLE);
                 editAddDocs.setVisibility(View.VISIBLE);
+                // NCD: No complaints visits skip Physical exam and Medical history, so nothing to edit there
+                if (NcdScreeningPlan.isNoComplaintsVisit(complaint.getValue())) {
+                    editPhysical.setVisibility(View.GONE);
+                    editFamHist.setVisibility(View.GONE);
+                    editMedHist.setVisibility(View.GONE);
+                }
 
                 add_additional_doc.setVisibility(View.VISIBLE);
 

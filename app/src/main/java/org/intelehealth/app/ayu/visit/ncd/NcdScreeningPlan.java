@@ -12,15 +12,23 @@ public final class NcdScreeningPlan {
     // Protocol (file) names in engines/
     public static final String DM_SCREENING = "Screening for Diabetes";
     public static final String HTN_SCREENING = "Screening for Hypertension";
+    // NCD: the visit's complaint protocol for an eligible patient with a CBAC score of 4 or less
+    public static final String NO_COMPLAINTS = "NCD - No complaints";
 
     public enum SkipReason { CONSENT_DECLINED, URGENT, NOT_ELIGIBLE, KNOWN_DM, KNOWN_HTN, LOW_CBAC_SCORE, NCD_SWITCHED_OFF, BELOW_SCREENING_AGE }
 
     private final SkipReason dmSkipReason; // null when DM screening is offered
     private final SkipReason htnSkipReason; // null when HTN screening is offered
+    private final boolean lowCbacScore; // NCD: eligible, CBAC done with a score of 4 or less
 
     private NcdScreeningPlan(SkipReason dmSkipReason, SkipReason htnSkipReason) {
+        this(dmSkipReason, htnSkipReason, false);
+    }
+
+    private NcdScreeningPlan(SkipReason dmSkipReason, SkipReason htnSkipReason, boolean lowCbacScore) {
         this.dmSkipReason = dmSkipReason;
         this.htnSkipReason = htnSkipReason;
+        this.lowCbacScore = lowCbacScore;
     }
 
     public static NcdScreeningPlan consentDeclined() {
@@ -41,12 +49,23 @@ public final class NcdScreeningPlan {
     public static NcdScreeningPlan of(NcdEligibilityRules.Result result, String knownCaseOptionId, Integer cbacScore) {
         if (result == NcdEligibilityRules.Result.URGENT) return new NcdScreeningPlan(SkipReason.URGENT, SkipReason.URGENT);
         if (result == NcdEligibilityRules.Result.NOT_ELIGIBLE) return new NcdScreeningPlan(SkipReason.NOT_ELIGIBLE, SkipReason.NOT_ELIGIBLE);
-        SkipReason lowScore = cbacScore != null && !CbacAssessmentRules.isHighRisk(cbacScore)
-                ? SkipReason.LOW_CBAC_SCORE : null;
+        boolean low = cbacScore != null && !CbacAssessmentRules.isHighRisk(cbacScore);
+        SkipReason lowScore = low ? SkipReason.LOW_CBAC_SCORE : null;
         // A known case skips its own screening; the other one needs a CBAC score above 4, like a new case
-        if (NcdEligibilityRules.KNOWN_CASE_DM.equals(knownCaseOptionId)) return new NcdScreeningPlan(SkipReason.KNOWN_DM, lowScore);
-        if (NcdEligibilityRules.KNOWN_CASE_HTN.equals(knownCaseOptionId)) return new NcdScreeningPlan(lowScore, SkipReason.KNOWN_HTN);
-        return new NcdScreeningPlan(lowScore, lowScore);
+        if (NcdEligibilityRules.KNOWN_CASE_DM.equals(knownCaseOptionId)) return new NcdScreeningPlan(SkipReason.KNOWN_DM, lowScore, low);
+        if (NcdEligibilityRules.KNOWN_CASE_HTN.equals(knownCaseOptionId)) return new NcdScreeningPlan(lowScore, SkipReason.KNOWN_HTN, low);
+        return new NcdScreeningPlan(lowScore, lowScore, low);
+    }
+
+    // NCD: as isHidden, for a visit without NCD answers (null plan), which never gets the No complaints protocol
+    public static boolean isHidden(NcdScreeningPlan plan, String protocolName) {
+        return plan != null ? plan.isHidden(protocolName) : NO_COMPLAINTS.equalsIgnoreCase(protocolName);
+    }
+
+    // NCD: whether a saved complaint (CURRENT_COMPLAINT obs value) is the No complaints protocol
+    public static boolean isNoComplaintsVisit(String complaintValue) {
+        // JSON may store "</b>" as "<\/b>"
+        return complaintValue != null && complaintValue.replace("\\/", "/").contains("<b>" + NO_COMPLAINTS + "</b>");
     }
 
     public SkipReason getDmSkipReason() {
@@ -60,6 +79,8 @@ public final class NcdScreeningPlan {
     public boolean isHidden(String protocolName) {
         if (DM_SCREENING.equalsIgnoreCase(protocolName)) return dmSkipReason != null;
         if (HTN_SCREENING.equalsIgnoreCase(protocolName)) return htnSkipReason != null;
+        // NCD: No complaints only when eligible with a CBAC score of 4 or less
+        if (NO_COMPLAINTS.equalsIgnoreCase(protocolName)) return !lowCbacScore;
         return false;
     }
 

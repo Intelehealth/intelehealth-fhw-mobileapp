@@ -1909,5 +1909,6 @@
     <string name="ncd_camp_eligible_message">Please visit the NCD camp when contacted by the health team.</string>
     <string name="ncd_camp_not_eligible_title">Not Eligible for camp</string>
     <string name="ncd_camp_not_eligible_message">Not eligible for camp. The doctor will provide health counselling.</string>
+    <string name="ncd_no_complaints_with_other_complaint">NCD - No complaints can\'t be selected with another complaint.</string>
 
 </resources>
