@@ -1029,6 +1029,9 @@ public class VisitCreationActivity extends BaseActivity implements
             case STEP_3_VISIT_REASON_QUESTION:
                 if (BuildConfig.FLAVOR_client == FlavorKeys.UNFPA) { getSupportFragmentManager().popBackStack(); mSummaryFrameLayout.setVisibility(View.GONE); }
                 mSelectedComplainList = (List<ReasonData>) object;
+                // NCD: hide the Physical exam and Medical history bars when No complaints skips them
+                int examHistoryBars = isNoComplaintsSelected() ? View.GONE : View.VISIBLE;
+                mStep4ProgressBar.setVisibility(examHistoryBars); mStep5ProgressBar.setVisibility(examHistoryBars);
                 loadChiefComplainNodeForSelectedNames(mSelectedComplainList);
                 mStep3ProgressBar.setProgress(60); setTitle(nextAction);
                 getSupportFragmentManager().beginTransaction().replace(R.id.fl_steps_body, VisitReasonQuestionsFragment.newInstance(mCommonVisitData, isEditMode, mChiefComplainRootNodeList), VISIT_REASON_QUESTION_FRAGMENT).commit();
@@ -1163,6 +1166,7 @@ public class VisitCreationActivity extends BaseActivity implements
 
     // NCD: whether the No complaints protocol is the visit's complaint
     private boolean isNoComplaintsSelected() {
+        if (mSelectedComplainList == null) return false;
         for (ReasonData reason : mSelectedComplainList) {
             if (NcdScreeningPlan.NO_COMPLAINTS.equalsIgnoreCase(reason.getReasonName())) return true;
         }
@@ -1958,6 +1962,7 @@ public class VisitCreationActivity extends BaseActivity implements
         int adjustedTotalScreen = 5 + ncdStepOffset;
         if (!isVitalEnabled) adjustedTotalScreen--;
         if (!isDiagnosticsEnabled) adjustedTotalScreen--;
+        adjustedTotalScreen -= getNcdSkippedStepCount(); // NCD: No complaints skips exam and history
         switch (screenId) {
             // Always the first screen when shown, e.g. "1/6 NCD Eligibility"
             case STEP_0_NCD_ELIGIBILITY: currentScreenIndex = 1; title = getString(R.string.ncd_eligibility_step_title, currentScreenIndex, adjustedTotalScreen); break;
@@ -1983,6 +1988,11 @@ public class VisitCreationActivity extends BaseActivity implements
     // Only after the patient accepted the NCD consent (NAS, age 30+, new visits)
     private boolean isNcdEligibilityStepShown() {
         return BuildConfig.FLAVOR_client == FlavorKeys.NAS && Boolean.TRUE.equals(mNcdConsentAccepted);
+    }
+
+    // NCD: No complaints skips Physical exam and Medical history, so their 2 steps drop from the step count
+    public int getNcdSkippedStepCount() {
+        return isNoComplaintsSelected() ? 2 : 0;
     }
 
     // Screens before Vitals: 1 for NCD, 2 once CBAC follows it, so later step titles move up
