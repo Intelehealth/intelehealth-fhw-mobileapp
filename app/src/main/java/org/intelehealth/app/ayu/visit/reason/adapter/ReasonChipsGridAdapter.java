@@ -95,8 +95,9 @@ public class ReasonChipsGridAdapter extends RecyclerView.Adapter<RecyclerView.Vi
                 @Override
                 public void onClick(View view) {
                     if (mItemList.get(index).isEnabled()) {
-                        mOnItemSelection.onSelect(mItemList.get(index));
+                        // NCD: selected before onSelect, so the listener can undo a blocked pick
                         mItemList.get(index).setSelected(true);
+                        mOnItemSelection.onSelect(mItemList.get(index));
                         notifyItemChanged(index);
                     }
                 }
