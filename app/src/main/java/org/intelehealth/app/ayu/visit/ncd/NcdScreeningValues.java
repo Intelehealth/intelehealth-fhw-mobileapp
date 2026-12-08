@@ -24,6 +24,11 @@ public final class NcdScreeningValues {
     static final String YES = "Yes";
     static final String NO = "No";
 
+    // NCD Visit Stage is free text on the server, so only these exact values are sent
+    static final String VISIT_STAGE_SCREENING = "Screening";
+    static final String VISIT_STAGE_CAMP = "Camp";
+    static final String VISIT_STAGE_FOLLOW_UP = "Follow-up";
+
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 
     // CBAC question ids from the CBAC file → short keys for reports
@@ -54,6 +59,12 @@ public final class NcdScreeningValues {
         if (NO.equals(value)) return true;
         String[] parts = value.split("\\|");
         return parts.length > 3 && ConsentUtils.STATUS_DECLINED.equals(parts[3].trim());
+    }
+
+    // NCD Visit Stage once NCD consent is answered: Screening when accepted, none when declined
+    @Nullable
+    public static String visitStage(boolean consentAccepted) {
+        return consentAccepted ? VISIT_STAGE_SCREENING : null;
     }
 
     // e.g. {"pregnant":"No","multimorbidity":"No","knownCase":"Yes, Diabetes only","urgentSymptoms":[],"result":"Eligible"}
