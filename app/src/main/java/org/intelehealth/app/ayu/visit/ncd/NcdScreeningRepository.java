@@ -2,12 +2,15 @@ package org.intelehealth.app.ayu.visit.ncd;
 
 import android.content.Context;
 
+import androidx.annotation.Nullable;
+
 import com.google.firebase.crashlytics.FirebaseCrashlytics;
 
 import org.intelehealth.app.app.AppConstants;
 import org.intelehealth.app.database.dao.EncounterDAO;
 import org.intelehealth.app.database.dao.ImagesDAO;
 import org.intelehealth.app.database.dao.ObsDAO;
+import org.intelehealth.app.database.dao.VisitAttributeListDAO;
 import org.intelehealth.app.models.dto.EncounterDTO;
 import org.intelehealth.app.models.dto.ObsDTO;
 import org.intelehealth.app.utilities.FileUtils;
@@ -77,6 +80,18 @@ public class NcdScreeningRepository {
 
     public void saveConsent(String visitUuid, boolean accepted, String language) {
         save(visitUuid, UuidDictionary.NCD_CONSENT, NcdScreeningValues.consent(accepted, mProviderUuid, language));
+    }
+
+    // A visit attribute, not an obs; saved once per visit and uploaded with the visit when it is sent
+    public void saveVisitStage(String visitUuid, @Nullable String stage) {
+        if (stage == null) return;
+        try {
+            VisitAttributeListDAO attributes = new VisitAttributeListDAO();
+            if (attributes.isAttributeExistForVisit(visitUuid, UuidDictionary.NCD_VISIT_STAGE)) return;
+            attributes.insertVisitAttributes(visitUuid, stage, UuidDictionary.NCD_VISIT_STAGE);
+        } catch (DAOException e) {
+            FirebaseCrashlytics.getInstance().recordException(e);
+        }
     }
 
     public void saveEligibility(String visitUuid, NcdEligibilityState state) {

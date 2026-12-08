@@ -60,6 +60,7 @@ import org.intelehealth.app.ayu.visit.ncd.NcdEligibilityRules;
 import org.intelehealth.app.ayu.visit.ncd.NcdEligibilityState;
 import org.intelehealth.app.ayu.visit.ncd.NcdScreeningPlan;
 import org.intelehealth.app.ayu.visit.ncd.NcdScreeningRepository;
+import org.intelehealth.app.ayu.visit.ncd.NcdScreeningValues;
 import org.intelehealth.app.ayu.visit.pastmedicalhist.MedicalHistorySummaryFragment;
 import org.intelehealth.app.ayu.visit.pastmedicalhist.PastMedicalHistoryFragment;
 import org.intelehealth.app.ayu.visit.physicalexam.PhysicalExamSummaryFragment;
@@ -462,8 +463,11 @@ public class VisitCreationActivity extends BaseActivity implements
                 if (!isRecreated) {
                     startVisit();
                     // Accepted or declined, the NCD consent is kept with the visit
-                    if (mNcdConsentAccepted != null)
-                        ncdScreeningRepository().saveConsent(visitUuid, mNcdConsentAccepted, sessionManager.getAppLanguage());
+                    if (mNcdConsentAccepted != null) {
+                        NcdScreeningRepository ncdRepository = ncdScreeningRepository();
+                        ncdRepository.saveConsent(visitUuid, mNcdConsentAccepted, sessionManager.getAppLanguage());
+                        ncdRepository.saveVisitStage(visitUuid, NcdScreeningValues.visitStage(mNcdConsentAccepted));
+                    }
                 }
             } else {
                 visitUuid = mCommonVisitData.getVisitUuid();

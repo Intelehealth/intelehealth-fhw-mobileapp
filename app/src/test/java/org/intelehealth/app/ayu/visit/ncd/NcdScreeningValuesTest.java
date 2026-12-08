@@ -13,6 +13,25 @@ import java.util.EnumSet;
 
 public class NcdScreeningValuesTest {
 
+    // NCD Visit Stage: only an accepted NCD consent makes it a Screening visit
+    @Test
+    public void acceptedConsentMakesItAScreeningVisit() {
+        assertEquals("Screening", NcdScreeningValues.visitStage(true));
+    }
+
+    @Test
+    public void declinedConsentSendsNoVisitStage() {
+        assertNull(NcdScreeningValues.visitStage(false));
+    }
+
+    // Reports match these exactly, so a changed spelling must fail here
+    @Test
+    public void visitStageValuesKeepTheAgreedSpellings() {
+        assertEquals("Screening", NcdScreeningValues.VISIT_STAGE_SCREENING);
+        assertEquals("Camp", NcdScreeningValues.VISIT_STAGE_CAMP);
+        assertEquals("Follow-up", NcdScreeningValues.VISIT_STAGE_FOLLOW_UP);
+    }
+
     // NCD Screening Outcome, in the format the PO agreed on 26 Nov
     @Test
     public void outcomeOfACampScreeningListsItsConditions() {

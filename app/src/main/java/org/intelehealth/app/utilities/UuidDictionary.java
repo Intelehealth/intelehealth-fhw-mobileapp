@@ -121,7 +121,9 @@ public class UuidDictionary {
     public static final String NCD_ELIGIBILITY = "d4d9427f-2699-4c16-92c7-544822b6e014";
     public static final String CBAC_QUESTIONNAIRE = "a710ee70-870f-49e0-8da1-27d4b7de5552";
     public static final String CBAC_SCORE = "56e0692b-6c07-40d4-8c3e-44b426a5463b";
-    // Camp referral result of the screening, same uuid on staging and prod
+    // Camp referral result of the screening
     public static final String NCD_SCREENING_OUTCOME = "b986dd07-699c-4672-a77e-92320f797d35";
+    // Visit attribute type "NCD Visit Stage" (Screening / Camp / Follow-up)
+    public static final String NCD_VISIT_STAGE = "e8ea448c-2c38-4b5d-9f5f-80db95805a69";
 
 }
