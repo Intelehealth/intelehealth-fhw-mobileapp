@@ -1,6 +1,6 @@
 package org.intelehealth.jatayu.audiorecording.api
 
-import com.github.ajalt.timberkt.Timber
+import org.intelehealth.jatayu.audiorecording.debug.JatayuLog
 import org.intelehealth.jatayu.audiorecording.auth.VoiceDocTokenProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -40,16 +40,14 @@ internal class PatientVisitSummaryApi(
         val email = tokenProvider.email
         val body = JSONObject().put("email", email).put("name", sessionName).toString()
         // log email and session name, but not the body (which contains the email again)
-        Timber.d { "VoiceDoc: POST /api/patient-visit-summary for email=$email session=$sessionName" }
+        JatayuLog.d { "VoiceDoc: POST /api/patient-visit-summary for email=$email session=$sessionName" }
         val request = Request.Builder()
             .url("$coreBaseUrl/api/patient-visit-summary")
             .header("Authorization", "Bearer $token")
             .header("accept", "*/*")
             .post(body.toRequestBody("application/json".toMediaType()))
             .build()
-        Timber.d { "VoiceDoc: POST /api/patient-visit-summary body: $body" }
-        Timber.d { "VoiceDoc: POST /api/patient-visit-summary request: $request" }
-        Timber.d { "VoiceDoc: POST /api/patient-visit-summary request headers: ${request.headers}" }
+        JatayuLog.d { "VoiceDoc: POST /api/patient-visit-summary body: $body" }
         client.newCall(request).execute().use { Response(it.code, it.body?.string().orEmpty()) }
     }
 

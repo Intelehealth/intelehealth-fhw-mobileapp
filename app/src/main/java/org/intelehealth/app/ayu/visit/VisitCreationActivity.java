@@ -803,6 +803,20 @@ public class VisitCreationActivity extends BaseActivity implements
     // ─────────────────────────────────────────────────────────────────────────
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        // Jatayu: carry on recording once the visit screen is visible again.
+        if (visitUuid != null) VisitVoiceRecorder.resumeForVisit(visitUuid);
+    }
+
+    @Override
+    protected void onStop() {
+        // Jatayu: don't record while the visit screen is in the background (home, screen off, other app).
+        if (visitUuid != null) VisitVoiceRecorder.pauseForVisit(visitUuid);
+        super.onStop();
+    }
+
+    @Override
     protected void onDestroy() {
         mUserInitiatedDisconnect = true;
         mBleHandler.removeCallbacksAndMessages(null);
@@ -1815,7 +1829,7 @@ public class VisitCreationActivity extends BaseActivity implements
     // Starts regardless of the outcome: without RECORD_AUDIO the recorder skips and the visit carries on.
     private final ActivityResultLauncher<String[]> mVoiceDocPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result ->
-                    VisitVoiceRecorder.startForVisit(this, sessionManager.getProviderID(),visitUuid, sessionManager.getAppLanguage()));
+                    VisitVoiceRecorder.startForVisit(this, sessionManager.getProviderID(), visitUuid, patientUuid, sessionManager.getAppLanguage()));
 
     public FeatureActiveStatus getFeatureActiveStatus() { return featureActiveStatus; }
 

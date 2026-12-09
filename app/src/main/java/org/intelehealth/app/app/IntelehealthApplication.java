@@ -107,6 +107,17 @@ public class IntelehealthApplication extends MultiDexApplication implements Defa
             // Listen before init, so results finished on start-up (interrupted recordings) aren't missed.
             VoiceDocResultReceiver.register(this);
             VisitVoiceRecorder.init(this, R.mipmap.ic_launcher, sessionManager.getProviderID());
+            // If the admin panel call fails, the recording is saved to Firebase Realtime DB instead.
+            // Not in production: prod uses the Firebase DB shared with other projects.
+            if (!"production".equals(BuildConfig.FLAVOR_server)) {
+                VisitVoiceRecorder.setFirebaseBackup(
+                        AppConstants.getFirebaseRTDBUrl(),
+                        BuildConfig.FB_RT_INSTANCE.replaceAll("\\.", "_"));
+            }
+            // Finished recordings are also saved to the admin panel (:3004/api/voicedoc/mobile/transcripts).
+            VisitVoiceRecorder.setAdminPanel(
+                    () -> sessionManager.getServerUrl() + ":3004",
+                    () -> sessionManager.getJwtAuthToken());
         }
 
         RxJavaPlugins.setErrorHandler(throwable -> {

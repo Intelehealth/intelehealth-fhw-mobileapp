@@ -11,8 +11,8 @@ import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
-import com.github.ajalt.timberkt.Timber
 import com.jatayu.voicedoc.sdk.FinalizeResult
+import com.jatayu.voicedoc.sdk.RecordingStatus
 import com.jatayu.voicedoc.sdk.SessionParams
 import com.jatayu.voicedoc.sdk.VoiceDoc
 import com.jatayu.voicedoc.sdk.VoiceDocEvent
@@ -26,8 +26,13 @@ import kotlinx.coroutines.sync.withLock
 import org.intelehealth.jatayu.audiorecording.api.NetworkWaiter
 import org.intelehealth.jatayu.audiorecording.api.PatientVisitSummaryApi
 import org.intelehealth.jatayu.audiorecording.auth.VoiceDocTokenProvider
+import org.intelehealth.jatayu.audiorecording.debug.JatayuLog
+import org.intelehealth.jatayu.audiorecording.session.SessionNames
+import org.intelehealth.jatayu.audiorecording.upload.AdminPanelUploader
+import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.util.function.Supplier
 
 /**
  * Records the consultation for one visit through the VoiceDoc SDK: started when a new visit
@@ -38,9 +43,10 @@ import org.json.JSONTokener
  * init/start/stop/cancel in call order, so a quick stop can't overtake a start that is still
  * signing in.
  *
- * Each VoiceDoc session is named "<visitUuid>_<startMillis>", so a result arriving later (a
- * recording finished offline, or after an app restart) can still be matched back to its visit,
- * and a visit can be recorded more than once.
+ * Each VoiceDoc session is named "<keyed hash of visitUuid>_<random>" (see [SessionNames]), so
+ * Jatayu never sees the visit UUID. The phone matches a result arriving later (a recording
+ * finished offline, or after an app restart) back to its visit, and a visit can be recorded
+ * more than once.
  *
  * Results are announced in-app through LocalBroadcastManager as [ACTION_RESULT_CAPTURED], as soon
  * as VoiceDoc returns the transcript and section summary. The patient visit summary
@@ -60,7 +66,7 @@ object VisitVoiceRecorder {
 
     /** NAS visit UUID the recording belongs to. Both actions. */
     const val EXTRA_VISIT_UUID = "visitUuid"
-    /** VoiceDoc session name ("<visitUuid>_<startMillis>"). Both actions. */
+    /** VoiceDoc session name ("<keyed hash of visitUuid>_<random>", see [SessionNames]). Both actions. */
     const val EXTRA_SESSION_NAME = "sessionName"
     const val EXTRA_SESSION_ID = "sessionId"
     const val EXTRA_TRANSCRIPT = "transcript"
@@ -88,8 +94,6 @@ object VisitVoiceRecorder {
         "physicalExamination",
     )
 
-    private const val NAME_SEPARATOR = '_'
-
     private const val PENDING_PREFS = "voicedoc_pending_results"
     /** A result not saved within this long after stop is treated as not coming (no more waiting). */
     private const val PENDING_MAX_AGE_MS = 30 * 60 * 1000L
@@ -110,6 +114,10 @@ object VisitVoiceRecorder {
 
     @Volatile
     private var activeVisitUuid: String? = null
+
+    /** VoiceDoc session name of the recording in progress. */
+    @Volatile
+    private var activeSessionName: String? = null
 
     /** Set when the SDK reports SessionExpired: a fresh sign-in was already tried and rejected. */
     @Volatile
@@ -139,6 +147,7 @@ object VisitVoiceRecorder {
     fun init(context: Context, @DrawableRes smallIcon: Int, providerId: String?) {
         if (VoiceDoc.isInitialized) return
         appContext = context.applicationContext
+        AdminPanelUploader.init(appContext)
         tokenProvider.setProviderId(providerId)
         VoiceDocSetup.initialize(context, smallIcon, tokenProvider)
         scope.launch {
@@ -150,10 +159,10 @@ object VisitVoiceRecorder {
                         // too, so retrying now would only repeat the 401. Retried after the next
                         // successful sign-in (see retryAfterSignIn).
                         signInRejected = true
-                        Timber.e { "VoiceDoc: session expired, refreshed token was rejected too" }
+                        JatayuLog.e { "VoiceDoc: session expired, refreshed token was rejected too" }
                     }
                     is VoiceDocEvent.CaptureProblem ->
-                        Timber.w { "VoiceDoc: capture problem in ${event.sessionId}: ${event.message}" }
+                        JatayuLog.w { "VoiceDoc: capture problem in ${event.sessionId}: ${event.message}" }
                     else -> Unit
                 }
             }
@@ -168,30 +177,61 @@ object VisitVoiceRecorder {
      * @param language app language code, e.g. "en" or "hi"
      */
     @JvmStatic
-    fun startForVisit(context: Context, providerId: String, visitUuid: String, language: String) {
+    fun startForVisit(context: Context, providerId: String, visitUuid: String, patientUuid: String?, language: String) {
         if (!VoiceDoc.isInitialized) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {
-            Timber.w { "VoiceDoc: no RECORD_AUDIO permission, visit $visitUuid not recorded" }
+            JatayuLog.w { "VoiceDoc: no RECORD_AUDIO permission, visit $visitUuid not recorded" }
             return
         }
         scope.launch {
             lock.withLock {
                 tokenProvider.setProviderId(providerId)
                 if (signInRejected) retryAfterSignIn()
+                val startedAt = System.currentTimeMillis()
+                // Keyed hash of the visit UUID, so Jatayu never sees the visit UUID itself.
+                val sessionName = SessionNames.newName(visitUuid)
+                val params = SessionParams(
+                    ownerEmail = tokenProvider.email,
+                    language = language,
+                    fields = SUMMARY_FIELDS,
+                    name = sessionName,
+                )
+                JatayuLog.d(
+                    "Start session input",
+                    JSONObject()
+                        .put("ownerEmail", params.ownerEmail)
+                        .put("language", params.language)
+                        .put("source", params.source)
+                        .put("summaryMode", params.summaryMode)
+                        .put("specialty", params.specialty)
+                        .put("fields", JSONArray(params.fields))
+                        .put("name", params.name)
+                        .put("visitUuid", visitUuid)
+                        .put("patientUuid", patientUuid)
+                        .toString()
+                )
+                AdminPanelUploader.logAuthState("recording start ${params.name}")
+                // Saved before starting, so a result can always be matched back to the visit.
+                SessionNames.remember(appContext, sessionName, visitUuid)
                 runCatching {
-                    val sessionId = VoiceDoc.startSession(
-                        SessionParams(
-                            ownerEmail = tokenProvider.email,
-                            language = language,
-                            fields = SUMMARY_FIELDS,
-                            name = "$visitUuid$NAME_SEPARATOR${System.currentTimeMillis()}",
-                        )
-                    )
+                    val sessionId = VoiceDoc.startSession(params)
                     activeVisitUuid = visitUuid
-                    Timber.d { "VoiceDoc: recording visit $visitUuid, session $sessionId" }
-                }.onFailure { Timber.e(it) { "VoiceDoc: could not start recording for visit $visitUuid" } }
+                    activeSessionName = params.name
+                    pausedInBackground = false
+                    AdminPanelUploader.onRecordingStarted(
+                        params.name.orEmpty(), patientUuid, providerId, params.ownerEmail, language, startedAt
+                    )
+                    JatayuLog.d("Start session response", "sessionId=$sessionId")
+                    // A recording can only start after login, so any queued upload can go now.
+                    AdminPanelUploader.flush()
+                    JatayuLog.d { "VoiceDoc: recording visit $visitUuid, session $sessionId" }
+                }.onFailure {
+                    SessionNames.forget(appContext, sessionName)
+                    JatayuLog.d("Start session failed", it.toString())
+                    JatayuLog.e(it) { "VoiceDoc: could not start recording for visit $visitUuid" }
+                }
             }
         }
     }
@@ -205,12 +245,59 @@ object VisitVoiceRecorder {
             lock.withLock {
                 if (activeVisitUuid != visitUuid) return@withLock
                 activeVisitUuid = null
+                AdminPanelUploader.onRecordingEnded(activeSessionName)
+                activeSessionName = null
+                pausedInBackground = false
                 markPending(visitUuid)
                 runCatching { VoiceDoc.stop() }
                     .onSuccess(::onResult)
                     // Offline/incomplete uploads are kept by the SDK and finished later;
                     // that result arrives as a SessionCompleted event instead.
-                    .onFailure { Timber.w(it) { "VoiceDoc: stop for visit $visitUuid deferred/failed" } }
+                    .onFailure { JatayuLog.w(it) { "VoiceDoc: stop for visit $visitUuid deferred/failed" } }
+            }
+        }
+    }
+
+    /** True while the recording is paused by [pauseForVisit] (so [resumeForVisit] only undoes our own pause). */
+    @Volatile
+    private var pausedInBackground = false
+
+    /**
+     * Pauses the recording of [visitUuid] while its screen is not visible (call from onStop).
+     * Does nothing if that visit isn't recording.
+     */
+    @JvmStatic
+    fun pauseForVisit(visitUuid: String) {
+        if (!VoiceDoc.isInitialized) return
+        scope.launch {
+            lock.withLock {
+                if (activeVisitUuid != visitUuid) return@withLock
+                if (VoiceDoc.state.value.status != RecordingStatus.RECORDING) return@withLock
+                runCatching { VoiceDoc.pause() }
+                    .onSuccess {
+                        pausedInBackground = true
+                        JatayuLog.d("Recording paused", "visit $visitUuid, session $activeSessionName (screen in background)")
+                    }
+                    .onFailure { JatayuLog.w(it) { "VoiceDoc: pause for visit $visitUuid failed" } }
+            }
+        }
+    }
+
+    /**
+     * Resumes the recording of [visitUuid] when its screen is visible again (call from onStart).
+     * Only resumes a pause made by [pauseForVisit].
+     */
+    @JvmStatic
+    fun resumeForVisit(visitUuid: String) {
+        if (!VoiceDoc.isInitialized) return
+        scope.launch {
+            lock.withLock {
+                if (activeVisitUuid != visitUuid || !pausedInBackground) return@withLock
+                pausedInBackground = false
+                if (VoiceDoc.state.value.status != RecordingStatus.PAUSED) return@withLock
+                runCatching { VoiceDoc.resume() }
+                    .onSuccess { JatayuLog.d("Recording resumed", "visit $visitUuid, session $activeSessionName (screen in foreground)") }
+                    .onFailure { JatayuLog.w(it) { "VoiceDoc: resume for visit $visitUuid failed" } }
             }
         }
     }
@@ -222,9 +309,13 @@ object VisitVoiceRecorder {
             lock.withLock {
                 if (activeVisitUuid != visitUuid) return@withLock
                 activeVisitUuid = null
+                AdminPanelUploader.onRecordingCancelled(activeSessionName)
+                SessionNames.forget(appContext, activeSessionName)
+                activeSessionName = null
+                pausedInBackground = false
                 clearPending(visitUuid)
                 runCatching { VoiceDoc.cancel() }
-                    .onFailure { Timber.e(it) { "VoiceDoc: cancel for visit $visitUuid failed" } }
+                    .onFailure { JatayuLog.e(it) { "VoiceDoc: cancel for visit $visitUuid failed" } }
             }
         }
     }
@@ -279,20 +370,38 @@ object VisitVoiceRecorder {
      */
     private suspend fun finishInterruptedSessions() {
         val interrupted = runCatching { VoiceDoc.interruptedSessions() }
-            .onFailure { Timber.e(it) { "VoiceDoc: could not list interrupted sessions" } }
+            .onFailure { JatayuLog.e(it) { "VoiceDoc: could not list interrupted sessions" } }
             .getOrDefault(emptyList())
         for (session in interrupted) {
-            Timber.d { "VoiceDoc: finishing interrupted session ${session.sessionId}" }
+            JatayuLog.d { "VoiceDoc: finishing interrupted session ${session.sessionId}" }
             runCatching { VoiceDoc.finishInterruptedSession(session.sessionId) }
                 .onSuccess(::onResult)
-                .onFailure { Timber.w(it) { "VoiceDoc: interrupted session ${session.sessionId} not finished yet" } }
+                .onFailure { JatayuLog.w(it) { "VoiceDoc: interrupted session ${session.sessionId} not finished yet" } }
         }
     }
 
     /** Announces the VoiceDoc result, then fetches the patient summary for the same recording. */
     private fun onResult(result: FinalizeResult) {
         val sessionName = result.name
-        val visitUuid = sessionName.substringBefore(NAME_SEPARATOR)
+        // The name is a keyed hash, not the visit UUID: look the visit up on this phone.
+        val candidates = pendingPrefs().all.keys + listOfNotNull(activeVisitUuid)
+        val visitUuid = SessionNames.resolve(appContext, sessionName, candidates)
+        if (visitUuid == null) {
+            // Not saved to any visit, but the result still goes to the admin panel / Firebase.
+            JatayuLog.e { "VoiceDoc: no visit found for session $sessionName (${result.sessionId})" }
+            JatayuLog.d("Result for unknown visit, session $sessionName", rawResponseJson(result).toString())
+            AdminPanelUploader.enqueue(
+                sessionName = sessionName,
+                visitUuid = "",
+                transcript = result.transcript,
+                sectionSummaryJson = result.summaryJson?.takeIf { it.isNotBlank() } ?: toJson(result.summary).toString(),
+                visitSummary = result.shortSummary,
+                rawResponse = rawResponseJson(result),
+                fallbackAccount = tokenProvider.email,
+            )
+            return
+        }
+        SessionNames.forget(appContext, sessionName)
         // The SDK now hands the summary over as JSON text as well; fall back to the map.
         val sectionSummaryJson = result.summaryJson?.takeIf { it.isNotBlank() } ?: toJson(result.summary).toString()
         val shortSummary = result.shortSummary
@@ -300,10 +409,12 @@ object VisitVoiceRecorder {
         // so the whole result is saved together in the obs value.
         val summaryJson = withShortSummary(sectionSummaryJson, shortSummary)
 
-        Timber.d {
+        JatayuLog.d {
             "VoiceDoc: result for visit $visitUuid (session ${result.sessionId}), " +
                 "transcript ${result.transcript.length} chars, summary $summaryJson, shortSummary $shortSummary"
         }
+        val rawResponse = rawResponseJson(result)
+        JatayuLog.d("Result (final summary) for session $sessionName", rawResponse.toString())
         broadcast(
             Intent(ACTION_RESULT_CAPTURED)
                 .putExtra(EXTRA_VISIT_UUID, visitUuid)
@@ -313,14 +424,23 @@ object VisitVoiceRecorder {
                 .putExtra(EXTRA_SUMMARY_JSON, summaryJson)
                 .putExtra(EXTRA_ORIGINAL_LANG_SUMMARY_JSON, toJson(result.originalLangSummary).toString())
         )
+        AdminPanelUploader.enqueue(
+            sessionName = sessionName,
+            visitUuid = visitUuid,
+            transcript = result.transcript,
+            sectionSummaryJson = sectionSummaryJson,
+            visitSummary = shortSummary,
+            rawResponse = rawResponse,
+            fallbackAccount = tokenProvider.email,
+        )
 
         if (shortSummary.isNullOrBlank()) {
-            Timber.w { "VoiceDoc: result for visit $visitUuid has no patient visit summary (shortSummary)" }
+            JatayuLog.w { "VoiceDoc: result for visit $visitUuid has no patient visit summary (shortSummary)" }
         }
         // Earlier flow: patient summary fetched separately from /api/patient-visit-summary.
        /* scope.launch {
             val patientSummary = fetchPatientSummaryWithRetry(visitUuid, sessionName) ?: return@launch
-            Timber.d { "VoiceDoc: patient summary for visit $visitUuid: $patientSummary" }
+            JatayuLog.d { "VoiceDoc: patient summary for visit $visitUuid: $patientSummary" }
             broadcast(
                 Intent(ACTION_PATIENT_SUMMARY_CAPTURED)
                     .putExtra(EXTRA_VISIT_UUID, visitUuid)
@@ -329,6 +449,54 @@ object VisitVoiceRecorder {
             )
         }*/
     }
+
+    // ---- Admin panel upload: see AdminPanelUploader ----
+
+    /**
+     * Tells the recorder where the admin panel API is and how to authenticate. Suppliers, because
+     * the server URL and JWT can change after login; they are read on every send.
+     *
+     * @param baseUrl e.g. "https://nasstaging.intelehealth.org:3004"
+     * @param jwt auth-gateway JWT (without "Bearer ")
+     */
+    @JvmStatic
+    fun setAdminPanel(baseUrl: Supplier<String?>, jwt: Supplier<String?>) {
+        if (VoiceDoc.isInitialized) AdminPanelUploader.configure(baseUrl, jwt)
+    }
+
+    /**
+     * Firebase Realtime DB fallback: if the admin panel API call fails, the upload is saved at
+     * `<rootPath>/voicedoc_transcripts/<visitUuid>/<sessionName>` instead. Call before
+     * [setAdminPanel] so uploads queued from an earlier run can use it too.
+     *
+     * @param dbUrl Realtime DB URL, e.g. "https://<project>-default-rtdb.<region>.firebasedatabase.app/"
+     * @param rootPath e.g. "nasstaging_intelehealth_org"; null or blank turns the fallback off
+     */
+    @JvmStatic
+    fun setFirebaseBackup(dbUrl: String?, rootPath: String?) {
+        AdminPanelUploader.configureFirebase(dbUrl, rootPath)
+    }
+
+    /** Sends uploads queued while logged out. Optional: call right after a successful login. */
+    @JvmStatic
+    fun onLoggedIn() {
+        if (VoiceDoc.isInitialized) AdminPanelUploader.flush()
+    }
+
+    /** The full Jatayu result as JSON, for the debug log and the upload's rawResponse. */
+    private fun rawResponseJson(result: FinalizeResult): JSONObject = JSONObject()
+        .put("sessionId", result.sessionId)
+        .put("name", result.name)
+        .put("transcript", result.transcript)
+        .put("summary", parseJson(result.summaryJson) ?: toJson(result.summary))
+        .put("shortSummary", result.shortSummary)
+        .put("originalLangSummary", toJson(result.originalLangSummary))
+        .put("medicineChoices", JSONArray(result.medicineChoices.map { it.toString() }))
+        .put("summaryKey", result.summaryKey)
+        .put("transcriptKey", result.transcriptKey)
+
+    private fun parseJson(json: String?): Any? =
+        json?.takeIf { it.isNotBlank() }?.let { runCatching { JSONTokener(it).nextValue() }.getOrNull() }
 
     /**
      * Adds [shortSummary] to the section summary object under [KEY_SHORT_SUMMARY]. If the summary
@@ -351,10 +519,10 @@ object VisitVoiceRecorder {
         var attempt = 0
         while (true) {
             if (!networkWaiter.isOnline()) {
-                Timber.w { "VoiceDoc: offline, patient summary for visit $visitUuid waits for internet" }
+                JatayuLog.w { "VoiceDoc: offline, patient summary for visit $visitUuid waits for internet" }
                 networkWaiter.awaitOnline()
             }
-            Timber.d { "VoiceDoc: fetching patient summary for visit $visitUuid (attempt ${attempt + 1}/$attempts)" }
+            JatayuLog.d { "VoiceDoc: fetching patient summary for visit $visitUuid (attempt ${attempt + 1}/$attempts)" }
             val result = runCatching { patientSummaryApi.fetch(sessionName) }
             result.getOrNull()?.let { return it }
             // Connection dropped during the call: not the server's answer, so don't count it.
@@ -362,11 +530,11 @@ object VisitVoiceRecorder {
 
             attempt++
             if (attempt == attempts) {
-                Timber.e(result.exceptionOrNull()) { "VoiceDoc: patient summary for visit $visitUuid failed after $attempts attempts" }
+                JatayuLog.e(result.exceptionOrNull()) { "VoiceDoc: patient summary for visit $visitUuid failed after $attempts attempts" }
                 return null
             }
             val wait = PATIENT_SUMMARY_RETRY_DELAYS_MS[attempt - 1]
-            Timber.w { "VoiceDoc: patient summary for visit $visitUuid not available (attempt $attempt/$attempts): ${result.exceptionOrNull()?.message}; retrying in ${wait / 1000}s" }
+            JatayuLog.w { "VoiceDoc: patient summary for visit $visitUuid not available (attempt $attempt/$attempts): ${result.exceptionOrNull()?.message}; retrying in ${wait / 1000}s" }
             delay(wait)
         }
     }

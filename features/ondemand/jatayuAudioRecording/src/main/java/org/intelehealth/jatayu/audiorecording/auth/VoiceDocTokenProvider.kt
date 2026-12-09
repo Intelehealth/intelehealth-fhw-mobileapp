@@ -1,7 +1,7 @@
 package org.intelehealth.jatayu.audiorecording.auth
 
+import org.intelehealth.jatayu.audiorecording.debug.JatayuLog
 import android.util.Base64
-import com.github.ajalt.timberkt.Timber
 import com.jatayu.voicedoc.sdk.TokenProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -67,7 +67,7 @@ class VoiceDocTokenProvider(
         return mutex.withLock {
             // Another caller may have refreshed while we waited for the lock.
             token?.takeIf { it != stale } ?: runCatching { login() }
-                .onFailure { Timber.e(it) { "VoiceDoc: refresh sign-in failed" } }
+                .onFailure { JatayuLog.e(it) { "VoiceDoc: refresh sign-in failed" } }
                 .getOrNull()
         }
     }
@@ -86,10 +86,10 @@ class VoiceDocTokenProvider(
             .build()
         runCatching {
             client.newCall(request).execute().use { response ->
-                if (response.isSuccessful) Timber.d { "VoiceDoc: logged out $email" }
-                else Timber.w { "VoiceDoc logout failed: HTTP ${response.code}, body: ${response.body?.string()}" }
+                if (response.isSuccessful) JatayuLog.d { "VoiceDoc: logged out $email" }
+                else JatayuLog.w { "VoiceDoc logout failed: HTTP ${response.code}, body: ${response.body?.string()}" }
             }
-        }.onFailure { Timber.w(it) { "VoiceDoc logout request failed" } }
+        }.onFailure { JatayuLog.w(it) { "VoiceDoc logout request failed" } }
     }
 
     /** Logs out any existing session for the account, then signs in fresh. Called under [mutex]. */
@@ -102,7 +102,7 @@ class VoiceDocTokenProvider(
         logout(token)
         token = null
         val body = JSONObject().put("email", email).put("pkd", password).toString()
-        Timber.d { "VoiceDoc: signing in as $email at $authBaseUrl" }
+        JatayuLog.d { "VoiceDoc: signing in as $email at $authBaseUrl" }
         val request = Request.Builder()
             .url("$authBaseUrl/api/auth/login_wrapper")
             .post(body.toRequestBody("application/json".toMediaType()))
@@ -112,7 +112,7 @@ class VoiceDocTokenProvider(
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 // The server returns a JSON error message on failure; it contains no token.
-                Timber.e { "VoiceDoc login failed: HTTP ${response.code}, body: $raw" }
+                JatayuLog.e { "VoiceDoc login failed: HTTP ${response.code}, body: $raw" }
                 throw IOException("VoiceDoc login failed: HTTP ${response.code}")
             }
             parseToken(raw).also { token = it }
@@ -142,12 +142,12 @@ class VoiceDocTokenProvider(
         runCatching {
             val payload = token.split('.')[1]
             val claims = JSONObject(String(Base64.decode(payload, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)))
-            Timber.d {
+            JatayuLog.d {
                 "VoiceDoc: login response keys=${response.keys().asSequence().toList()}, token claims " +
                     "iss=${claims.optString("iss")} aud=${claims.optString("aud")} " +
                     "email=${claims.optString("email")} exp=${claims.optLong("exp")} " +
                     "sameAsRefreshToken=${token == response.optString("refreshtoken")}"
             }
-        }.onFailure { Timber.w { "VoiceDoc: token is not a JWT (length ${token.length})" } }
+        }.onFailure { JatayuLog.w { "VoiceDoc: token is not a JWT (length ${token.length})" } }
     }
 }
