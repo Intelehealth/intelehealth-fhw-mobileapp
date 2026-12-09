@@ -25,6 +25,8 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.flexbox.FlexDirection;
 import com.google.android.flexbox.FlexboxLayoutManager;
 import com.google.android.flexbox.JustifyContent;
+import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
@@ -35,6 +37,7 @@ import org.intelehealth.app.app.IntelehealthApplication;
 import org.intelehealth.app.ayu.visit.model.ReasonData;
 import org.intelehealth.app.ayu.visit.reason.adapter.SelectedChipsPreviewGridAdapter;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -355,6 +358,57 @@ public class DialogUtils {
         btnChooseGallery.setOnClickListener(actionClickListener);
 
         return alertDialog;
+    }
+
+    /**
+     * Asks the user for an optional free-text label for an image that was just captured
+     * (camera or gallery). Shows a preview of the image; "Skip" returns an empty label.
+     * The dialog can't be dismissed by tapping outside, so the listener is always called once.
+     */
+    public static AlertDialog showImageLabelInputDialog(Context context, String imagePath, ImageLabelInputListener listener) {
+        MaterialAlertDialogBuilder alertDialogBuilder = new MaterialAlertDialogBuilder(context);
+        View convertView = View.inflate(context, R.layout.dialog_image_label_input, null);
+        alertDialogBuilder.setView(convertView);
+        alertDialogBuilder.setCancelable(false);
+
+        ImageView preview = convertView.findViewById(R.id.ivImageLabelPreview);
+        TextInputEditText etLabel = convertView.findViewById(R.id.etImageLabel);
+        View btnSave = convertView.findViewById(R.id.btnImageLabelSave);
+        View btnSkip = convertView.findViewById(R.id.btnImageLabelSkip);
+
+        if (imagePath != null) {
+            Glide.with(context)
+                    .load(new File(imagePath))
+                    .skipMemoryCache(true)
+                    .diskCacheStrategy(DiskCacheStrategy.NONE)
+                    .into(preview);
+        }
+
+        AlertDialog alertDialog = alertDialogBuilder.show();
+        alertDialog.getWindow().setBackgroundDrawableResource(R.drawable.popup_menu_background);
+
+        btnSave.setOnClickListener(v -> {
+            String label = etLabel.getText() == null ? "" : etLabel.getText().toString().trim();
+            alertDialog.dismiss();
+            listener.onLabelEntered(label);
+        });
+        btnSkip.setOnClickListener(v -> {
+            alertDialog.dismiss();
+            listener.onLabelEntered("");
+        });
+        etLabel.setOnEditorActionListener((v, actionId, event) -> {
+            btnSave.performClick();
+            return true;
+        });
+
+        return alertDialog;
+    }
+
+    public interface ImageLabelInputListener {
+        /**
+         * @param label trimmed user text, or "" if the user skipped
+         */
+        void onLabelEntered(String label);
     }
 
     public void triggerEndAppointmentConfirmationDialog(Context activityContext, CustomDialogListener customDialogListener) {

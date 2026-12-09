@@ -81,6 +81,17 @@
                     android:gravity="end"
                     android:orientation="horizontal">
 
+                    <!-- TEMP Jatayu debug viewer: remove with JatayuResultViewer -->
+                    <ImageButton
+                        android:id="@+id/btn_jatayu_debug"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="@dimen/margin_20dp"
+                        android:background="@null"
+                        android:contentDescription="Jatayu result"
+                        android:src="@drawable/ic_jatayu_debug_info"
+                        android:visibility="gone" />
+
                     <ImageButton
                         android:id="@+id/refresh"
                         android:layout_width="wrap_content"
