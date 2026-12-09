@@ -463,4 +463,7 @@
 
 
     <string name="feature_not_found">Feature not found</string>
+    <string name="add_image_label">ఈ చిత్రానికి లేబుల్ జోడించండి</string>
+    <string name="image_label_hint">లేబుల్ (ఐచ్ఛికం)</string>
+    <string name="physical_exam_image_n">చిత్రం %1$d</string>
 </resources>

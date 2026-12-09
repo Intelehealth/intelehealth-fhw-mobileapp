@@ -430,4 +430,7 @@
     <string name="diagnosis_required">Diagnosis Required</string>
     <string name="from_9_00_pm_to_6_00_am">From 9:00 PM To 6:00 AM</string>
     <string name="feature_not_found">Feature not found</string>
+    <string name="add_image_label">ଏହି ଛବି ପାଇଁ ଏକ ଲେବଲ୍ ଯୋଡନ୍ତୁ</string>
+    <string name="image_label_hint">ଲେବଲ୍ (ଇଚ୍ଛାଧୀନ)</string>
+    <string name="physical_exam_image_n">ଛବି %1$d</string>
 </resources>

@@ -1137,4 +1137,7 @@
     <string name="audioWaveForm">AUDIO WAVEFORM</string>
     <string name="re_Record">Re-record</string>
     <string name="digitalAusucultation">Digital Ausucultation</string>
+    <string name="add_image_label">এই ছবির জন্য একটি লেবেল যোগ করুন</string>
+    <string name="image_label_hint">লেবেল (ঐচ্ছিক)</string>
+    <string name="physical_exam_image_n">ছবি %1$d</string>
 </resources>

@@ -56,6 +56,7 @@ import org.intelehealth.app.shared.FirstLetterUpperCaseInputFilter;
 import org.intelehealth.app.utilities.CustomLog;
 import org.intelehealth.app.utilities.DialogUtils;
 import org.intelehealth.app.utilities.FlavorKeys;
+import org.intelehealth.app.utilities.PhysicalExamImageLabel;
 import org.intelehealth.app.utilities.SessionManager;
 import org.intelehealth.app.utilities.WindowsUtils;
 import org.json.JSONObject;
@@ -100,6 +101,14 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
     }
 
     public void addImageInLastNode(String image) {
+        addImageInLastNode(image, null);
+    }
+
+    /**
+     * @param userLabel optional text the user entered for this image; for physical exam it is
+     *                  appended to the node trace (see {@link PhysicalExamImageLabel}).
+     */
+    public void addImageInLastNode(String image, String userLabel) {
 
         mItemList.get(mLastImageCaptureSelectedNodeIndex).getImagePathList().add(image);
         if (mIsForPhysicalExam) {
@@ -108,7 +117,8 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
             // from all sides and look for injuries"
             String nodeTraceString = mPhysicalExam.getExamNodeTrace(mLastImageCaptureSelectedNodeIndex);
             CustomLog.d("showCameraView", "addImageInLastNode nodeTraceString - " + nodeTraceString);
-            mItemList.get(mLastImageCaptureSelectedNodeIndex).getImagePathListWithSectionTag().put(image, nodeTraceString);
+            String comment = PhysicalExamImageLabel.buildComment(nodeTraceString, userLabel);
+            mItemList.get(mLastImageCaptureSelectedNodeIndex).getImagePathListWithSectionTag().put(image, comment);
             CustomLog.v("showCameraView", "addImageInLastNode getImagePathListWithSectionTag - " + mItemList.get(mLastImageCaptureSelectedNodeIndex).getImagePathListWithSectionTag());
 
         }
@@ -126,6 +136,7 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
         CustomLog.v("showCameraView", "removeImageInLastNode - " + new Gson().toJson(mItemList.get(nodeIndex)));
         if (mItemList.get(nodeIndex).getImagePathList() != null && mItemList.get(nodeIndex).getImagePathList().size() > 0)
             mItemList.get(nodeIndex).getImagePathList().remove(imageIndex);
+        if (imageName != null) mItemList.get(nodeIndex).getImagePathListWithSectionTag().remove(imageName);
         for (int i = 0; i < mItemList.get(nodeIndex).getOptionsList().size(); i++) {
             if (mItemList.get(nodeIndex).getOptionsList().get(i).getInputType().equalsIgnoreCase("camera")) {
                 if (mItemList.get(nodeIndex).getOptionsList().get(i).getImagePathList() != null && mItemList.get(nodeIndex).getOptionsList().get(i).getImagePathList().size() > 0)
@@ -2256,6 +2267,9 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                     mOnItemSelection.onCameraRequest();
                 }
             });
+            if (mIsForPhysicalExam) {
+                imageGridAdapter.setImageLabels(parentNode.getImagePathListWithSectionTag());
+            }
             imagesRcv.setAdapter(imageGridAdapter);
             imageGridAdapter.addNull();
             CustomLog.v("showCameraView", "ImagePathList recyclerView - " + imagesRcv.getAdapter().getItemCount());

@@ -579,4 +579,7 @@
     <string name="audioWaveForm">AUDIO WAVEFORM</string>
     <string name="re_Record">Re-record</string>
     <string name="digitalAusucultation">Digital Ausucultation</string>
+    <string name="add_image_label">ಈ ಚಿತ್ರಕ್ಕೆ ಲೇಬಲ್ ಸೇರಿಸಿ</string>
+    <string name="image_label_hint">ಲೇಬಲ್ (ಐಚ್ಛಿಕ)</string>
+    <string name="physical_exam_image_n">ಚಿತ್ರ %1$d</string>
 </resources>

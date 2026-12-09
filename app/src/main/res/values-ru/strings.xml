@@ -541,4 +541,7 @@
 
 
     <string name="feature_not_found">Feature not found</string>
+    <string name="add_image_label">Добавьте подпись к изображению</string>
+    <string name="image_label_hint">Подпись (необязательно)</string>
+    <string name="physical_exam_image_n">Изображение %1$d</string>
 </resources>

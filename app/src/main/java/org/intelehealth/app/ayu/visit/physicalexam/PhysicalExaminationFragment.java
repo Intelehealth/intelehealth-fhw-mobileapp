@@ -67,7 +67,13 @@ public class PhysicalExaminationFragment extends Fragment  {
         ((VisitCreationActivity) context).setImageUtilsListener(new VisitCreationActivity.ImageUtilsListener() {
             @Override
             public void onImageReady(Bundle bundle) {
-                mQuestionsListingAdapter.addImageInLastNode(bundle.getString("image"));
+                String image = bundle.getString("image");
+                // Ask for an optional label for this image; it is appended to the exam node
+                // trace saved in the image obs's comments.
+                DialogUtils.showImageLabelInputDialog(context, image, label -> {
+                    if (!isAdded() || mQuestionsListingAdapter == null) return;
+                    mQuestionsListingAdapter.addImageInLastNode(image, label);
+                });
             }
 
             @Override

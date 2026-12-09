@@ -179,6 +179,7 @@ import org.intelehealth.app.ui2.utils.CheckInternetAvailability;
 import org.intelehealth.app.utilities.AbhaPrescriptionFields;
 import org.intelehealth.app.utilities.AppointmentUtils;
 import org.intelehealth.app.utilities.BitmapUtils;
+import org.intelehealth.app.utilities.PhysicalExamImageLabel;
 import org.intelehealth.app.utilities.CustomLog;
 import org.intelehealth.app.utilities.DateAndTimeUtils;
 import org.intelehealth.app.utilities.DialogUtils;
@@ -4238,20 +4239,30 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
 
     private void physicalDoumentsUpdates() {
         ImagesDAO imagesDAO = new ImagesDAO();
-        ArrayList<String> fileuuidList = new ArrayList<String>();
         ArrayList<File> fileList = new ArrayList<File>();
+        ArrayList<String> captionList = new ArrayList<String>();
+        ArrayList<String> fullLabelList = new ArrayList<String>();
         try {
-            fileuuidList = imagesDAO.getImageUuid(encounterUuidAdultIntial, UuidDictionary.COMPLEX_IMAGE_PE);
-            for (String fileuuid : fileuuidList) {
-                String filename = AppConstants.IMAGE_PATH + fileuuid + ".jpg";
+            // comments = "<exam node trace>[ | <user label>]" (see PhysicalExamImageLabel);
+            // older images and images synced down from the server may have no comments.
+            List<ObsDTO> peImageObsList = imagesDAO.getImageObs(encounterUuidAdultIntial, UuidDictionary.COMPLEX_IMAGE_PE);
+            for (ObsDTO obsDTO : peImageObsList) {
+                String filename = AppConstants.IMAGE_PATH + obsDTO.getUuid() + ".jpg";
                 if (new File(filename).exists()) {
                     fileList.add(new File(filename));
+                    String comments = obsDTO.getComments() == null ? "" : obsDTO.getComments().trim();
+                    String caption = PhysicalExamImageLabel.getShortCaption(comments, 3);
+                    if (caption.isEmpty()) {
+                        caption = getString(R.string.physical_exam_image_n, fileList.size());
+                    }
+                    captionList.add(caption);
+                    fullLabelList.add(comments);
                 }
             }
             if (fileList.size() == 0) {
                 physcialExaminationDownloadText.setVisibility(View.GONE);
             }
-            HorizontalAdapter horizontalAdapter = new HorizontalAdapter(fileList, this);
+            HorizontalAdapter horizontalAdapter = new HorizontalAdapter(fileList, captionList, fullLabelList, this);
             mPhysicalExamsLayoutManager = new LinearLayoutManager(VisitSummaryActivity_New.this, LinearLayoutManager.HORIZONTAL, false);
             mPhysicalExamsRecyclerView.setLayoutManager(mPhysicalExamsLayoutManager);
             mPhysicalExamsRecyclerView.setAdapter(horizontalAdapter);

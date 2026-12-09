@@ -1623,4 +1623,7 @@
     <string name="interim_prescription">तात्पुरते प्रिस्क्रिप्शन</string>
     <string name="waiting_for_specialist_consultation">तज्ञांच्या सल्ल्याची वाट पाहत आहे</string>
     <string name="referral_evaluation_instruction">पुढील तपासणीसाठी कृपया NAMCO डॉक्टरांचा सल्ला घ्या</string>
+    <string name="add_image_label">या प्रतिमेसाठी लेबल जोडा</string>
+    <string name="image_label_hint">लेबल (ऐच्छिक)</string>
+    <string name="physical_exam_image_n">प्रतिमा %1$d</string>
 </resources>

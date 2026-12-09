@@ -940,4 +940,7 @@
     <string name="audioWaveForm">AUDIO WAVEFORM</string>
     <string name="re_Record">Re-record</string>
     <string name="digitalAusucultation">Digital Ausucultation</string>
+    <string name="add_image_label">આ છબી માટે લેબલ ઉમેરો</string>
+    <string name="image_label_hint">લેબલ (વૈકલ્પિક)</string>
+    <string name="physical_exam_image_n">છબી %1$d</string>
 </resources>

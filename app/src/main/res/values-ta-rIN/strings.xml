@@ -452,5 +452,7 @@
 
 
     <string name="feature_not_found">Feature not found</string>
+    <string name="add_image_label">இந்தப் படத்திற்கு ஒரு லேபிளைச் சேர்க்கவும்</string>
+    <string name="image_label_hint">லேபிள் (விருப்பத்தேர்வு)</string>
+    <string name="physical_exam_image_n">படம் %1$d</string>
 </resources>
-
