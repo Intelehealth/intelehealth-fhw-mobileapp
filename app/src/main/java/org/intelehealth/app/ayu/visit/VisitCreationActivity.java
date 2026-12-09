@@ -2055,8 +2055,12 @@ public class VisitCreationActivity extends BaseActivity implements
     private void showConfirmationDialog(String content) {
         new DialogUtils().showCommonDialog(this, R.drawable.fingerprint_dialog_error, getResources().getString(R.string.confirm_discard_changes_title), content, false,
                 getResources().getString(R.string.confirm_continue_changes_button_dialog), getResources().getString(R.string.confirm_discard_changes_button_dialog), action -> {
-                    if (action == DialogUtils.CustomDialogListener.NEGATIVE_CLICK) { VisitVoiceRecorder.cancelForVisit(visitUuid); new VisitsDAO().deleteAllDataForOngoingIncompleteVisit(visitUuid); finish(); }
-                    if (action == DialogUtils.CustomDialogListener.NEGATIVE_CLICK) { new VisitsDAO().deleteAllDataForOngoingIncompleteVisit(visitUuid); deleteNcdPhotos(); finish(); }
+
+                    if (action == DialogUtils.CustomDialogListener.NEGATIVE_CLICK) {
+                        VisitVoiceRecorder.cancelForVisit(visitUuid);
+                        new VisitsDAO().deleteAllDataForOngoingIncompleteVisit(visitUuid);
+                        deleteNcdPhotos();
+                        finish(); }
                 });
     }
 
