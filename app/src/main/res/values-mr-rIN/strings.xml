@@ -1662,6 +1662,7 @@
     <string name="bp_take_third_reading">BP रीडिंगमध्ये 5 mmHg पेक्षा जास्त फरक आहे. 01–02 मिनिटांनंतर तिसरे रीडिंग घ्या.</string>
     <string name="bp_record_reading">रीडिंग %1$d नोंदवा</string>
     <string name="bp_final_reading_summary">अंतिम BP रीडिंग %1$d</string>
+    <string name="visit_summary_bp_final_reading">अंतिम BP रीडिंग</string>
     <string name="ncd_camp_eligible_title">कॅम्पसाठी पात्र</string>
     <string name="ncd_camp_eligible_message">आरोग्य टीमकडून संपर्क झाल्यावर कृपया NCD कॅम्पला भेट द्या.</string>
     <string name="ncd_camp_not_eligible_title">कॅम्पसाठी अपात्र</string>
