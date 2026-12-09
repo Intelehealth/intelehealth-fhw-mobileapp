@@ -108,6 +108,13 @@
                     android:layout_height="wrap_content"
                     android:orientation="vertical">
 
+                    <!-- On an NCD visit offered DM screening this becomes the HbA1c and RBS card -->
+                    <LinearLayout
+                        android:id="@+id/ll_dm_screening_card"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
                     <!-- inside ll_diabetes_hba1c_container, below etv_diabetes_hba1c -->
 
                     <LinearLayout
@@ -142,8 +149,10 @@
 
                     </LinearLayout>
 
+                    <!-- Transparent CardViews: their default white would cover the card colour -->
                     <androidx.cardview.widget.CardView
                         android:id="@+id/ll_diabetes_hba1c_container"
+                        app:cardBackgroundColor="@android:color/transparent"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         app:cardCornerRadius="0dp"
@@ -277,6 +286,7 @@
 
                     <androidx.cardview.widget.CardView
                         android:id="@+id/ll_glucose_random_container"
+                        app:cardBackgroundColor="@android:color/transparent"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         app:cardCornerRadius="0dp"
@@ -327,6 +337,8 @@
                                 android:visibility="visible" />
                         </LinearLayout>
                     </androidx.cardview.widget.CardView>
+
+                    </LinearLayout>
 
                     <androidx.cardview.widget.CardView
                         android:id="@+id/ll_glusose_fasting_container"
