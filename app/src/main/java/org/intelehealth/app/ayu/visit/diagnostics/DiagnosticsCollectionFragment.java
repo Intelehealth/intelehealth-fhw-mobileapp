@@ -154,8 +154,16 @@ public class DiagnosticsCollectionFragment extends Fragment implements View.OnCl
         if (mIsEditMode && results == null) loadSavedDateForEditFromDB();
         // Saved RBS of a visit offered DM screening can't be changed from the summaries, even when left empty
         InputLock.set(mBinding.etvGlucoseRandom, mDiagnosticsSaved && offersDmScreening());
+        showDmScreeningCard(offersDmScreening());
 
         return mBinding.getRoot();
+    }
+
+    // HbA1c and RBS sit in the purple card used for the BP readings when DM screening is offered
+    private void showDmScreeningCard(boolean active) {
+        int padding = active ? getResources().getDimensionPixelSize(R.dimen.padding_10) : 0;
+        mBinding.llDmScreeningCard.setBackgroundResource(active ? R.drawable.bg_bp_readings_card : 0);
+        mBinding.llDmScreeningCard.setPadding(padding, padding, padding, padding);
     }
 
     // The visit's NCD screening plan offers DM screening, so RBS decides its camp banner
