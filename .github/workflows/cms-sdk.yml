@@ -1,0 +1,78 @@
+name: CMS SDK
+
+# Runs only when the SDK (or this workflow) changes.
+on:
+  pull_request:
+    paths:
+      - "cms-sdk/**"
+      - ".github/workflows/cms-sdk.yml"
+  push:
+    branches: [master-2.0]
+    paths:
+      - "cms-sdk/**"
+      - ".github/workflows/cms-sdk.yml"
+
+concurrency:
+  group: cms-sdk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Formatting (ktlint)
+        run: ./gradlew -p cms-sdk ktlintCheck --console=plain
+
+      - name: Static analysis (detekt)
+        run: ./gradlew -p cms-sdk detekt --console=plain
+
+      - name: Public API unchanged or dumped (apiCheck)
+        run: ./gradlew -p cms-sdk apiCheck --console=plain
+
+      - name: Unit and architecture tests
+        run: ./gradlew -p cms-sdk test --console=plain
+
+      - name: Build
+        run: ./gradlew -p cms-sdk assembleDebug --console=plain
+
+      - name: API reference (Dokka)
+        run: ./gradlew -p cms-sdk dokkaGenerate --console=plain
+
+      - name: Public API change needs a CHANGELOG entry
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          api_changed=$(git diff --name-only "$BASE_SHA"...HEAD -- 'cms-sdk/**/api/*.api')
+          changelog_changed=$(git diff --name-only "$BASE_SHA"...HEAD -- cms-sdk/CHANGELOG.md)
+          if [ -n "$api_changed" ] && [ -z "$changelog_changed" ]; then
+            echo "::error::Public API changed (files below) but cms-sdk/CHANGELOG.md was not updated."
+            echo "$api_changed"
+            exit 1
+          fi
+
+      - name: Upload reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cms-sdk-reports
+          path: |
+            cms-sdk/**/build/reports/
+          retention-days: 7

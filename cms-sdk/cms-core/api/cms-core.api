@@ -1,0 +1,61 @@
+public abstract class org/intelehealth/cms/core/CmsError {
+}
+
+public final class org/intelehealth/cms/core/CmsError$Other : org/intelehealth/cms/core/CmsError {
+	public fun <init> (ILjava/lang/String;)V
+	public final fun getCode ()Ljava/lang/String;
+	public final fun getStatus ()I
+}
+
+public abstract interface class org/intelehealth/cms/core/CmsModule {
+	public abstract fun getId-yHhzndM ()Ljava/lang/String;
+}
+
+public abstract interface class org/intelehealth/cms/core/CmsModuleFactory {
+	public abstract fun create (Lorg/intelehealth/cms/core/CoreDependencies;)Lorg/intelehealth/cms/core/CmsModule;
+	public abstract fun getId-yHhzndM ()Ljava/lang/String;
+}
+
+public abstract interface class org/intelehealth/cms/core/CmsResult {
+}
+
+public final class org/intelehealth/cms/core/CmsResult$Failure : org/intelehealth/cms/core/CmsResult {
+	public fun <init> (Lorg/intelehealth/cms/core/CmsError;)V
+	public final fun getError ()Lorg/intelehealth/cms/core/CmsError;
+}
+
+public final class org/intelehealth/cms/core/CmsResult$Success : org/intelehealth/cms/core/CmsResult {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun getValue ()Ljava/lang/Object;
+}
+
+public abstract interface class org/intelehealth/cms/core/CoreDependencies {
+}
+
+public final class org/intelehealth/cms/core/ModuleId {
+	public static final field Companion Lorg/intelehealth/cms/core/ModuleId$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lorg/intelehealth/cms/core/ModuleId;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/core/ModuleId$Companion {
+	public final fun getAUTH-yHhzndM ()Ljava/lang/String;
+	public final fun getCONSENT-yHhzndM ()Ljava/lang/String;
+	public final fun getDIRECTORY-yHhzndM ()Ljava/lang/String;
+	public final fun getEVIDENCE-yHhzndM ()Ljava/lang/String;
+	public final fun getGRIEVANCE-yHhzndM ()Ljava/lang/String;
+	public final fun getNOTIFICATIONS-yHhzndM ()Ljava/lang/String;
+	public final fun getPOLICY-yHhzndM ()Ljava/lang/String;
+	public final fun getRIGHTS-yHhzndM ()Ljava/lang/String;
+	public final fun getWALLET-yHhzndM ()Ljava/lang/String;
+}
+

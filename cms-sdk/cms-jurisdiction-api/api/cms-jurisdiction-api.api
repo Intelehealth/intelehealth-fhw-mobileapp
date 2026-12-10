@@ -1,0 +1,4 @@
+public abstract interface class org/intelehealth/cms/jurisdiction/JurisdictionPack {
+	public abstract fun getId ()Ljava/lang/String;
+}
+

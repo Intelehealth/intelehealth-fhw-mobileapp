@@ -1,0 +1,5 @@
+public final class org/intelehealth/cms/jurisdiction/india/DpdpIndia : org/intelehealth/cms/jurisdiction/JurisdictionPack {
+	public static final field INSTANCE Lorg/intelehealth/cms/jurisdiction/india/DpdpIndia;
+	public fun getId ()Ljava/lang/String;
+}
+

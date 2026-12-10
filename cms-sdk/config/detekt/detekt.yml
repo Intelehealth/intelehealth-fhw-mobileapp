@@ -1,0 +1,21 @@
+# Overrides on top of detekt's default rule set (buildUponDefaultConfig = true).
+# Keep this file small: change a rule only with a reason.
+
+style:
+  MaxLineLength:
+    maxLineLength: 120 # same as .editorconfig
+  ForbiddenComment:
+    # TODO(phase N) markers track the architecture roadmap; allow them.
+    comments: []
+  UnusedPrivateMember:
+    active: true
+
+naming:
+  FunctionNaming:
+    # Compose functions are PascalCase
+    ignoreAnnotated: ['Composable']
+
+complexity:
+  LongParameterList:
+    # Public models use named, defaulted parameters instead of data classes.
+    constructorThreshold: 10

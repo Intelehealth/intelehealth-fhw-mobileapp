@@ -1,0 +1,3 @@
+public abstract interface class org/intelehealth/cms/auth/api/AuthModule : org/intelehealth/cms/core/CmsModule {
+}
+
