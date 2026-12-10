@@ -52,8 +52,19 @@ public class HorizontalAdapter extends RecyclerView.Adapter<MyViewHolder> {
         return list.size();
     }
 
+    /** Short caption under each thumbnail; null or empty entry = no caption. */
+    private final List<String> captions;
+    /** Full label shown above the image when it is opened; null or empty entry = none. */
+    private final List<String> fullLabels;
+
     public HorizontalAdapter(List<File> list, Context context) {
+        this(list, null, null, context);
+    }
+
+    public HorizontalAdapter(List<File> list, @Nullable List<String> captions, @Nullable List<String> fullLabels, Context context) {
         this.list = list;
+        this.captions = captions;
+        this.fullLabels = fullLabels;
         this.context = context;
         DisplayMetrics displayMetrics = new DisplayMetrics();
         ((Activity) context).getWindowManager().getDefaultDisplay().getMetrics(displayMetrics);
@@ -72,6 +83,12 @@ public class HorizontalAdapter extends RecyclerView.Adapter<MyViewHolder> {
     @Override
     public void onBindViewHolder(MyViewHolder holder, final int position) {
 
+        String caption = itemAt(captions, position);
+        if (holder.captionView != null) {
+            holder.captionView.setVisibility(caption.isEmpty() ? View.GONE : View.VISIBLE);
+            holder.captionView.setText(caption);
+        }
+
         if (list.get(position).exists()) {
             RequestBuilder<Drawable> requestBuilder = Glide.with(holder.itemView.getContext())
                     .asDrawable().sizeMultiplier(0.1f);
@@ -88,7 +105,7 @@ public class HorizontalAdapter extends RecyclerView.Adapter<MyViewHolder> {
             holder.imageView.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    displayImage(list.get(position));
+                    displayImage(list.get(position), itemAt(fullLabels, position));
 
                 }
             });
@@ -96,9 +113,19 @@ public class HorizontalAdapter extends RecyclerView.Adapter<MyViewHolder> {
 
     }
 
+    private static String itemAt(@Nullable List<String> items, int position) {
+        if (items == null || position < 0 || position >= items.size() || items.get(position) == null) return "";
+        return items.get(position);
+    }
+
     public void displayImage(final File file) {
+        displayImage(file, "");
+    }
+
+    public void displayImage(final File file, String label) {
         //AlertDialog.Builder builder = new AlertDialog.Builder(context,R.style.AlertDialogStyle);
         MaterialAlertDialogBuilder alertDialogBuilder = new MaterialAlertDialogBuilder(context);
+        if (label != null && !label.isEmpty()) alertDialogBuilder.setMessage(label);
 
         final AlertDialog dialog = alertDialogBuilder.create();
         LayoutInflater inflater = (LayoutInflater) context.getSystemService(Context.LAYOUT_INFLATER_SERVICE);

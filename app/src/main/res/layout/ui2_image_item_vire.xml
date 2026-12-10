@@ -34,4 +34,18 @@
         android:src="@drawable/x_circle_blue"
         android:visibility="visible" />
 
+    <!-- user-entered label for physical exam images; hidden when there is none -->
+    <TextView
+        android:id="@+id/tv_image_label"
+        android:layout_width="64dip"
+        android:layout_height="wrap_content"
+        android:layout_below="@+id/iv_image"
+        android:layout_marginTop="4dip"
+        android:ellipsize="end"
+        android:fontFamily="@font/lato_regular"
+        android:maxLines="2"
+        android:textColor="@color/gray_6"
+        android:textSize="10sp"
+        android:visibility="gone" />
+
 </RelativeLayout>

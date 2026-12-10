@@ -253,6 +253,7 @@
 
     <string name="syncInProgress">Идет обновление</string>
     <string name="please_wait">Пожалуйста, подождите...</string>
+    <string name="voicedoc_waiting_for_result">Обработка сводки разговора…</string>
     <string name="sure_to_exit">Вы уверены, что хотите ВЫЙТИ?</string>
     <string name="sure_to_logout">Вы уверены, что хотите выйти из системы?</string>
     <string name="update_patient_identification">Обновить пациента</string>
@@ -540,4 +541,7 @@
 
 
     <string name="feature_not_found">Feature not found</string>
+    <string name="add_image_label">Добавьте подпись к изображению</string>
+    <string name="image_label_hint">Подпись (необязательно)</string>
+    <string name="physical_exam_image_n">Изображение %1$d</string>
 </resources>

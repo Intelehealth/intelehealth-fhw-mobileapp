@@ -54,6 +54,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
+import android.os.Looper;
 import android.os.HandlerThread;
 import android.os.LocaleList;
 import android.print.PdfPrint;
@@ -174,6 +175,9 @@ import org.intelehealth.app.models.dto.RTCConnectionDTO;
 import org.intelehealth.app.services.DownloadService;
 import org.intelehealth.app.shared.BaseActivity;
 import org.intelehealth.app.syncModule.SyncUtils;
+import org.intelehealth.jatayu.audiorecording.VisitVoiceRecorder;
+import org.intelehealth.jatayu.audiorecording.debug.JatayuResultViewer; // TEMP Jatayu debug viewer
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.intelehealth.app.ui.billgeneration.models.BillDetails;
 import org.intelehealth.app.ui.patient.activity.PatientRegistrationActivity;
 import org.intelehealth.app.ui.specialization.SpecializationArrayAdapter;
@@ -181,6 +185,7 @@ import org.intelehealth.app.ui2.utils.CheckInternetAvailability;
 import org.intelehealth.app.utilities.AbhaPrescriptionFields;
 import org.intelehealth.app.utilities.AppointmentUtils;
 import org.intelehealth.app.utilities.BitmapUtils;
+import org.intelehealth.app.utilities.PhysicalExamImageLabel;
 import org.intelehealth.app.utilities.CustomLog;
 import org.intelehealth.app.utilities.DateAndTimeUtils;
 import org.intelehealth.app.utilities.DialogUtils;
@@ -3098,6 +3103,7 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
         });
 
         // Bottom Buttons - end
+        setUpJatayuDebugViewer(); // TEMP Jatayu debug viewer
         refresh.setOnClickListener(v -> {
             syncNow(VisitSummaryActivity_New.this, refresh, syncAnimator);
         });
@@ -3399,7 +3405,7 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
 
         positive_btn.setOnClickListener(v -> {
             alertDialog.dismiss();
-            visitUploadBlock();
+            uploadAfterVoiceDocResult();
         });
 
         if (!isFinishing() && !isDestroyed()) {
@@ -3635,6 +3641,88 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
             uploadButton.setAlpha(1f);
         }
     }*/
+
+    // TEMP Jatayu debug viewer - start. Remove together with JatayuResultViewer and btn_jatayu_debug.
+    private void setUpJatayuDebugViewer() {
+        View btn = findViewById(R.id.btn_jatayu_debug);
+        if (btn == null || !VisitVoiceRecorder.isEnabled()) return;
+        btn.setVisibility(View.VISIBLE);
+        btn.setOnClickListener(v -> new Thread(() -> {
+            String value = null, comments = null;
+            try (Cursor c = IntelehealthApplication.inteleHealthDatabaseHelper.getReadableDatabase().rawQuery(
+                    "SELECT o.value, o.comments FROM tbl_obs o JOIN tbl_encounter e ON o.encounteruuid = e.uuid"
+                            + " WHERE e.visituuid = ? AND e.encounter_type_uuid = ? AND o.conceptuuid = ?"
+                            + " AND IFNULL(o.voided, '0') = '0' ORDER BY o.modified_date DESC LIMIT 1",
+                    new String[]{visitUuid, UuidDictionary.ENCOUNTER_ADULTINITIAL,
+                            UuidDictionary.PATIENT_HW_TALK_AUDIO_SUMMARY_CONCEPT_UUID})) {
+                if (c.moveToFirst()) {
+                    value = c.getString(0);
+                    comments = c.getString(1);
+                }
+            } catch (Exception e) {
+                Logger.logE(TAG, "Jatayu debug viewer: obs read failed", e);
+            }
+            String finalValue = value, finalComments = comments;
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed())
+                    JatayuResultViewer.show(VisitSummaryActivity_New.this, visitUuid, finalValue, finalComments);
+            });
+        }).start());
+    }
+    // TEMP Jatayu debug viewer - end
+
+    /** Longest the visit upload waits for this visit's Jatayu VoiceDoc result to be saved. */
+    private static final long VOICEDOC_RESULT_WAIT_MS = 60_000L;
+
+    /**
+     * Jatayu VoiceDoc: the recording stops when the visit is created and its result (transcript +
+     * summaries) arrives some time later. If it's still on its way, wait for it to be saved to the
+     * obs - at most {@link #VOICEDOC_RESULT_WAIT_MS} - so it goes up with the visit, then upload as
+     * usual. A result that comes after the wait is still saved and uploaded on a later sync.
+     * Offline there's no wait: VoiceDoc can't finish without internet and the upload fails anyway.
+     */
+    private void uploadAfterVoiceDocResult() {
+        if (!NetworkConnection.isOnline(getApplication()) || !VisitVoiceRecorder.isResultPending(visitUuid)) {
+            visitUploadBlock();
+            return;
+        }
+        final CustomProgressDialog waitDialog = new CustomProgressDialog(context);
+        final Handler handler = new Handler(Looper.getMainLooper());
+        final LocalBroadcastManager broadcastManager = LocalBroadcastManager.getInstance(this);
+        final AtomicBoolean finished = new AtomicBoolean(false);
+        final BroadcastReceiver[] resultSavedReceiver = new BroadcastReceiver[1];
+        final Runnable proceed = new Runnable() {
+            @Override
+            public void run() {
+                if (!finished.compareAndSet(false, true)) return;
+                handler.removeCallbacks(this);
+                broadcastManager.unregisterReceiver(resultSavedReceiver[0]);
+                if (waitDialog.isShowing()) waitDialog.dismiss();
+                CustomLog.d("VoiceDoc", "upload continues for visit " + visitUuid
+                        + ", result pending=" + VisitVoiceRecorder.isResultPending(visitUuid));
+                if (isFinishing() || isDestroyed()) return;
+                visitUploadBlock();
+            }
+        };
+        resultSavedReceiver[0] = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context ctx, Intent intent) {
+                if (visitUuid != null && visitUuid.equals(intent.getStringExtra(VisitVoiceRecorder.EXTRA_VISIT_UUID)))
+                    proceed.run();
+            }
+        };
+        broadcastManager.registerReceiver(resultSavedReceiver[0], new IntentFilter(VisitVoiceRecorder.ACTION_RESULT_SAVED));
+        // Saved between the check above and registering: its broadcast is already gone.
+        if (!VisitVoiceRecorder.isResultPending(visitUuid)) {
+            proceed.run();
+            return;
+        }
+        CustomLog.d("VoiceDoc", "waiting for the conversation result of visit " + visitUuid + " before upload");
+        waitDialog.setCancelable(false);
+        waitDialog.show(getString(R.string.voicedoc_waiting_for_result));
+        handler.postDelayed(proceed, VOICEDOC_RESULT_WAIT_MS);
+    }
+
     private void visitUploadBlock() {
         SQLiteDatabase db = IntelehealthApplication.inteleHealthDatabaseHelper.getWritableDatabase();
         CustomLog.d("visitUUID", "upload_click: " + visitUUID);
@@ -4222,20 +4310,30 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
 
     private void physicalDoumentsUpdates() {
         ImagesDAO imagesDAO = new ImagesDAO();
-        ArrayList<String> fileuuidList = new ArrayList<String>();
         ArrayList<File> fileList = new ArrayList<File>();
+        ArrayList<String> captionList = new ArrayList<String>();
+        ArrayList<String> fullLabelList = new ArrayList<String>();
         try {
-            fileuuidList = imagesDAO.getImageUuid(encounterUuidAdultIntial, UuidDictionary.COMPLEX_IMAGE_PE);
-            for (String fileuuid : fileuuidList) {
-                String filename = AppConstants.IMAGE_PATH + fileuuid + ".jpg";
+            // comments = "<exam node trace>[ | <user label>]" (see PhysicalExamImageLabel);
+            // older images and images synced down from the server may have no comments.
+            List<ObsDTO> peImageObsList = imagesDAO.getImageObs(encounterUuidAdultIntial, UuidDictionary.COMPLEX_IMAGE_PE);
+            for (ObsDTO obsDTO : peImageObsList) {
+                String filename = AppConstants.IMAGE_PATH + obsDTO.getUuid() + ".jpg";
                 if (new File(filename).exists()) {
                     fileList.add(new File(filename));
+                    String comments = obsDTO.getComments() == null ? "" : obsDTO.getComments().trim();
+                    String caption = PhysicalExamImageLabel.getShortCaption(comments, 3);
+                    if (caption.isEmpty()) {
+                        caption = getString(R.string.physical_exam_image_n, fileList.size());
+                    }
+                    captionList.add(caption);
+                    fullLabelList.add(comments);
                 }
             }
             if (fileList.size() == 0) {
                 physcialExaminationDownloadText.setVisibility(View.GONE);
             }
-            HorizontalAdapter horizontalAdapter = new HorizontalAdapter(fileList, this);
+            HorizontalAdapter horizontalAdapter = new HorizontalAdapter(fileList, captionList, fullLabelList, this);
             mPhysicalExamsLayoutManager = new LinearLayoutManager(VisitSummaryActivity_New.this, LinearLayoutManager.HORIZONTAL, false);
             mPhysicalExamsRecyclerView.setLayoutManager(mPhysicalExamsLayoutManager);
             mPhysicalExamsRecyclerView.setAdapter(horizontalAdapter);

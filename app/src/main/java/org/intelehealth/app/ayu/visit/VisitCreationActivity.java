@@ -137,6 +137,7 @@ import timber.log.Timber;
 import biosense.sreyasvpariyath.com.biosenselib.helper.ControlCentre;
 import biosense.sreyasvpariyath.com.biosenselib.helper.Constants;
 import biosense.sreyasvpariyath.com.biosenselib.helper.Communicator;
+import org.intelehealth.jatayu.audiorecording.VisitVoiceRecorder;
 
 public class VisitCreationActivity extends BaseActivity implements
         VisitCreationActionListener,
@@ -394,12 +395,18 @@ public class VisitCreationActivity extends BaseActivity implements
     }
 
     private boolean mIsInitilaFeaturesLoading = true;
+    private boolean mIsNewVisitForVoiceDoc = false;
 
     @Override
     protected void onFeatureActiveStatusLoaded(FeatureActiveStatus activeStatus) {
         super.onFeatureActiveStatusLoaded(activeStatus);
         featureActiveStatus = activeStatus;
         if (mIsInitilaFeaturesLoading) {
+            // Jatayu VoiceDoc: record the consultation for a new visit only when the published config
+            // enables ai_llm_voice_transcript.record_transcribe_mobile (starts once permissions resolve).
+            if (mIsNewVisitForVoiceDoc && featureActiveStatus != null
+                    && featureActiveStatus.getRecordTranscribeMobile() && VisitVoiceRecorder.isEnabled())
+                mVoiceDocPermissionLauncher.launch(VisitVoiceRecorder.requiredPermissions());
             if (featureActiveStatus != null) {
                 boolean isVitalsActive = featureActiveStatus.getVitalSection();
                 boolean isDiagnosticsActive = featureActiveStatus.getActiveStatusDiagnosticsSection();
@@ -455,6 +462,9 @@ public class VisitCreationActivity extends BaseActivity implements
             intentTag = mCommonVisitData.getIntentTag();
             if (intentTag.equalsIgnoreCase("new")) {
                 privacy_value_selected = mCommonVisitData.getPrivacyNote();
+                startVisit();
+                // Jatayu VoiceDoc: recorded once the config flag is known (see onFeatureActiveStatusLoaded).
+                mIsNewVisitForVoiceDoc = true;
                 // Accept/Decline from NcdConsentActivity; stays null when consent wasn't asked
                 if (intent.hasExtra(EXTRA_NCD_CONSENT_ACCEPTED))
                     mNcdConsentAccepted = intent.getBooleanExtra(EXTRA_NCD_CONSENT_ACCEPTED, false);
@@ -895,6 +905,20 @@ public class VisitCreationActivity extends BaseActivity implements
     // ─────────────────────────────────────────────────────────────────────────
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        // Jatayu: carry on recording once the visit screen is visible again.
+        if (visitUuid != null) VisitVoiceRecorder.resumeForVisit(visitUuid);
+    }
+
+    @Override
+    protected void onStop() {
+        // Jatayu: don't record while the visit screen is in the background (home, screen off, other app).
+        if (visitUuid != null) VisitVoiceRecorder.pauseForVisit(visitUuid);
+        super.onStop();
+    }
+
+    @Override
     protected void onDestroy() {
         mUserInitiatedDisconnect = true;
         mBleHandler.removeCallbacksAndMessages(null);
@@ -1085,6 +1109,8 @@ public class VisitCreationActivity extends BaseActivity implements
             case STEP_7_VISIT_SUMMARY_FINAL:
                 storeAbhaAddressForVisit();
                 insertLocalEnFormatQAValues();
+                // Visit is created: stop the VoiceDoc recording and request its transcript/summary.
+                VisitVoiceRecorder.stopForVisit(visitUuid);
                 Intent intent1 = new Intent(VisitCreationActivity.this, VisitSummaryActivity_New.class); // earlier visitsummary
 //                intent1.putExtra("patientUuid", patientUuid);
 //                intent1.putExtra("visitUuid", visitUuid);
@@ -1945,6 +1971,11 @@ public class VisitCreationActivity extends BaseActivity implements
     private ActivityResultLauncher<String> requestPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), isGranted -> {});
 
+    // Starts regardless of the outcome: without RECORD_AUDIO the recorder skips and the visit carries on.
+    private final ActivityResultLauncher<String[]> mVoiceDocPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result ->
+                    VisitVoiceRecorder.startForVisit(this, sessionManager.getProviderID(), visitUuid, patientUuid, sessionManager.getAppLanguage()));
+
     public FeatureActiveStatus getFeatureActiveStatus() { return featureActiveStatus; }
 
     // NCD screening switched on in the admin config
@@ -2024,7 +2055,12 @@ public class VisitCreationActivity extends BaseActivity implements
     private void showConfirmationDialog(String content) {
         new DialogUtils().showCommonDialog(this, R.drawable.fingerprint_dialog_error, getResources().getString(R.string.confirm_discard_changes_title), content, false,
                 getResources().getString(R.string.confirm_continue_changes_button_dialog), getResources().getString(R.string.confirm_discard_changes_button_dialog), action -> {
-                    if (action == DialogUtils.CustomDialogListener.NEGATIVE_CLICK) { new VisitsDAO().deleteAllDataForOngoingIncompleteVisit(visitUuid); deleteNcdPhotos(); finish(); }
+
+                    if (action == DialogUtils.CustomDialogListener.NEGATIVE_CLICK) {
+                        VisitVoiceRecorder.cancelForVisit(visitUuid);
+                        new VisitsDAO().deleteAllDataForOngoingIncompleteVisit(visitUuid);
+                        deleteNcdPhotos();
+                        finish(); }
                 });
     }
 

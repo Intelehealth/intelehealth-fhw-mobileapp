@@ -254,6 +254,7 @@
 
     <string name="syncInProgress">रीफ्रेश प्रगतीपथावर</string>
     <string name="please_wait">कृपया थांबा...</string>
+    <string name="voicedoc_waiting_for_result">संभाषणाचा सारांश तयार होत आहे…</string>
     <string name="sure_to_exit">आपली खात्री आहे की आपण बाहेर पडू इच्छिता?</string>
     <string name="sure_to_logout">आपली खात्री आहे की आपण लॉगआउट करू इच्छिता?</string>
     <string name="update_patient_identification">रुग्ण अद्यतनित करा</string>
@@ -1668,4 +1669,7 @@
     <string name="ncd_camp_not_eligible_title">कॅम्पसाठी अपात्र</string>
     <string name="ncd_camp_not_eligible_message">कॅम्पसाठी पात्र नाही. डॉक्टर आरोग्यविषयक समुपदेशन करतील.</string>
     <string name="ncd_no_complaints_with_other_complaint">एनसीडी - कोणतीही तक्रार नाही सोबत दुसरी तक्रार निवडता येत नाही.</string>
+    <string name="add_image_label">या प्रतिमेसाठी लेबल जोडा</string>
+    <string name="image_label_hint">लेबल (ऐच्छिक)</string>
+    <string name="physical_exam_image_n">प्रतिमा %1$d</string>
 </resources>
