@@ -145,6 +145,7 @@ import org.intelehealth.app.ayu.visit.common.VisitUtils;
 import org.intelehealth.app.ayu.visit.common.adapter.SummaryViewAdapter;
 import org.intelehealth.app.ayu.visit.model.CommonVisitData;
 import org.intelehealth.app.ayu.visit.ncd.BpReading;
+import org.intelehealth.app.ayu.visit.ncd.BpScreeningRules;
 import org.intelehealth.app.ayu.visit.ncd.NcdCampRules;
 import org.intelehealth.app.ayu.visit.ncd.NcdScreeningPlan;
 import org.intelehealth.app.ayu.visit.ncd.NcdScreeningRepository;
@@ -1283,6 +1284,28 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
 
     private String complaintLocalString = "", physicalExamLocaleString = "", patientHistoryLocaleString = "", familyHistoryLocaleString = "";
 
+    // NCD Hypertension screening lists every BP reading, the last one as Final BP Reading; other visits keep one BP row
+    private void showNcdBpReadings() {
+        TextView[] labels = {findViewById(R.id.textView_bp_label), findViewById(R.id.textView_bp_2_label), findViewById(R.id.textView_bp_3_label)};
+        TextView[] values = {bpView, findViewById(R.id.textView_bp_2_value), findViewById(R.id.textView_bp_3_value)};
+        View[] rows = {null, findViewById(R.id.ll_bp_2_container), findViewById(R.id.ll_bp_3_container)};
+        labels[0].setText(R.string.visit_summary_bp);
+        rows[1].setVisibility(View.GONE);
+        rows[2].setVisibility(View.GONE);
+        if (encounterVitals == null || visitUuid == null) return;
+        List<BpReading> readings = ObsDAO.getBpReadings(encounterVitals);
+        if (readings.isEmpty()) return;
+        NcdScreeningPlan plan = new NcdScreeningRepository(sessionManager.getProviderID(), sessionManager.getCreatorID()).loadPlan(this, visitUuid);
+        if (!BpScreeningRules.usesMultipleReadings(plan)) return;
+        BpReading last = BpScreeningRules.lastReading(readings);
+        for (BpReading reading : readings) {
+            int row = reading.getNumber() - 1;
+            labels[row].setText(reading.getNumber() == last.getNumber() ? getString(R.string.visit_summary_bp_final_reading) : getString(R.string.bp_reading_number, reading.getNumber()));
+            values[row].setText(reading.toString());
+            if (rows[row] != null) rows[row].setVisibility(View.VISIBLE);
+        }
+    }
+
     // Camp eligibility of an NCD screening visit from its CBAC, final BP and RBS; hidden otherwise
     private void showNcdCampBanner() {
         View banner = findViewById(R.id.ncd_camp_banner);
@@ -1414,6 +1437,7 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
         } else {
             bpView.setText(bpText);
         }
+        showNcdBpReadings();
         showNcdCampBanner();
 
         if (pulse.getValue() != null) {
