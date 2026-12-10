@@ -1,4 +1,247 @@
+public abstract interface class org/intelehealth/cms/jurisdiction/ConsentCapturePolicy {
+	public abstract fun getGranularPerPurpose ()Z
+	public abstract fun getNoticeBeforeCapture ()Z
+	public abstract fun getPreTickedAllowed ()Z
+	public abstract fun getReconsentOnPolicyChange ()Z
+	public abstract fun getReconsentOnReachingMajority ()Z
+	public abstract fun getWithdrawalAsEasyAsConsent ()Z
+}
+
+public final class org/intelehealth/cms/jurisdiction/ConsentDetail {
+	public static final field Companion Lorg/intelehealth/cms/jurisdiction/ConsentDetail$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lorg/intelehealth/cms/jurisdiction/ConsentDetail;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/jurisdiction/ConsentDetail$Companion {
+	public final fun getID_PROOF_LAST_DIGITS-z1DLVCA ()Ljava/lang/String;
+	public final fun getID_PROOF_TYPE-z1DLVCA ()Ljava/lang/String;
+	public final fun getMOBILE-z1DLVCA ()Ljava/lang/String;
+	public final fun getNAME-z1DLVCA ()Ljava/lang/String;
+	public final fun getORDER_DATE-z1DLVCA ()Ljava/lang/String;
+	public final fun getORDER_EXPIRY-z1DLVCA ()Ljava/lang/String;
+	public final fun getORDER_ISSUING_BODY-z1DLVCA ()Ljava/lang/String;
+	public final fun getORDER_NUMBER-z1DLVCA ()Ljava/lang/String;
+	public final fun getORDER_PHOTO-z1DLVCA ()Ljava/lang/String;
+	public final fun getORDER_SCOPE-z1DLVCA ()Ljava/lang/String;
+	public final fun getRELATIONSHIP-z1DLVCA ()Ljava/lang/String;
+	public final fun getVERIFIED_BY-z1DLVCA ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/jurisdiction/ConsentRoute {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Set;Ljava/util/Set;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Set;Ljava/util/Set;ZZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCanConsent ()Z
+	public final fun getConsentMechanism ()Ljava/lang/String;
+	public final fun getForMinors ()Z
+	public final fun getId ()Ljava/lang/String;
+	public final fun getOptionalDetails ()Ljava/util/Set;
+	public final fun getRecordsGuardianConsent ()Z
+	public final fun getRequiredDetails ()Ljava/util/Set;
+	public final fun getSpeaker-JVQ3cl4 ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class org/intelehealth/cms/jurisdiction/ConsentRoutingPolicy {
+	public abstract fun getRoutes ()Ljava/util/Set;
+	public abstract fun isConsistentWithAge (Lorg/intelehealth/cms/jurisdiction/ConsentRoute;I)Z
+	public abstract fun route (Lorg/intelehealth/cms/jurisdiction/PreScreen;)Lorg/intelehealth/cms/jurisdiction/ConsentRoute;
+}
+
+public final class org/intelehealth/cms/jurisdiction/DataPrincipalRight {
+	public static final field Companion Lorg/intelehealth/cms/jurisdiction/DataPrincipalRight$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lorg/intelehealth/cms/jurisdiction/DataPrincipalRight;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/jurisdiction/DataPrincipalRight$Companion {
+	public final fun getACCESS-ZdqDQBg ()Ljava/lang/String;
+	public final fun getCORRECTION-ZdqDQBg ()Ljava/lang/String;
+	public final fun getERASURE-ZdqDQBg ()Ljava/lang/String;
+	public final fun getNOMINATION-ZdqDQBg ()Ljava/lang/String;
+	public final fun getPORTABILITY-ZdqDQBg ()Ljava/lang/String;
+	public final fun getWITHDRAWAL-ZdqDQBg ()Ljava/lang/String;
+}
+
+public abstract interface class org/intelehealth/cms/jurisdiction/DataResidencyPolicy {
+	public abstract fun getAllowedRegions ()Ljava/util/Set;
+	public abstract fun getRequireHttps ()Z
+	public abstract fun isAllowedRegion (Ljava/lang/String;)Z
+}
+
+public final class org/intelehealth/cms/jurisdiction/DataResidencyPolicy$DefaultImpls {
+	public static fun isAllowedRegion (Lorg/intelehealth/cms/jurisdiction/DataResidencyPolicy;Ljava/lang/String;)Z
+}
+
+public abstract interface class org/intelehealth/cms/jurisdiction/EvidencePolicy {
+	public abstract fun getAllowWitnessedGesture ()Z
+	public abstract fun getDeleteLocalCopyAfterLink ()Z
+	public abstract fun getEncryptAtRest ()Z
+	public abstract fun getHashAlgorithm ()Ljava/lang/String;
+	public abstract fun getMaxSilenceRatio ()D
+	public abstract fun getMinClipSeconds ()I
+	public abstract fun getRequired ()Z
+}
+
+public abstract interface class org/intelehealth/cms/jurisdiction/GrievancePolicy {
+	public abstract fun getAllowedAttachmentTypes ()Ljava/util/Set;
+	public abstract fun getInAppRedressal ()Z
+	public abstract fun getResponseSlaDays ()Ljava/lang/Integer;
+}
+
+public final class org/intelehealth/cms/jurisdiction/GuardianAuthority {
+	public static final field Companion Lorg/intelehealth/cms/jurisdiction/GuardianAuthority$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lorg/intelehealth/cms/jurisdiction/GuardianAuthority;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/jurisdiction/GuardianAuthority$Companion {
+	public final fun getCOURT-c9_VP6c ()Ljava/lang/String;
+}
+
+public abstract interface class org/intelehealth/cms/jurisdiction/IdentityPolicy {
+	public abstract fun getOtpChannels ()Ljava/util/Set;
+	public abstract fun getUserIdPattern ()Lkotlin/text/Regex;
+}
+
 public abstract interface class org/intelehealth/cms/jurisdiction/JurisdictionPack {
+	public abstract fun getApiJurisdiction ()Ljava/lang/String;
+	public abstract fun getConsentCapture ()Lorg/intelehealth/cms/jurisdiction/ConsentCapturePolicy;
+	public abstract fun getConsentRouting ()Lorg/intelehealth/cms/jurisdiction/ConsentRoutingPolicy;
+	public abstract fun getDataResidency ()Lorg/intelehealth/cms/jurisdiction/DataResidencyPolicy;
+	public abstract fun getEvidence ()Lorg/intelehealth/cms/jurisdiction/EvidencePolicy;
+	public abstract fun getGrievance ()Lorg/intelehealth/cms/jurisdiction/GrievancePolicy;
 	public abstract fun getId ()Ljava/lang/String;
+	public abstract fun getIdentity ()Lorg/intelehealth/cms/jurisdiction/IdentityPolicy;
+	public abstract fun getLanguage ()Lorg/intelehealth/cms/jurisdiction/LanguagePolicy;
+	public abstract fun getRetention ()Lorg/intelehealth/cms/jurisdiction/RetentionPolicy;
+	public abstract fun getRights ()Lorg/intelehealth/cms/jurisdiction/RightsPolicy;
+	public abstract fun getSubstituteConsent ()Lorg/intelehealth/cms/jurisdiction/SubstituteConsentPolicy;
+}
+
+public final class org/intelehealth/cms/jurisdiction/LanguageCode {
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lorg/intelehealth/cms/jurisdiction/LanguageCode;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public abstract interface class org/intelehealth/cms/jurisdiction/LanguagePolicy {
+	public abstract fun getDefaultLanguage-bTegbp8 ()Ljava/lang/String;
+	public abstract fun getSupportedLanguages ()Ljava/util/Set;
+	public abstract fun toApiCode-B6WUjSQ (Ljava/util/Locale;)Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/jurisdiction/OtpChannel {
+	public static final field Companion Lorg/intelehealth/cms/jurisdiction/OtpChannel$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lorg/intelehealth/cms/jurisdiction/OtpChannel;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/jurisdiction/OtpChannel$Companion {
+	public final fun getEMAIL-yxiYVrw ()Ljava/lang/String;
+	public final fun getSMS-yxiYVrw ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/jurisdiction/PreScreen {
+	public fun <init> (ZZLjava/lang/Boolean;Ljava/lang/Boolean;)V
+	public synthetic fun <init> (ZZLjava/lang/Boolean;Ljava/lang/Boolean;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getCanDecideWithSupport ()Ljava/lang/Boolean;
+	public final fun getHasLawfulGuardian ()Ljava/lang/Boolean;
+	public final fun getNeedsSupport ()Z
+	public final fun getUnder18 ()Z
+}
+
+public abstract interface class org/intelehealth/cms/jurisdiction/RetentionPolicy {
+	public abstract fun getMaxCacheAgeDays ()Ljava/lang/Integer;
+	public abstract fun getMaxOutboxAgeDays ()Ljava/lang/Integer;
+}
+
+public abstract interface class org/intelehealth/cms/jurisdiction/RightsPolicy {
+	public abstract fun getSupportedRights ()Ljava/util/Set;
+	public abstract fun supports-csHFEP8 (Ljava/lang/String;)Z
+}
+
+public final class org/intelehealth/cms/jurisdiction/RightsPolicy$DefaultImpls {
+	public static fun supports-csHFEP8 (Lorg/intelehealth/cms/jurisdiction/RightsPolicy;Ljava/lang/String;)Z
+}
+
+public final class org/intelehealth/cms/jurisdiction/Speaker {
+	public static final field Companion Lorg/intelehealth/cms/jurisdiction/Speaker$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lorg/intelehealth/cms/jurisdiction/Speaker;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/jurisdiction/Speaker$Companion {
+	public final fun getLAWFUL_GUARDIAN-CWinA4E ()Ljava/lang/String;
+	public final fun getPARENT_OR_GUARDIAN-CWinA4E ()Ljava/lang/String;
+	public final fun getPATIENT-CWinA4E ()Ljava/lang/String;
+	public final fun getPATIENT_WITH_SUPPORTER-CWinA4E ()Ljava/lang/String;
+}
+
+public abstract interface class org/intelehealth/cms/jurisdiction/SubstituteConsentPolicy {
+	public abstract fun getAgeOfMajority ()I
+	public abstract fun getIdProofDigitsStored ()I
+	public abstract fun getIdentityCheckRequired ()Z
+	public abstract fun getLawfulGuardianAuthorities ()Ljava/util/Set;
+	public abstract fun isMinor (I)Z
+}
+
+public final class org/intelehealth/cms/jurisdiction/SubstituteConsentPolicy$DefaultImpls {
+	public static fun isMinor (Lorg/intelehealth/cms/jurisdiction/SubstituteConsentPolicy;I)Z
 }
 

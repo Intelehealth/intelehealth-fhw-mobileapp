@@ -1,0 +1,23 @@
+public abstract class org/intelehealth/cms/testing/JurisdictionPackConformanceTest {
+	public static final field MAX_MAJORITY I
+	public static final field MIN_MAJORITY I
+	public fun <init> ()V
+	public final fun ageCheckMatchesRouteAudience ()V
+	public final fun ageOfMajorityIsPlausible ()V
+	public final fun consentIsNeverPreTicked ()V
+	public final fun dataResidencyNamesRegions ()V
+	public final fun defaultLanguageIsSupported ()V
+	public final fun everyPreScreenAnswerSetHasAKnownRoute ()V
+	public final fun everySupportedLanguageMapsToItselfWithRegionDropped ()V
+	public final fun evidenceSettingsArePossible ()V
+	public abstract fun getPack ()Lorg/intelehealth/cms/jurisdiction/JurisdictionPack;
+	public final fun grievanceSettingsArePossible ()V
+	public final fun identityHasAnOtpChannel ()V
+	public final fun minorsGetAMinorRoute ()V
+	public final fun packHasIds ()V
+	public final fun retentionIsUnsetOrPositive ()V
+	public final fun routesAreWellFormed ()V
+	public final fun unsupportedLanguageMapsToNull ()V
+	public final fun withdrawalIsAlwaysARight ()V
+}
+

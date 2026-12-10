@@ -1,5 +1,31 @@
+public final class org/intelehealth/cms/jurisdiction/india/DpdpConsentRoutes {
+	public static final field INSTANCE Lorg/intelehealth/cms/jurisdiction/india/DpdpConsentRoutes;
+	public final fun getADULT ()Lorg/intelehealth/cms/jurisdiction/ConsentRoute;
+	public final fun getLAWFUL_GUARDIAN ()Lorg/intelehealth/cms/jurisdiction/ConsentRoute;
+	public final fun getMINOR ()Lorg/intelehealth/cms/jurisdiction/ConsentRoute;
+	public final fun getNO_VALID_CONSENT ()Lorg/intelehealth/cms/jurisdiction/ConsentRoute;
+	public final fun getSUPPORTED_ADULT ()Lorg/intelehealth/cms/jurisdiction/ConsentRoute;
+}
+
+public final class org/intelehealth/cms/jurisdiction/india/DpdpGuardianAuthorities {
+	public static final field INSTANCE Lorg/intelehealth/cms/jurisdiction/india/DpdpGuardianAuthorities;
+	public final fun getLOCAL_LEVEL_COMMITTEE-c9_VP6c ()Ljava/lang/String;
+	public final fun getRPWD_DESIGNATED_AUTHORITY-c9_VP6c ()Ljava/lang/String;
+}
+
 public final class org/intelehealth/cms/jurisdiction/india/DpdpIndia : org/intelehealth/cms/jurisdiction/JurisdictionPack {
 	public static final field INSTANCE Lorg/intelehealth/cms/jurisdiction/india/DpdpIndia;
+	public fun getApiJurisdiction ()Ljava/lang/String;
+	public fun getConsentCapture ()Lorg/intelehealth/cms/jurisdiction/ConsentCapturePolicy;
+	public fun getConsentRouting ()Lorg/intelehealth/cms/jurisdiction/ConsentRoutingPolicy;
+	public fun getDataResidency ()Lorg/intelehealth/cms/jurisdiction/DataResidencyPolicy;
+	public fun getEvidence ()Lorg/intelehealth/cms/jurisdiction/EvidencePolicy;
+	public fun getGrievance ()Lorg/intelehealth/cms/jurisdiction/GrievancePolicy;
 	public fun getId ()Ljava/lang/String;
+	public fun getIdentity ()Lorg/intelehealth/cms/jurisdiction/IdentityPolicy;
+	public fun getLanguage ()Lorg/intelehealth/cms/jurisdiction/LanguagePolicy;
+	public fun getRetention ()Lorg/intelehealth/cms/jurisdiction/RetentionPolicy;
+	public fun getRights ()Lorg/intelehealth/cms/jurisdiction/RightsPolicy;
+	public fun getSubstituteConsent ()Lorg/intelehealth/cms/jurisdiction/SubstituteConsentPolicy;
 }
 

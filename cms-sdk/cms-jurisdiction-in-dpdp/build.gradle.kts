@@ -9,3 +9,7 @@ android {
 dependencies {
     api(project(":cms-jurisdiction-api"))
 }
+
+dependencies {
+    testImplementation(project(":cms-testing"))
+}

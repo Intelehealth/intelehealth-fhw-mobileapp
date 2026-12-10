@@ -1,0 +1,50 @@
+# Open questions
+
+Questions the SDK cannot settle on its own. We are building ahead with the
+assumptions noted below; **revisit this list before the 1.0 release** and update the
+code wherever an answer differs from the assumption.
+
+Sources: *CMP Android SDK — Architecture Design* (7 Dec 2026, "Open questions"),
+*Audio Consent Capture Workflow* (25 Nov 2026), *DPR Consent Withdrawal FRD v0.1*
+(24 Nov 2026), and our reviews of them.
+
+## Backend / CMS team
+
+| # | Question | Source | Blocks | Assumption meanwhile |
+|---|---|---|---|---|
+| B1 | Exact function paths, scopes and allowed caller types (some paths are inferred) | Arch doc | Phase 4 DTOs | Paths follow `/api/v1/{category}/{service}/{func}` |
+| B2 | Response schemas are not in the docs yet | Arch doc | Phase 4 DTOs | — |
+| B3 | Are `create_` / `record_` calls safe to repeat? No idempotency key is defined; 409 is documented only for duplicate identifiers | Arch doc + review | Phase 3 outbox | Outbox sends a client-generated ID; 409 is **not** treated as "synced" until confirmed |
+| B4 | Token lifetime and refresh: does the principal re-enter an OTP when the token expires? | Arch doc | Phase 3 auth | 401 clears the token and asks for OTP again |
+| B5 | Which functions accept a principal token and which need an API key (gateway)? | Arch doc | Phase 3 transports | FHW app uses gateway mode for everything |
+| B6 | Does the CMS server offer a signed config endpoint, or does each fiduciary host one? | Arch doc | Phase 3 config | Fiduciary hosts it; SDK verifies a signature |
+| B7 | Where does `upload_url` live (Intelehealth server or EMR middleware), and what expiry do pre-signed URLs have? | Arch doc | Phase 5 evidence | Gateway path; URL requested just before upload |
+| B8 | Should the CMS consent record carry the audio's S3 key and SHA-256, or is the OpenMRS link the only tie? | Arch doc | Phase 5 consent | OpenMRS link only |
+| B9 | `record_parent_consent`: `EXISTING_ACCOUNT` (example) or `KYC_PROVIDER` (note)? `guardian_principal_id` is filled with a name, not an ID | Arch doc + workflow | Phase 5 consent | `KYC_PROVIDER`; name as stated in the workflow |
+| B10 | `record_consent` body in the workflow has more fields than the public guide (`consent_mechanism`, `jurisdiction`, `policy_version`, ...) | Arch doc | Phase 4 DTOs | Follow the OpenAPI schema once available |
+| B11 | Exact `language_selected` codes for the 22 Eighth Schedule languages (e.g. Konkani `kok` or `gom`, Manipuri `mni`) | Phase 2 build | Phase 2 pack | ISO 639-1 where it exists, else ISO 639-2/3 (see `DpdpLanguagePolicy`) |
+| B12 | The 72-hour "consent not linked to a patient" server flag can never fire, because uploads happen only after the OpenMRS ID exists | Workflow review | Server design | — |
+| B13 | S3 key `consent-audio-YYYY-MM-DD-<patient UUID>` collides for two consents on the same day (age-mismatch restart, re-consent) | Workflow review | Phase 5 evidence | Append the consent ID to the key |
+| B14 | Value the CMS expects in `jurisdiction` on consent records | Phase 2 build | Phase 4 DTOs | `"IN"` (`DpdpIndia.apiJurisdiction`) |
+
+## Product
+
+| # | Question | Source | Assumption meanwhile |
+|---|---|---|---|
+| P1 | Which second country is most likely, so its pack can shape the policy interfaces early? | Arch doc | Interfaces kept general; revisit at Phase 9 |
+| P2 | Withdrawal from the FHW app: direct `withdraw_consent` (SDK) or a `WITHDRAWAL_REQUEST` to the DPO (FRD)? The FRD's app path assumes a patient token, but the FHW app is logged in as a health worker | Review | Both paths possible; decide before Phase 7 |
+| P3 | Withdrawn consents: can they be switched back on from the DPR form (FRD CW-FR-16, CW-AC-08) when re-giving consent is out of scope? | FRD review | Not supported |
+| P4 | Does `TeleconsultationConsentActivity` go away once teleconsultation is the required consent purpose? | Review | Kept until Phase 6 |
+| P5 | Who picks the notice language: the health worker (workflow step 1) or the parent/guardian (section 7)? | Workflow review | Health worker selects, on the person's request |
+| P6 | Route 1 supporter details: required (section 7) or only if the patient wants a supporter (section 2)? | Workflow review | Optional (`optionalDetails` in the DPDP pack) |
+| P7 | "Witnessed gesture" for patients who cannot speak has no steps, fields or `consent_mechanism` value | Workflow review | Allowed by `EvidencePolicy`; capture details TBD |
+| P8 | Visit-time re-consent check needs the latest policy version from EMR middleware; what happens offline? | Workflow review | Use the last cached policy version |
+
+## Legal counsel
+
+| # | Question | Source | Assumption meanwhile |
+|---|---|---|---|
+| L1 | Retention period for consent records, audio and order photos (also sets S3 Object Lock and local retention) | Arch doc + workflow | Not set in the pack (`RetentionPolicy` returns null) |
+| L2 | Grievance response time to show users under the DPDP Rules | Phase 2 build | Not set in the pack (`GrievancePolicy.responseSlaDays` is null) |
+| L3 | Is the privacy notice wording on recording the consent conversation sufficient? | Workflow | — |
+| L4 | Keep the photo of the guardianship order, or only its details? | Workflow | Photo kept, as the workflow states |
