@@ -7,6 +7,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.graphics.drawable.Drawable;
+import android.text.InputFilter;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.WindowManager;
@@ -375,6 +376,9 @@ public class DialogUtils {
         TextInputEditText etLabel = convertView.findViewById(R.id.etImageLabel);
         View btnSave = convertView.findViewById(R.id.btnImageLabelSave);
         View btnSkip = convertView.findViewById(R.id.btnImageLabelSkip);
+        // Character filter runs before the length limit, so stripped characters don't use up the 50
+        etLabel.setFilters(new InputFilter[]{PhysicalExamImageLabel.USER_LABEL_INPUT_FILTER,
+                new InputFilter.LengthFilter(PhysicalExamImageLabel.MAX_USER_LABEL_LENGTH)});
 
         if (imagePath != null) {
             Glide.with(context)

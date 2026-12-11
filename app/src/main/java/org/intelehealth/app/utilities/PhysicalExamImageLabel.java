@@ -1,5 +1,7 @@
 package org.intelehealth.app.utilities;
 
+import android.text.InputFilter;
+
 /**
  * Builds and reads the label stored in a physical exam image obs's {@code comments} column.
  * <p>
@@ -18,7 +20,34 @@ public final class PhysicalExamImageLabel {
     private static final String ELLIPSIS = "…";
     private static final String TRACE_SEPARATOR = " - ";
 
+    /** Drops characters the user label doesn't allow, whether typed or pasted. */
+    public static final InputFilter USER_LABEL_INPUT_FILTER = (source, start, end, dest, dstart, dend) -> {
+        for (int i = start; i < end; i++) {
+            if (!isAllowedUserLabelChar(source.charAt(i))) {
+                return removeDisallowedChars(source.subSequence(start, end).toString());
+            }
+        }
+        return null; // all allowed, keep as typed
+    };
+
     private PhysicalExamImageLabel() {
+    }
+
+    /** User label allows only A–Z, a–z, 0–9, space, comma and dot. */
+    public static boolean isAllowedUserLabelChar(char c) {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+                || c == ' ' || c == ',' || c == '.';
+    }
+
+    /** @return the text without the characters the user label doesn't allow; "" for null. */
+    public static String removeDisallowedChars(String text) {
+        if (text == null) return "";
+        StringBuilder sb = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (isAllowedUserLabelChar(c)) sb.append(c);
+        }
+        return sb.toString();
     }
 
     /**
@@ -27,7 +56,8 @@ public final class PhysicalExamImageLabel {
      */
     public static String buildComment(String nodeTrace, String userLabel) {
         String trace = nodeTrace == null ? "" : nodeTrace.trim();
-        String label = userLabel == null ? "" : userLabel.trim();
+        // Same rule as the input field, so nothing disallowed is ever saved
+        String label = removeDisallowedChars(userLabel).trim();
         if (label.length() > MAX_USER_LABEL_LENGTH) label = label.substring(0, MAX_USER_LABEL_LENGTH);
 
         if (label.isEmpty()) {
