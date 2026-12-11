@@ -40,6 +40,10 @@ class CmsAndroidLibraryPlugin : Plugin<Project> {
             explicitApi()
             compilerOptions {
                 jvmTarget.set(JvmTarget.fromTarget(libs.version("jvmTarget")))
+                // SDK modules may use core's @InternalCmsApi; host apps may not.
+                if (project.name != "cms-jurisdiction-api" && project.name != "cms-jurisdiction-in-dpdp") {
+                    optIn.add("org.intelehealth.cms.core.InternalCmsApi")
+                }
             }
         }
 

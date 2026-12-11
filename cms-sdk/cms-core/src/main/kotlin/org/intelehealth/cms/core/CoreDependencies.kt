@@ -1,10 +1,28 @@
 package org.intelehealth.cms.core
 
-/**
- * What core hands to every module factory.
- *
- * TODO(phase 3): expose CmsFunctionClient, LocalStore, Outbox, JurisdictionPack
- * and ResolvedConfig, plus the swappable services (HTTP, secure storage, clock,
- * ID generation, scheduling).
- */
-public interface CoreDependencies
+import kotlinx.coroutines.flow.StateFlow
+import org.intelehealth.cms.jurisdiction.JurisdictionPack
+
+/** What core hands to every module factory. */
+public interface CoreDependencies {
+    public val fiduciaryId: String
+    public val pack: JurisdictionPack
+    public val config: StateFlow<ResolvedConfig>
+    public val clock: Clock
+    public val ids: IdGenerator
+
+    @InternalCmsApi
+    public val client: CmsFunctionClient
+
+    @InternalCmsApi
+    public val outbox: Outbox
+
+    @InternalCmsApi
+    public val cache: LocalCache
+
+    @InternalCmsApi
+    public val auth: AuthManager
+
+    @InternalCmsApi
+    public val events: EventBus
+}

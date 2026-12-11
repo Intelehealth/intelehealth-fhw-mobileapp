@@ -12,8 +12,9 @@ import java.io.File
 
 /**
  * Generates a feature module with the four standard layers (api, internal, dto,
- * factory), a unit test and a docs page, then registers it in settings.gradle.kts
- * and the BOM. Example: ./gradlew -p cms-sdk newModule --name=breach-notices
+ * factory), its META-INF/services entry, a unit test and a docs page, then registers
+ * it in settings.gradle.kts and the BOM.
+ * Example: ./gradlew -p cms-sdk newModule --name=breach-notices
  */
 abstract class NewModuleTask : DefaultTask() {
 
@@ -41,8 +42,10 @@ abstract class NewModuleTask : DefaultTask() {
 
         val pascal = name.split('-').joinToString("") { part -> part.replaceFirstChar { it.uppercase() } }
         val pkg = "org.intelehealth.cms.${name.replace("-", "")}"
-        val src = File(moduleDir, "src/main/kotlin/${pkg.replace('.', '/')}")
-        val test = File(moduleDir, "src/test/kotlin/${pkg.replace('.', '/')}/internal")
+        val pkgPath = pkg.replace('.', '/')
+        val src = File(moduleDir, "src/main/kotlin/$pkgPath")
+        val test = File(moduleDir, "src/test/kotlin/$pkgPath")
+        val services = File(moduleDir, "src/main/resources/META-INF/services/$FACTORY_INTERFACE")
 
         write(File(moduleDir, "build.gradle.kts"), buildFile(pkg))
         write(File(moduleDir, "consumer-rules.pro"), "# Consumer R8 rules for cms-$name\n")
@@ -50,7 +53,8 @@ abstract class NewModuleTask : DefaultTask() {
         write(File(src, "internal/Default${pascal}Module.kt"), implFile(pkg, pascal, name))
         write(File(src, "dto/.gitkeep"), "")
         write(File(src, "${pascal}ModuleFactory.kt"), factoryFile(pkg, pascal, name))
-        write(File(test, "Default${pascal}ModuleTest.kt"), testFile(pkg, pascal, name))
+        write(services, "$pkg.${pascal}ModuleFactory\n")
+        write(File(test, "${pascal}ModuleFactoryTest.kt"), testFile(pkg, pascal, name))
         write(File(root, "docs/modules/$name.md"), docsFile(name, pascal))
 
         insertBeforeMarker(File(root, "settings.gradle.kts"), SETTINGS_MARKER, "include(\":cms-$name\")")
@@ -116,10 +120,13 @@ abstract class NewModuleTask : DefaultTask() {
     private fun implFile(pkg: String, pascal: String, name: String) = """
         |package $pkg.internal
         |
+        |import org.intelehealth.cms.core.CoreDependencies
         |import org.intelehealth.cms.core.ModuleId
         |import $pkg.api.${pascal}Module
         |
-        |internal class Default${pascal}Module : ${pascal}Module {
+        |internal class Default${pascal}Module(
+        |    @Suppress("unused", "UnusedPrivateProperty") private val deps: CoreDependencies,
+        |) : ${pascal}Module {
         |    override val id: ModuleId = ModuleId("$name")
         |}
         |
@@ -133,27 +140,32 @@ abstract class NewModuleTask : DefaultTask() {
         |import org.intelehealth.cms.core.ModuleId
         |import $pkg.api.${pascal}Module
         |import $pkg.internal.Default${pascal}Module
+        |import kotlin.reflect.KClass
         |
-        |/** Registers the $name module with the SDK's ModuleRegistry. */
+        |/** Registers the $name module; listed in META-INF/services so core finds it. */
         |internal class ${pascal}ModuleFactory : CmsModuleFactory<${pascal}Module> {
         |    override val id: ModuleId = ModuleId("$name")
+        |    override val type: KClass<${pascal}Module> = ${pascal}Module::class
         |
-        |    override fun create(deps: CoreDependencies): ${pascal}Module = Default${pascal}Module()
+        |    override fun create(deps: CoreDependencies): ${pascal}Module = Default${pascal}Module(deps)
         |}
         |
     """.trimMargin()
 
     private fun testFile(pkg: String, pascal: String, name: String) = """
-        |package $pkg.internal
+        |package $pkg
         |
         |import org.intelehealth.cms.core.ModuleId
+        |import $pkg.api.${pascal}Module
         |import org.junit.Assert.assertEquals
         |import org.junit.Test
         |
-        |class Default${pascal}ModuleTest {
+        |class ${pascal}ModuleFactoryTest {
         |    @Test
-        |    fun moduleIdIs${pascal}() {
-        |        assertEquals(ModuleId("$name"), Default${pascal}Module().id)
+        |    fun factoryDescribesTheModule() {
+        |        val factory = ${pascal}ModuleFactory()
+        |        assertEquals(ModuleId("$name"), factory.id)
+        |        assertEquals(${pascal}Module::class, factory.type)
         |    }
         |}
         |
@@ -183,6 +195,7 @@ abstract class NewModuleTask : DefaultTask() {
     private companion object {
         val NAME_PATTERN = Regex("^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
         val RESERVED = setOf("bom", "core", "ui", "java", "testing")
+        const val FACTORY_INTERFACE = "org.intelehealth.cms.core.CmsModuleFactory"
         const val SETTINGS_MARKER = "// newModule: feature modules go above this line"
         const val BOM_MARKER = "// newModule: constraints go above this line"
     }

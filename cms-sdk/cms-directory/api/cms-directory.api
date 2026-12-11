@@ -1,3 +1,7 @@
 public abstract interface class org/intelehealth/cms/directory/api/DirectoryModule : org/intelehealth/cms/core/CmsModule {
 }
 
+public final class org/intelehealth/cms/directory/api/DirectoryModule$DefaultImpls {
+	public static fun onConfigChanged (Lorg/intelehealth/cms/directory/api/DirectoryModule;Lorg/intelehealth/cms/core/ResolvedConfig;)V
+}
+

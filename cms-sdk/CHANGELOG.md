@@ -18,6 +18,15 @@ versions follow [Semantic Versioning](https://semver.org/). Every change to a pu
   (`DpdpConsentRoutes`), 15 s audio evidence with SHA-256, no pre-ticked consent, DPDP rights,
   in-app grievances, India-only endpoints.
 - `JurisdictionPackConformanceTest` in `cms-testing`: shared checks every pack must pass.
+- Core runtime (Phase 3): `IntelehealthCms.initialize {}` with `CmsBuilder`, `Environment`
+  (data-residency checked at init), `AuthMode.Principal` / `AuthMode.Gateway`, `AuthState`,
+  `ResolvedConfig` from five layers (pack limits cannot be loosened; host may set `ui.*` only),
+  signed remote config (SHA256withECDSA), `CmsError` types and `CmsMessages`, `CmsEvent`,
+  `SyncStatus`, and `@InternalCmsApi` contracts for modules (`CmsFunctionClient`, `Outbox`,
+  `LocalCache`, `AuthManager`, `EventBus`). Internals: OkHttp with certificate pins, Keystore
+  secure store, Room on SQLCipher, ordered per-principal outbox sync on WorkManager with the
+  item id as `Idempotency-Key`, ServiceLoader module discovery.
+- `CmsModuleFactory.type`; a factory and `META-INF/services` entry in each of the 9 feature modules.
 - `docs/open-questions.md`: open backend, product and legal questions with working assumptions.
 - Tooling: binary-compatibility validator, Konsist architecture tests, detekt, ktlint,
   Dokka, Maven publishing with optional signing, `newModule` task, CI workflow.

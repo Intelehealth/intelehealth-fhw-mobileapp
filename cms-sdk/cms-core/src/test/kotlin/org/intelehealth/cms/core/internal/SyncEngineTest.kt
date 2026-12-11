@@ -1,0 +1,175 @@
+package org.intelehealth.cms.core.internal
+
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.intelehealth.cms.core.Binding
+import org.intelehealth.cms.core.CmsError
+import org.intelehealth.cms.core.CmsEvent
+import org.intelehealth.cms.core.CmsFunction
+import org.intelehealth.cms.core.CmsFunctionClient
+import org.intelehealth.cms.core.CmsJson
+import org.intelehealth.cms.core.CmsResult
+import org.intelehealth.cms.core.PrincipalId
+import org.intelehealth.cms.core.internal.config.ConfigLayer
+import org.intelehealth.cms.core.internal.config.ConfigResolver
+import org.intelehealth.cms.core.internal.config.Layer
+import org.intelehealth.cms.core.internal.store.OutboxState
+import org.intelehealth.cms.core.internal.sync.DrainResult
+import org.intelehealth.cms.core.internal.sync.RoomOutbox
+import org.intelehealth.cms.core.internal.sync.SyncEngine
+import org.intelehealth.cms.jurisdiction.india.DpdpIndia
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SyncEngineTest {
+    private val clock = FakeClock()
+    private val dao = MemoryOutboxDao()
+    private val scheduler = RecordingScheduler()
+    private val events = RecordingEvents()
+    private val outbox = RoomOutbox(dao, clock, SequentialIds(), scheduler)
+    private val record = CmsFunction("consent", "consents", "record_consent")
+    private var conflictIsSynced = false
+
+    /** Answers each call from [answers] by the body's "n" field. */
+    private class ScriptedClient(
+        val answers: Map<String, CmsResult<JsonElement>>,
+    ) : CmsFunctionClient {
+        val sent = mutableListOf<Pair<String, String?>>()
+
+        override suspend fun call(
+            function: CmsFunction,
+            body: JsonElement,
+            idempotencyKey: String?,
+        ): CmsResult<JsonElement> {
+            val n = body.jsonObject["n"]!!.jsonPrimitive.content
+            sent += n to idempotencyKey
+            return answers[n] ?: CmsResult.Success(JsonNull)
+        }
+    }
+
+    private fun engine(client: CmsFunctionClient) =
+        SyncEngine(dao, client, events, clock) {
+            val layers =
+                listOf(
+                    ConfigLayer(Layer.BUNDLED, mapOf("sync.treatConflictAsSynced" to JsonPrimitive(conflictIsSynced))),
+                )
+            ConfigResolver(DpdpIndia).resolve(layers).config
+        }
+
+    private suspend fun enqueue(
+        n: String,
+        principal: String? = "P1",
+        binding: Binding? = null,
+    ): String {
+        clock.now += 1
+        val body = JsonObject(mapOf("n" to JsonPrimitive(n)))
+        return (outbox.enqueue(record, body, principal?.let(::PrincipalId), binding) as CmsResult.Success).value.id
+    }
+
+    @Test
+    fun sendsInOrderWithTicketIdAsIdempotencyKey() =
+        runTest {
+            val a = enqueue("a")
+            val b = enqueue("b")
+            val client = ScriptedClient(emptyMap())
+            assertEquals(DrainResult.DONE, engine(client).drain())
+            assertEquals(listOf("a" to a, "b" to b), client.sent)
+            assertTrue(dao.rows.values.all { it.state == OutboxState.SYNCED })
+            assertEquals(2, events.emitted.count { it is CmsEvent.OutboxItemSynced })
+        }
+
+    @Test
+    fun retryableFailureHoldsThatPrincipalOnly() =
+        runTest {
+            enqueue("a1", "P1")
+            enqueue("b1", "P2")
+            enqueue("a2", "P1")
+            val client = ScriptedClient(mapOf("a1" to CmsResult.Failure(CmsError.Network(null))))
+            assertEquals(DrainResult.RETRY, engine(client).drain())
+            assertEquals(listOf("a1", "b1"), client.sent.map { it.first })
+            assertEquals(2, dao.rows.values.count { it.state == OutboxState.PENDING })
+        }
+
+    @Test
+    fun permanentFailureIsRecordedAndQueueMovesOn() =
+        runTest {
+            enqueue("a")
+            enqueue("b")
+            val client = ScriptedClient(mapOf("a" to CmsResult.Failure(CmsError.Forbidden)))
+            assertEquals(DrainResult.DONE, engine(client).drain())
+            assertEquals(listOf("a", "b"), client.sent.map { it.first })
+            assertEquals(1, dao.rows.values.count { it.state == OutboxState.FAILED && it.errorKey == "forbidden" })
+            assertTrue(events.emitted.any { it is CmsEvent.OutboxItemFailed })
+        }
+
+    @Test
+    fun conflictIsNotSyncedUnlessConfigSaysSo() =
+        runTest {
+            enqueue("a")
+            engine(ScriptedClient(mapOf("a" to CmsResult.Failure(CmsError.Conflict(null))))).drain()
+            assertEquals(
+                OutboxState.FAILED,
+                dao.rows.values
+                    .single()
+                    .state,
+            )
+
+            conflictIsSynced = true
+            enqueue("b")
+            engine(ScriptedClient(mapOf("b" to CmsResult.Failure(CmsError.Conflict(null))))).drain()
+            assertEquals(
+                OutboxState.SYNCED,
+                dao.rows.values
+                    .last()
+                    .state,
+            )
+        }
+
+    @Test
+    fun parkedItemsWaitForBindingThenGetThePrincipal() =
+        runTest {
+            val binding = Binding("reg-42", listOf("user_id"))
+            enqueue("a", principal = null, binding = binding)
+            val client = ScriptedClient(emptyMap())
+            engine(client).drain()
+            assertTrue(client.sent.isEmpty())
+
+            assertEquals(1, outbox.bind("reg-42", PrincipalId("10045-6")))
+            val body =
+                CmsJson.json
+                    .parseToJsonElement(
+                        dao.rows.values
+                            .single()
+                            .body,
+                    ).jsonObject
+            assertEquals("10045-6", body["user_id"]!!.jsonPrimitive.content)
+            engine(client).drain()
+            assertEquals(1, client.sent.size)
+        }
+
+    @Test
+    fun discardDropsParkedItemsAndNeedsPrincipalOrBinding() =
+        runTest {
+            enqueue("a", principal = null, binding = Binding("reg-1", listOf("user_id")))
+            assertEquals(1, outbox.discard("reg-1"))
+            assertTrue(dao.rows.isEmpty())
+            val refused = outbox.enqueue(record, JsonObject(emptyMap()), null, null)
+            assertTrue(refused is CmsResult.Failure)
+        }
+
+    @Test
+    fun syncedItemsArePrunedAfterQueueAge() =
+        runTest {
+            enqueue("a")
+            engine(ScriptedClient(emptyMap())).drain()
+            clock.now += 31L * 24 * 60 * 60 * 1000
+            engine(ScriptedClient(emptyMap())).drain()
+            assertTrue(dao.rows.isEmpty())
+        }
+}

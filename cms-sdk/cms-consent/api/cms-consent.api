@@ -1,3 +1,7 @@
 public abstract interface class org/intelehealth/cms/consent/api/ConsentModule : org/intelehealth/cms/core/CmsModule {
 }
 
+public final class org/intelehealth/cms/consent/api/ConsentModule$DefaultImpls {
+	public static fun onConfigChanged (Lorg/intelehealth/cms/consent/api/ConsentModule;Lorg/intelehealth/cms/core/ResolvedConfig;)V
+}
+

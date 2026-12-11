@@ -1,0 +1,176 @@
+package org.intelehealth.cms.core.internal.runtime
+
+import android.content.Context
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import org.intelehealth.cms.core.AuthManager
+import org.intelehealth.cms.core.AuthMode
+import org.intelehealth.cms.core.CmsEvent
+import org.intelehealth.cms.core.CmsFunctionClient
+import org.intelehealth.cms.core.CmsJson
+import org.intelehealth.cms.core.CoreDependencies
+import org.intelehealth.cms.core.EventBus
+import org.intelehealth.cms.core.HttpEngine
+import org.intelehealth.cms.core.LocalCache
+import org.intelehealth.cms.core.Outbox
+import org.intelehealth.cms.core.ResolvedConfig
+import org.intelehealth.cms.core.internal.auth.DefaultAuthManager
+import org.intelehealth.cms.core.internal.auth.KeystoreSecureStore
+import org.intelehealth.cms.core.internal.config.ConfigLayer
+import org.intelehealth.cms.core.internal.config.ConfigResolver
+import org.intelehealth.cms.core.internal.config.Layer
+import org.intelehealth.cms.core.internal.config.RemoteConfigSource
+import org.intelehealth.cms.core.internal.config.flatten
+import org.intelehealth.cms.core.internal.network.DirectTransport
+import org.intelehealth.cms.core.internal.network.GatewayTransport
+import org.intelehealth.cms.core.internal.network.OkHttpEngine
+import org.intelehealth.cms.core.internal.network.RealCmsFunctionClient
+import org.intelehealth.cms.core.internal.registry.ModuleRegistry
+import org.intelehealth.cms.core.internal.store.CmsDatabase
+import org.intelehealth.cms.core.internal.store.RoomLocalCache
+import org.intelehealth.cms.core.internal.sync.RoomOutbox
+import org.intelehealth.cms.core.internal.sync.SyncEngine
+import org.intelehealth.cms.core.internal.sync.WorkManagerScheduler
+import java.io.File
+import java.util.concurrent.atomic.AtomicReference
+
+private const val TAG = "CmsSdk"
+
+/** Builds and holds every core component for one initialised SDK. */
+internal class CoreRuntime(
+    context: Context,
+    settings: Settings,
+) {
+    private val appContext: Context = context.applicationContext
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val clock = settings.services.clock ?: SystemClock
+    val ids = settings.services.ids ?: UuidGenerator
+    val events: EventBus = SharedFlowEventBus()
+    private val secureStore = settings.services.secureStore ?: KeystoreSecureStore(appContext)
+    private val defaultScheduler = if (settings.services.scheduler == null) WorkManagerScheduler(appContext) else null
+    val scheduler = settings.services.scheduler ?: defaultScheduler!!
+
+    private val resolver = ConfigResolver(settings.pack)
+    private val bundledLayer = settings.bundledConfig?.let(::readBundled)
+    private val hostLayer = ConfigLayer(Layer.HOST, settings.hostOverrides.mapValues { JsonPrimitive(it.value) })
+
+    // Fields used by engine(); declared first because engine() may run once construction ends.
+    private val bootstrapPins = settings.certificatePins
+    private val customEngine = settings.services.http
+    private val engineRef = AtomicReference<HttpEngine>()
+
+    @Volatile
+    private var enginePins: Map<String, Set<String>> = emptyMap()
+    private val remoteSource =
+        settings.remoteConfig?.let {
+            RemoteConfigSource(
+                it,
+                ::engine,
+                File(appContext.noBackupFilesDir, "org.intelehealth.cms.config.json"),
+                clock,
+            )
+        }
+    private val mutableConfig = MutableStateFlow(resolve())
+    val config: StateFlow<ResolvedConfig> = mutableConfig.asStateFlow()
+
+    val auth: AuthManager = DefaultAuthManager(secureStore, clock, settings.authMode, events)
+
+    val client: CmsFunctionClient =
+        RealCmsFunctionClient(
+            transport =
+                when (val mode = settings.authMode) {
+                    AuthMode.Principal -> DirectTransport(settings.environment.baseUrl, auth)
+                    is AuthMode.Gateway -> GatewayTransport(mode.baseUrl, mode.sessionProvider)
+                },
+            engine = ::engine,
+            interceptors = settings.interceptors,
+            auth = auth,
+            audit = settings.auditSink,
+            clock = clock,
+            lockoutFallbackSeconds = { config.value.lockoutFallbackSeconds },
+        )
+
+    private val database = CmsDatabase.open(appContext, secureStore)
+    val outbox: Outbox = RoomOutbox(database.outbox(), clock, ids, scheduler)
+    val cache: LocalCache = RoomLocalCache(database.cache(), clock)
+    val syncEngine = SyncEngine(database.outbox(), client, events, clock) { config.value }
+
+    val deps: CoreDependencies =
+        object : CoreDependencies {
+            override val fiduciaryId = settings.fiduciaryId
+            override val pack = settings.pack
+            override val config = this@CoreRuntime.config
+            override val clock = this@CoreRuntime.clock
+            override val ids = this@CoreRuntime.ids
+            override val client = this@CoreRuntime.client
+            override val outbox = this@CoreRuntime.outbox
+            override val cache = this@CoreRuntime.cache
+            override val auth = this@CoreRuntime.auth
+            override val events = this@CoreRuntime.events
+        }
+
+    val registry = ModuleRegistry(ModuleRegistry.discover() + settings.extraModules, deps) { config.value }
+
+    fun start() {
+        scope.launch { database.outbox().counts().collect(syncEngine::onCounts) }
+        defaultScheduler?.ensurePeriodic()
+        scheduler.scheduleSync(immediate = true)
+        if (remoteSource?.isStale() == true) scope.launch { refreshConfig() }
+    }
+
+    suspend fun refreshConfig(): Boolean {
+        val source = remoteSource ?: return false
+        if (!source.refresh()) return false
+        val updated = resolve()
+        mutableConfig.value = updated
+        registry.onConfigChanged(updated)
+        events.emit(CmsEvent.ConfigChanged(updated))
+        return true
+    }
+
+    /** The HTTP engine, rebuilt when the pins (init + config) change. */
+    private fun engine(): HttpEngine = customEngine ?: pinnedEngine()
+
+    private fun pinnedEngine(): HttpEngine {
+        val pins = mergePins()
+        val current = engineRef.get()
+        if (current != null && pins == enginePins) return current
+        return OkHttpEngine(pins).also {
+            engineRef.set(it)
+            enginePins = pins
+        }
+    }
+
+    private fun mergePins(): Map<String, Set<String>> {
+        val fromConfig = mutableConfig.value.certificatePins
+        return (bootstrapPins.keys + fromConfig.keys).associateWith {
+            bootstrapPins[it].orEmpty() + fromConfig[it].orEmpty()
+        }
+    }
+
+    private fun resolve(): ResolvedConfig {
+        val layers = listOfNotNull(bundledLayer, remoteSource?.current, hostLayer)
+        val resolution = resolver.resolve(layers)
+        resolution.warnings.forEach { Log.w(TAG, "Config: $it") }
+        return resolution.config
+    }
+
+    private fun readBundled(assetName: String): ConfigLayer {
+        val text =
+            appContext.assets
+                .open(assetName)
+                .bufferedReader()
+                .use { it.readText() }
+        val json = CmsJson.json.parseToJsonElement(text) as JsonObject
+        return ConfigLayer(Layer.BUNDLED, json.flatten())
+    }
+}

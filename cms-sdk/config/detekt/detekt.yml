@@ -9,6 +9,13 @@ style:
     comments: []
   UnusedPrivateMember:
     active: true
+  ReturnCount:
+    # Early "?: return" guards read better than nested ifs.
+    max: 2
+    excludeGuardClauses: true
+  MagicNumber:
+    # HTTP status ranges such as 200..299 are clearer than named constants.
+    ignoreRanges: true
 
 naming:
   FunctionNaming:

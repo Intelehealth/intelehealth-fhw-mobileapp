@@ -1,0 +1,52 @@
+package org.intelehealth.cms.core.internal.registry
+
+import org.intelehealth.cms.core.CmsModule
+import org.intelehealth.cms.core.CmsModuleFactory
+import org.intelehealth.cms.core.CoreDependencies
+import org.intelehealth.cms.core.ModuleId
+import org.intelehealth.cms.core.ResolvedConfig
+import java.util.ServiceLoader
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.reflect.KClass
+
+/**
+ * Holds the installed feature modules, creates each lazily, and hides those the
+ * config's modules.enabled switches off.
+ */
+internal class ModuleRegistry(
+    factories: List<CmsModuleFactory<*>>,
+    private val deps: CoreDependencies,
+    private val config: () -> ResolvedConfig,
+) {
+    private val byType: Map<KClass<*>, CmsModuleFactory<*>>
+    private val instances = ConcurrentHashMap<ModuleId, CmsModule>()
+
+    init {
+        val duplicates = factories.groupBy { it.id }.filterValues { it.size > 1 }.keys
+        require(duplicates.isEmpty()) { "Module installed twice: ${duplicates.joinToString { it.value }}" }
+        byType = factories.associateBy { it.type }
+    }
+
+    val installed: Set<ModuleId> get() = byType.values.map { it.id }.toSet()
+
+    fun isEnabled(id: ModuleId): Boolean = config().enabledModules?.contains(id) ?: true
+
+    fun <T : CmsModule> get(type: KClass<T>): T? {
+        val factory = byType[type] ?: return null
+        if (!isEnabled(factory.id)) return null
+        @Suppress("UNCHECKED_CAST")
+        return instances.getOrPut(factory.id) { factory.create(deps) } as T
+    }
+
+    fun onConfigChanged(config: ResolvedConfig) {
+        instances.values.forEach { it.onConfigChanged(config) }
+    }
+
+    companion object {
+        /** Factories listed in META-INF/services by each feature module on the classpath. */
+        fun discover(): List<CmsModuleFactory<*>> =
+            ServiceLoader
+                .load(CmsModuleFactory::class.java, CmsModuleFactory::class.java.classLoader)
+                .toList()
+    }
+}

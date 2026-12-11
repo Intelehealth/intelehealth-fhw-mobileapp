@@ -1,19 +1,288 @@
+public final class org/intelehealth/cms/core/AuditEvent {
+	public fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;JJ)V
+	public final fun getAtMillis ()J
+	public final fun getFunction ()Ljava/lang/String;
+	public final fun getLatencyMillis ()J
+	public final fun getOutcome ()Ljava/lang/String;
+	public final fun getStatus ()Ljava/lang/Integer;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class org/intelehealth/cms/core/AuditSink {
+	public abstract fun record (Lorg/intelehealth/cms/core/AuditEvent;)V
+}
+
+public abstract interface class org/intelehealth/cms/core/AuthManager {
+	public abstract fun bearerToken ()Ljava/lang/String;
+	public abstract fun getState ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun lockedUntil ()Ljava/lang/Long;
+	public abstract fun onLockedOut (J)V
+	public abstract fun onOtpSent (Ljava/lang/String;)V
+	public abstract fun onSignedIn-mSyT1R4 (Ljava/lang/String;Ljava/lang/String;)V
+	public abstract fun onUnauthenticated ()V
+	public abstract fun signOut ()V
+}
+
+public abstract class org/intelehealth/cms/core/AuthMode {
+}
+
+public final class org/intelehealth/cms/core/AuthMode$Gateway : org/intelehealth/cms/core/AuthMode {
+	public fun <init> (Ljava/lang/String;Lorg/intelehealth/cms/core/SessionProvider;)V
+	public final fun getBaseUrl ()Ljava/lang/String;
+	public final fun getSessionProvider ()Lorg/intelehealth/cms/core/SessionProvider;
+}
+
+public final class org/intelehealth/cms/core/AuthMode$Principal : org/intelehealth/cms/core/AuthMode {
+	public static final field INSTANCE Lorg/intelehealth/cms/core/AuthMode$Principal;
+}
+
+public abstract class org/intelehealth/cms/core/AuthState {
+}
+
+public final class org/intelehealth/cms/core/AuthState$Delegated : org/intelehealth/cms/core/AuthState {
+	public static final field INSTANCE Lorg/intelehealth/cms/core/AuthState$Delegated;
+}
+
+public final class org/intelehealth/cms/core/AuthState$LockedOut : org/intelehealth/cms/core/AuthState {
+	public fun <init> (J)V
+	public final fun getUntilEpochMillis ()J
+}
+
+public final class org/intelehealth/cms/core/AuthState$OtpSent : org/intelehealth/cms/core/AuthState {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getUserId ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/core/AuthState$SignedIn : org/intelehealth/cms/core/AuthState {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getPrincipal-HpwpTEA ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/core/AuthState$SignedOut : org/intelehealth/cms/core/AuthState {
+	public static final field INSTANCE Lorg/intelehealth/cms/core/AuthState$SignedOut;
+}
+
+public final class org/intelehealth/cms/core/Binding {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getPrincipalFields ()Ljava/util/List;
+}
+
+public abstract interface class org/intelehealth/cms/core/CallChain {
+	public abstract fun getRequest ()Lorg/intelehealth/cms/core/CallRequest;
+	public abstract fun proceed (Lorg/intelehealth/cms/core/CallRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class org/intelehealth/cms/core/CallInterceptor {
+	public abstract fun intercept (Lorg/intelehealth/cms/core/CallChain;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class org/intelehealth/cms/core/CallRequest {
+	public fun <init> (Lorg/intelehealth/cms/core/CmsFunction;Lkotlinx/serialization/json/JsonElement;Ljava/util/Map;Ljava/lang/String;)V
+	public synthetic fun <init> (Lorg/intelehealth/cms/core/CmsFunction;Lkotlinx/serialization/json/JsonElement;Ljava/util/Map;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBody ()Lkotlinx/serialization/json/JsonElement;
+	public final fun getFunction ()Lorg/intelehealth/cms/core/CmsFunction;
+	public final fun getHeaders ()Ljava/util/Map;
+	public final fun getIdempotencyKey ()Ljava/lang/String;
+	public final fun withHeader (Ljava/lang/String;Ljava/lang/String;)Lorg/intelehealth/cms/core/CallRequest;
+}
+
+public abstract interface class org/intelehealth/cms/core/Clock {
+	public abstract fun nowMillis ()J
+}
+
+public final class org/intelehealth/cms/core/CmsBuilder {
+	public final fun config (Lkotlin/jvm/functions/Function1;)V
+	public final fun getAuditSink ()Lorg/intelehealth/cms/core/AuditSink;
+	public final fun getAuth ()Lorg/intelehealth/cms/core/AuthMode;
+	public final fun getCertificatePins ()Ljava/util/Map;
+	public final fun getEnvironment ()Lorg/intelehealth/cms/core/Environment;
+	public final fun getFiduciaryId ()Ljava/lang/String;
+	public final fun getInterceptors ()Ljava/util/List;
+	public final fun getJurisdiction ()Lorg/intelehealth/cms/jurisdiction/JurisdictionPack;
+	public final fun getModules ()Ljava/util/List;
+	public final fun overrides (Lkotlin/jvm/functions/Function1;)V
+	public final fun services (Lkotlin/jvm/functions/Function1;)V
+	public final fun setAuditSink (Lorg/intelehealth/cms/core/AuditSink;)V
+	public final fun setAuth (Lorg/intelehealth/cms/core/AuthMode;)V
+	public final fun setEnvironment (Lorg/intelehealth/cms/core/Environment;)V
+	public final fun setFiduciaryId (Ljava/lang/String;)V
+	public final fun setJurisdiction (Lorg/intelehealth/cms/jurisdiction/JurisdictionPack;)V
+}
+
+public final class org/intelehealth/cms/core/CmsBuilder$ConfigSources {
+	public final fun getBundled ()Ljava/lang/String;
+	public final fun getRemote ()Lorg/intelehealth/cms/core/RemoteConfig;
+	public final fun setBundled (Ljava/lang/String;)V
+	public final fun setRemote (Lorg/intelehealth/cms/core/RemoteConfig;)V
+}
+
+public final class org/intelehealth/cms/core/CmsBuilder$ServicesBuilder {
+	public final fun getClock ()Lorg/intelehealth/cms/core/Clock;
+	public final fun getHttp ()Lorg/intelehealth/cms/core/HttpEngine;
+	public final fun getIds ()Lorg/intelehealth/cms/core/IdGenerator;
+	public final fun getScheduler ()Lorg/intelehealth/cms/core/Scheduler;
+	public final fun getSecureStore ()Lorg/intelehealth/cms/core/SecureStore;
+	public final fun setClock (Lorg/intelehealth/cms/core/Clock;)V
+	public final fun setHttp (Lorg/intelehealth/cms/core/HttpEngine;)V
+	public final fun setIds (Lorg/intelehealth/cms/core/IdGenerator;)V
+	public final fun setScheduler (Lorg/intelehealth/cms/core/Scheduler;)V
+	public final fun setSecureStore (Lorg/intelehealth/cms/core/SecureStore;)V
+}
+
+public abstract interface annotation class org/intelehealth/cms/core/CmsDsl : java/lang/annotation/Annotation {
+}
+
 public abstract class org/intelehealth/cms/core/CmsError {
+	public final fun getKey ()Ljava/lang/String;
+	public final fun isRetryable ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/core/CmsError$AttachmentGone : org/intelehealth/cms/core/CmsError {
+	public static final field INSTANCE Lorg/intelehealth/cms/core/CmsError$AttachmentGone;
+}
+
+public final class org/intelehealth/cms/core/CmsError$AttachmentTooLarge : org/intelehealth/cms/core/CmsError {
+	public static final field INSTANCE Lorg/intelehealth/cms/core/CmsError$AttachmentTooLarge;
+}
+
+public final class org/intelehealth/cms/core/CmsError$Conflict : org/intelehealth/cms/core/CmsError {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getCode ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/core/CmsError$Forbidden : org/intelehealth/cms/core/CmsError {
+	public static final field INSTANCE Lorg/intelehealth/cms/core/CmsError$Forbidden;
+}
+
+public final class org/intelehealth/cms/core/CmsError$LockedOut : org/intelehealth/cms/core/CmsError {
+	public fun <init> (J)V
+	public final fun getUntilEpochMillis ()J
+}
+
+public final class org/intelehealth/cms/core/CmsError$ModuleUnavailable : org/intelehealth/cms/core/CmsError {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getModule-yHhzndM ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/core/CmsError$Network : org/intelehealth/cms/core/CmsError {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public final fun getCause ()Ljava/lang/Throwable;
+}
+
+public final class org/intelehealth/cms/core/CmsError$NotFound : org/intelehealth/cms/core/CmsError {
+	public static final field INSTANCE Lorg/intelehealth/cms/core/CmsError$NotFound;
 }
 
 public final class org/intelehealth/cms/core/CmsError$Other : org/intelehealth/cms/core/CmsError {
-	public fun <init> (ILjava/lang/String;)V
+	public fun <init> (ILjava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (ILjava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getCause ()Ljava/lang/Throwable;
 	public final fun getCode ()Ljava/lang/String;
 	public final fun getStatus ()I
 }
 
+public final class org/intelehealth/cms/core/CmsError$PolicyViolation : org/intelehealth/cms/core/CmsError {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getReason ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/core/CmsError$Server : org/intelehealth/cms/core/CmsError {
+	public fun <init> (I)V
+	public final fun getStatus ()I
+}
+
+public final class org/intelehealth/cms/core/CmsError$Unauthenticated : org/intelehealth/cms/core/CmsError {
+	public static final field INSTANCE Lorg/intelehealth/cms/core/CmsError$Unauthenticated;
+}
+
+public final class org/intelehealth/cms/core/CmsError$Validation : org/intelehealth/cms/core/CmsError {
+	public fun <init> (Ljava/util/List;)V
+	public final fun getProblems ()Ljava/util/List;
+}
+
+public abstract class org/intelehealth/cms/core/CmsEvent {
+	public fun <init> ()V
+}
+
+public final class org/intelehealth/cms/core/CmsEvent$ConfigChanged : org/intelehealth/cms/core/CmsEvent {
+	public fun <init> (Lorg/intelehealth/cms/core/ResolvedConfig;)V
+	public final fun getConfig ()Lorg/intelehealth/cms/core/ResolvedConfig;
+}
+
+public final class org/intelehealth/cms/core/CmsEvent$LockedOut : org/intelehealth/cms/core/CmsEvent {
+	public fun <init> (J)V
+	public final fun getUntilEpochMillis ()J
+}
+
+public final class org/intelehealth/cms/core/CmsEvent$OutboxItemFailed : org/intelehealth/cms/core/CmsEvent {
+	public fun <init> (Ljava/lang/String;Lorg/intelehealth/cms/core/CmsFunction;Lorg/intelehealth/cms/core/CmsError;)V
+	public final fun getError ()Lorg/intelehealth/cms/core/CmsError;
+	public final fun getFunction ()Lorg/intelehealth/cms/core/CmsFunction;
+	public final fun getTicketId ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/core/CmsEvent$OutboxItemSynced : org/intelehealth/cms/core/CmsEvent {
+	public fun <init> (Ljava/lang/String;Lorg/intelehealth/cms/core/CmsFunction;)V
+	public final fun getFunction ()Lorg/intelehealth/cms/core/CmsFunction;
+	public final fun getTicketId ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/core/CmsEvent$SignedOut : org/intelehealth/cms/core/CmsEvent {
+	public static final field INSTANCE Lorg/intelehealth/cms/core/CmsEvent$SignedOut;
+}
+
+public final class org/intelehealth/cms/core/CmsFunction {
+	public static final field PUBLIC_CATEGORY Ljava/lang/String;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCategory ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPath ()Ljava/lang/String;
+	public final fun getService ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun isPublic ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class org/intelehealth/cms/core/CmsFunctionClient {
+	public abstract fun call (Lorg/intelehealth/cms/core/CmsFunction;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class org/intelehealth/cms/core/CmsFunctionClient$DefaultImpls {
+	public static synthetic fun call$default (Lorg/intelehealth/cms/core/CmsFunctionClient;Lorg/intelehealth/cms/core/CmsFunction;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class org/intelehealth/cms/core/CmsFunctionKt {
+	public static final field HTTP_OK I
+}
+
+public final class org/intelehealth/cms/core/CmsJson {
+	public static final field INSTANCE Lorg/intelehealth/cms/core/CmsJson;
+	public static final field UNPARSEABLE_RESPONSE Ljava/lang/String;
+	public final fun getJson ()Lkotlinx/serialization/json/Json;
+}
+
+public final class org/intelehealth/cms/core/CmsMessages {
+	public static final field FALLBACK_LANGUAGE Ljava/lang/String;
+	public final fun forError-fVgvZPE (Lorg/intelehealth/cms/core/CmsError;Ljava/lang/String;)Ljava/lang/String;
+	public static synthetic fun forError-fVgvZPE$default (Lorg/intelehealth/cms/core/CmsMessages;Lorg/intelehealth/cms/core/CmsError;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/String;
+}
+
 public abstract interface class org/intelehealth/cms/core/CmsModule {
 	public abstract fun getId-yHhzndM ()Ljava/lang/String;
+	public abstract fun onConfigChanged (Lorg/intelehealth/cms/core/ResolvedConfig;)V
+}
+
+public final class org/intelehealth/cms/core/CmsModule$DefaultImpls {
+	public static fun onConfigChanged (Lorg/intelehealth/cms/core/CmsModule;Lorg/intelehealth/cms/core/ResolvedConfig;)V
 }
 
 public abstract interface class org/intelehealth/cms/core/CmsModuleFactory {
 	public abstract fun create (Lorg/intelehealth/cms/core/CoreDependencies;)Lorg/intelehealth/cms/core/CmsModule;
 	public abstract fun getId-yHhzndM ()Ljava/lang/String;
+	public abstract fun getType ()Lkotlin/reflect/KClass;
 }
 
 public abstract interface class org/intelehealth/cms/core/CmsResult {
@@ -22,14 +291,101 @@ public abstract interface class org/intelehealth/cms/core/CmsResult {
 public final class org/intelehealth/cms/core/CmsResult$Failure : org/intelehealth/cms/core/CmsResult {
 	public fun <init> (Lorg/intelehealth/cms/core/CmsError;)V
 	public final fun getError ()Lorg/intelehealth/cms/core/CmsError;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class org/intelehealth/cms/core/CmsResult$Success : org/intelehealth/cms/core/CmsResult {
 	public fun <init> (Ljava/lang/Object;)V
 	public final fun getValue ()Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/core/CmsResultKt {
+	public static final fun errorOrNull (Lorg/intelehealth/cms/core/CmsResult;)Lorg/intelehealth/cms/core/CmsError;
+	public static final fun getOrNull (Lorg/intelehealth/cms/core/CmsResult;)Ljava/lang/Object;
+	public static final fun map (Lorg/intelehealth/cms/core/CmsResult;Lkotlin/jvm/functions/Function1;)Lorg/intelehealth/cms/core/CmsResult;
 }
 
 public abstract interface class org/intelehealth/cms/core/CoreDependencies {
+	public abstract fun getAuth ()Lorg/intelehealth/cms/core/AuthManager;
+	public abstract fun getCache ()Lorg/intelehealth/cms/core/LocalCache;
+	public abstract fun getClient ()Lorg/intelehealth/cms/core/CmsFunctionClient;
+	public abstract fun getClock ()Lorg/intelehealth/cms/core/Clock;
+	public abstract fun getConfig ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun getEvents ()Lorg/intelehealth/cms/core/EventBus;
+	public abstract fun getFiduciaryId ()Ljava/lang/String;
+	public abstract fun getIds ()Lorg/intelehealth/cms/core/IdGenerator;
+	public abstract fun getOutbox ()Lorg/intelehealth/cms/core/Outbox;
+	public abstract fun getPack ()Lorg/intelehealth/cms/jurisdiction/JurisdictionPack;
+}
+
+public abstract class org/intelehealth/cms/core/Environment {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBaseUrl ()Ljava/lang/String;
+	public final fun getRegion ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/core/Environment$Production : org/intelehealth/cms/core/Environment {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+}
+
+public final class org/intelehealth/cms/core/Environment$Staging : org/intelehealth/cms/core/Environment {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+}
+
+public abstract interface class org/intelehealth/cms/core/EventBus {
+	public abstract fun emit (Lorg/intelehealth/cms/core/CmsEvent;)V
+	public abstract fun getEvents ()Lkotlinx/coroutines/flow/SharedFlow;
+}
+
+public final class org/intelehealth/cms/core/FieldProblem {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getDeveloperMessage ()Ljava/lang/String;
+	public final fun getField ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class org/intelehealth/cms/core/HttpEngine {
+	public abstract fun get (Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun post (Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class org/intelehealth/cms/core/HttpResponse {
+	public fun <init> (ILjava/util/Map;Ljava/lang/String;)V
+	public final fun getBody ()Ljava/lang/String;
+	public final fun getHeaders ()Ljava/util/Map;
+	public final fun getStatus ()I
+}
+
+public abstract interface class org/intelehealth/cms/core/IdGenerator {
+	public abstract fun newId ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/core/IntelehealthCms {
+	public static final field Companion Lorg/intelehealth/cms/core/IntelehealthCms$Companion;
+	public final fun getAuthState ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun getConfig ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun getEvents ()Lkotlinx/coroutines/flow/SharedFlow;
+	public final fun getInstalledModules ()Ljava/util/Set;
+	public final fun getMessages ()Lorg/intelehealth/cms/core/CmsMessages;
+	public final fun getSync ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun moduleOrNull (Lkotlin/reflect/KClass;)Lorg/intelehealth/cms/core/CmsModule;
+	public final fun refreshConfig (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun require (Lkotlin/reflect/KClass;)Lorg/intelehealth/cms/core/CmsModule;
+	public final fun syncNow ()V
+}
+
+public final class org/intelehealth/cms/core/IntelehealthCms$Companion {
+	public final fun initialize (Landroid/content/Context;Lkotlin/jvm/functions/Function1;)Lorg/intelehealth/cms/core/IntelehealthCms;
+}
+
+public abstract interface annotation class org/intelehealth/cms/core/InternalCmsApi : java/lang/annotation/Annotation {
+}
+
+public abstract interface class org/intelehealth/cms/core/LocalCache {
+	public abstract fun clearPrincipal-mSyT1R4 (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun read-COYzl1c (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun write-C_qO_a0 (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonElement;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class org/intelehealth/cms/core/ModuleId {
@@ -57,5 +413,107 @@ public final class org/intelehealth/cms/core/ModuleId$Companion {
 	public final fun getPOLICY-yHhzndM ()Ljava/lang/String;
 	public final fun getRIGHTS-yHhzndM ()Ljava/lang/String;
 	public final fun getWALLET-yHhzndM ()Ljava/lang/String;
+}
+
+public abstract interface class org/intelehealth/cms/core/Outbox {
+	public abstract fun bind-8SAsswo (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun clearPrincipal-mSyT1R4 (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun discard (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun enqueue--VBxwYY (Lorg/intelehealth/cms/core/CmsFunction;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lorg/intelehealth/cms/core/Binding;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun observe (Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
+}
+
+public final class org/intelehealth/cms/core/Outbox$DefaultImpls {
+	public static synthetic fun enqueue--VBxwYY$default (Lorg/intelehealth/cms/core/Outbox;Lorg/intelehealth/cms/core/CmsFunction;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lorg/intelehealth/cms/core/Binding;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public abstract class org/intelehealth/cms/core/OutboxStatus {
+}
+
+public final class org/intelehealth/cms/core/OutboxStatus$Failed : org/intelehealth/cms/core/OutboxStatus {
+	public fun <init> (Lorg/intelehealth/cms/core/CmsError;)V
+	public final fun getError ()Lorg/intelehealth/cms/core/CmsError;
+}
+
+public final class org/intelehealth/cms/core/OutboxStatus$Parked : org/intelehealth/cms/core/OutboxStatus {
+	public static final field INSTANCE Lorg/intelehealth/cms/core/OutboxStatus$Parked;
+}
+
+public final class org/intelehealth/cms/core/OutboxStatus$Pending : org/intelehealth/cms/core/OutboxStatus {
+	public static final field INSTANCE Lorg/intelehealth/cms/core/OutboxStatus$Pending;
+}
+
+public final class org/intelehealth/cms/core/OutboxStatus$Synced : org/intelehealth/cms/core/OutboxStatus {
+	public static final field INSTANCE Lorg/intelehealth/cms/core/OutboxStatus$Synced;
+}
+
+public final class org/intelehealth/cms/core/OutboxTicket {
+	public fun <init> (Ljava/lang/String;Lorg/intelehealth/cms/core/OutboxStatus;)V
+	public final fun getId ()Ljava/lang/String;
+	public final fun getStatus ()Lorg/intelehealth/cms/core/OutboxStatus;
+}
+
+public final class org/intelehealth/cms/core/PrincipalId {
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lorg/intelehealth/cms/core/PrincipalId;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/core/RemoteConfig {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;J)V
+	public final fun getPublicKeyBase64 ()Ljava/lang/String;
+	public final fun getTtlMillis ()J
+	public final fun getUrl ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/core/ResolvedConfig {
+	public final fun getAllowedLanguages ()Ljava/util/Set;
+	public final fun getCertificatePins ()Ljava/util/Map;
+	public final fun getDefaultLanguage-bTegbp8 ()Ljava/lang/String;
+	public final fun getEnabledModules ()Ljava/util/Set;
+	public final fun getEvidenceKeyFormat ()Ljava/lang/String;
+	public final fun getLockoutFallbackSeconds ()I
+	public final fun getMaxAttachmentBytes ()J
+	public final fun getMaxQueueAgeDays ()I
+	public final fun getMaxSilenceRatio ()D
+	public final fun getMinClipSeconds ()I
+	public final fun getReconsentOnPolicyChange ()Z
+	public final fun getSchemaVersion ()I
+	public final fun getTexts ()Ljava/util/Map;
+	public final fun getTreatConflictAsSynced ()Z
+	public final fun getUi ()Ljava/util/Map;
+	public final fun getWithdrawalContact ()Ljava/lang/String;
+	public final fun text-IRQV2tI (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+}
+
+public abstract interface class org/intelehealth/cms/core/Scheduler {
+	public abstract fun cancelSync ()V
+	public abstract fun scheduleSync (Z)V
+}
+
+public abstract interface class org/intelehealth/cms/core/SecureStore {
+	public abstract fun get (Ljava/lang/String;)Ljava/lang/String;
+	public abstract fun put (Ljava/lang/String;Ljava/lang/String;)V
+}
+
+public abstract interface class org/intelehealth/cms/core/SessionProvider {
+	public abstract fun sessionHeaders (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class org/intelehealth/cms/core/SyncStatus {
+	public fun <init> (IIILjava/lang/Long;Lorg/intelehealth/cms/core/CmsError;)V
+	public final fun getFailed ()I
+	public final fun getLastError ()Lorg/intelehealth/cms/core/CmsError;
+	public final fun getLastSuccessMillis ()Ljava/lang/Long;
+	public final fun getParked ()I
+	public final fun getPending ()I
 }
 
