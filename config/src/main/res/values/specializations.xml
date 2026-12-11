@@ -53,4 +53,7 @@
     <string name="pediatric_orthopedician">Pediatric Orthopedician</string>
     <string name="respiratory_medicine">Respiratory Medicine</string>
     <string name="care_coordinator">Care Coordinator</string>
+    <string name="physiotherapist">Physiotherapist</string>
+    <string name="gynaecologist">Gynaecologist</string>
+    <string name="dermatologist">Dermatologist</string>
 </resources>
