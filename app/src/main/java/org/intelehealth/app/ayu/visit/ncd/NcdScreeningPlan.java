@@ -15,7 +15,7 @@ public final class NcdScreeningPlan {
     // NCD: the visit's complaint protocol for an eligible patient with a CBAC score of 4 or less
     public static final String NO_COMPLAINTS = "NCD - No complaints";
 
-    public enum SkipReason { CONSENT_DECLINED, URGENT, NOT_ELIGIBLE, KNOWN_DM, KNOWN_HTN, LOW_CBAC_SCORE, NCD_SWITCHED_OFF, BELOW_SCREENING_AGE }
+    public enum SkipReason { CONSENT_DECLINED, URGENT, NOT_ELIGIBLE, KNOWN_DM, KNOWN_HTN, LOW_CBAC_SCORE, NCD_SWITCHED_OFF, BELOW_SCREENING_AGE, NORMAL_VISIT }
 
     private final SkipReason dmSkipReason; // null when DM screening is offered
     private final SkipReason htnSkipReason; // null when HTN screening is offered
@@ -43,6 +43,11 @@ public final class NcdScreeningPlan {
     // Under 30 (or no age) there is no NCD consent, so neither screening is offered
     public static NcdScreeningPlan belowScreeningAge() {
         return new NcdScreeningPlan(SkipReason.BELOW_SCREENING_AGE, SkipReason.BELOW_SCREENING_AGE);
+    }
+
+    // The HW chose Normal visit, so there are no NCD answers and neither screening is offered
+    public static NcdScreeningPlan normalVisit() {
+        return new NcdScreeningPlan(SkipReason.NORMAL_VISIT, SkipReason.NORMAL_VISIT);
     }
 
     // cbacScore is null when CBAC was not done
