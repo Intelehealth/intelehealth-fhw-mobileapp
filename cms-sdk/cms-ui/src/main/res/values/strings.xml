@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Labels of the consent screens. The notice and scripts come from config (consent.notice.<lang>,
+     consent.script.<route>.<lang>), not from here. Translate by adding values-<lang>/strings.xml. -->
+<resources>
+    <string name="cms_consent_title">Patient consent</string>
+    <string name="cms_consent_back">Back</string>
+    <string name="cms_consent_cancel">Cancel</string>
+    <string name="cms_consent_continue">Continue</string>
+    <string name="cms_consent_retry">Try again</string>
+    <string name="cms_consent_yes">Yes</string>
+    <string name="cms_consent_no">No</string>
+    <string name="cms_consent_loading">Loading the privacy notice…</string>
+
+    <string name="cms_consent_prescreen_title">Before you start</string>
+    <string name="cms_consent_q_under18">Is the patient less than 18 years old?</string>
+    <string name="cms_consent_q_needs_support">Does the patient need support to understand or communicate?</string>
+    <string name="cms_consent_q_can_decide">Can the patient decide with that support?</string>
+    <string name="cms_consent_q_guardian">Does the patient have a lawful guardian appointed by a court, RPwD authority or Local Level Committee?</string>
+
+    <string name="cms_consent_no_valid_title">Consent cannot be taken here</string>
+    <string name="cms_consent_no_valid_body">No one present can give valid consent for this patient. Do not register the patient. Guide them to the nearest facility.</string>
+    <string name="cms_consent_close">Close</string>
+
+    <string name="cms_consent_language_title">Language of the notice</string>
+    <string name="cms_consent_language_hint">Choose the language the patient understands best.</string>
+
+    <string name="cms_consent_notice_title">Read the notice aloud</string>
+    <string name="cms_consent_script_title">What to say</string>
+    <string name="cms_consent_notice_missing">The notice is not available in this language. Choose another language.</string>
+    <string name="cms_consent_notice_read">I have read the full notice aloud</string>
+
+    <string name="cms_consent_details_title">Details</string>
+    <string name="cms_consent_required">Required</string>
+    <string name="cms_consent_invalid">Check this value</string>
+    <string name="cms_consent_order_photo">Photo of the guardianship order</string>
+    <string name="cms_consent_take_photo">Take photo</string>
+    <string name="cms_consent_retake_photo">Retake photo</string>
+    <string name="cms_consent_photo_taken">Photo saved</string>
+    <string name="cms_consent_photo_missing">Take a photo of the guardianship order.</string>
+    <string name="cms_consent_camera_denied">Camera permission is needed to photograph the order.</string>
+
+    <string name="cms_consent_record_title">Record the consent</string>
+    <string name="cms_consent_record_hint">Record the spoken consent. It must be at least %1$d seconds long.</string>
+    <string name="cms_consent_record_start">Start recording</string>
+    <string name="cms_consent_record_stop">Stop</string>
+    <string name="cms_consent_record_again">Record again</string>
+    <string name="cms_consent_record_play">Play</string>
+    <string name="cms_consent_record_use">Use this recording</string>
+    <string name="cms_consent_record_too_short">The recording is too short. Record again.</string>
+    <string name="cms_consent_record_silent">The recording is mostly silent. Record again closer to the speaker.</string>
+    <string name="cms_consent_mic_denied">Microphone permission is needed to record consent.</string>
+    <string name="cms_consent_gesture">Patient cannot speak</string>
+    <string name="cms_consent_gesture_hint">Name of the witness to the patient\'s gesture</string>
+    <string name="cms_consent_gesture_use">Record witnessed gesture</string>
+
+    <string name="cms_consent_purposes_title">Consent for each purpose</string>
+    <string name="cms_consent_purposes_hint">Switch on only the purposes the patient agreed to.</string>
+    <string name="cms_consent_purpose_required">Needed to register</string>
+    <string name="cms_consent_accept">Accept</string>
+    <string name="cms_consent_decline">Patient declines</string>
+
+    <string name="cms_consent_detail_NAME">Name</string>
+    <string name="cms_consent_detail_RELATIONSHIP">Relationship with the patient</string>
+    <string name="cms_consent_detail_MOBILE">Mobile number</string>
+    <string name="cms_consent_detail_ID_PROOF_TYPE">ID proof type</string>
+    <string name="cms_consent_detail_ID_PROOF_LAST_DIGITS">Last 4 characters of the ID</string>
+    <string name="cms_consent_detail_VERIFIED_BY">Verified by (health worker)</string>
+    <string name="cms_consent_detail_ORDER_ISSUING_BODY">Order issued by</string>
+    <string name="cms_consent_detail_ORDER_NUMBER">Order number</string>
+    <string name="cms_consent_detail_ORDER_DATE">Order date (yyyy-MM-dd)</string>
+    <string name="cms_consent_detail_ORDER_SCOPE">Scope of the order</string>
+    <string name="cms_consent_detail_ORDER_EXPIRY">Order valid until (yyyy-MM-dd)</string>
+</resources>

@@ -84,6 +84,8 @@ class ModuleRegistryTest {
             override val events: EventBus = RecordingEvents()
             override val vault: FileVault get() = error("unused")
             override val http: HttpEngine = FakeHttpEngine()
+
+            override fun <T : Any> capability(type: KClass<T>): T? = null
         }
 
     @Test

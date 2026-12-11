@@ -16,6 +16,8 @@ style:
   MagicNumber:
     # HTTP status ranges such as 200..299 are clearer than named constants.
     ignoreRanges: true
+    # Compose layout values (16.dp, 0.5f) read better inline.
+    ignoreAnnotated: ['Composable']
 
 naming:
   FunctionNaming:
@@ -26,3 +28,8 @@ complexity:
   LongParameterList:
     # Public models use named, defaulted parameters instead of data classes.
     constructorThreshold: 10
+    # Compose screens take state plus one callback per action.
+    ignoreAnnotated: ['Composable']
+  LongMethod:
+    # A screen is one layout tree; splitting it only to satisfy a line count hurts reading.
+    ignoreAnnotated: ['Composable']

@@ -1,0 +1,86 @@
+package org.intelehealth.cms.consent.internal
+
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import org.intelehealth.cms.core.CmsJson
+import org.intelehealth.cms.core.FileVault
+
+/**
+ * What is kept about an accepted session until its consent is linked in OpenMRS. No
+ * answers or personal details: those are already sealed in the parked outbox items.
+ */
+@Suppress("LongParameterList") // one parameter per stored field
+@Serializable
+internal class SessionRecord(
+    val sessionId: String,
+    val routeId: String,
+    val policyVersion: String,
+    val evidenceIds: List<String>,
+    val acceptedAtMillis: Long,
+    var ageAtConsent: Int? = null,
+    var openmrsId: String? = null,
+    var consentId: String? = null,
+    var parentConsentId: String? = null,
+) {
+    val bindingKey: String get() = bindingKey(sessionId)
+
+    companion object {
+        fun bindingKey(sessionId: String): String = "consent-session:$sessionId"
+    }
+}
+
+/** Session records in the vault, with an index from CMS consent id to session. */
+internal class SessionStore(
+    private val vault: FileVault,
+) {
+    suspend fun save(record: SessionRecord) = lock.withLock { write(record) }
+
+    suspend fun get(sessionId: String): SessionRecord? = lock.withLock { read(sessionId) }
+
+    suspend fun update(
+        sessionId: String,
+        change: (SessionRecord) -> Unit,
+    ): SessionRecord? =
+        lock.withLock {
+            val record = read(sessionId) ?: return@withLock null
+            change(record)
+            write(record)
+            record.consentId?.let { vault.write(indexName(it), sessionId.encodeToByteArray()) }
+            record
+        }
+
+    suspend fun sessionFor(consentId: String): String? = vault.read(indexName(consentId))?.decodeToString()
+
+    suspend fun delete(record: SessionRecord) =
+        lock.withLock {
+            vault.delete(recordName(record.sessionId))
+            record.consentId?.let { vault.delete(indexName(it)) }
+        }
+
+    private suspend fun read(sessionId: String): SessionRecord? {
+        val bytes = vault.read(recordName(sessionId)) ?: return null
+        return try {
+            CmsJson.json.decodeFromString(SessionRecord.serializer(), bytes.decodeToString())
+        } catch (_: SerializationException) {
+            null
+        }
+    }
+
+    private suspend fun write(record: SessionRecord) {
+        val json = CmsJson.json.encodeToString(SessionRecord.serializer(), record)
+        vault.write(recordName(record.sessionId), json.encodeToByteArray())
+    }
+
+    private companion object {
+        val lock = Mutex()
+
+        /** Ids are SDK-generated UUIDs or CMS ids; keep only safe file-name characters. */
+        fun safe(id: String) = id.replace(Regex("[^A-Za-z0-9_-]"), "_")
+
+        fun recordName(sessionId: String) = "consent/sessions/${safe(sessionId)}.json"
+
+        fun indexName(consentId: String) = "consent/index/${safe(consentId)}"
+    }
+}

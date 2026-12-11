@@ -37,6 +37,27 @@ versions follow [Semantic Versioning](https://semver.org/). Every change to a pu
   `EvidenceUploadStep`, `HttpEngine.put`, `CoreDependencies.vault` / `http`,
   `CmsModuleFactory.outboxHandlers`, `resolveConfig`.
 - `cms-testing`: `TestCoreDependencies` and in-memory fakes for testing feature modules.
+- `cms-policy` (Phase 5b): `PolicyModule.activePolicy()` (`get_active_policy`, cached for offline use)
+  and `cachedPolicy()`. `ActivePolicy`, `Purpose` and `PurposeId` live in `cms-core` so consent can
+  use them without depending on the policy module.
+- `cms-consent` (Phase 5b): `ConsentModule.startAssistedSession` returns a `ConsentSession` on the
+  pack's pre-screen route: language, notice, route details, evidence (clip, witnessed gesture, order
+  photo), per-purpose choices (all off at first), `accept()` (refused unless every rule and every
+  required purpose is met), `checkAge` (`AgeCheck.Mismatch` discards the session), `bindPatient`,
+  `discard`. Accepting queues the evidence uploads, then `record_parent_consent` (guardian routes)
+  and `record_consent`, all parked until the OpenMRS ID exists. `ConsentSynced` carries the CMS
+  consent id; `confirmLinked` then releases the evidence. `reconsentNeeded` covers a new policy
+  version and a minor turning 18.
+- `cms-ui` (Phase 5c): assisted consent screens in Jetpack Compose, opened with
+  `ConsentFlowContract` (one Activity; returns `ConsentFlowResult.Accepted` with the session id,
+  `Refused`, `NoValidConsent` or `Cancelled`). Pre-screen, language, notice and route script from
+  config, route details with the order photo, recorder with playback and quality check, witnessed
+  gesture, per-purpose switches. Leaving before Accept discards everything.
+- `IntelehealthCms.get()` returns the initialised instance; `ConsentModule.checkAge(sessionId, age)`
+  checks age for a session taken in the consent screen.
+- Core: `EvidencePort` and `CoreDependencies.capability()` / `CmsModuleFactory.provides`, so one
+  module can use another's interface without a compile-time dependency. `cms-evidence` provides
+  `EvidencePort`; `TestCoreDependencies.capabilities` takes fakes.
 
 ### Changed
 - Default `evidence.s3KeyFormat` is now `{kind}-{date}-{patientUuid}-{evidenceId}`.

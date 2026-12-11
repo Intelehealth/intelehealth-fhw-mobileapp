@@ -13,6 +13,8 @@ okhttp = "4.12.0"
 # Same okio that okhttp 4.12.0 brings in.
 okio = "3.6.0"
 composeBom = "2024.06.00"
+activityCompose = "1.9.0"
+lifecycle = "2.8.3"
 junit = "4.13.2"
 ksp = "2.0.0-1.0.24"
 room = "2.6.1"
@@ -53,6 +55,9 @@ androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = 
 androidx-compose-ui = { module = "androidx.compose.ui:ui" }
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 androidx-compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
+androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 junit = { module = "junit:junit", version.ref = "junit" }
 konsist = { module = "com.lemonappdev:konsist", version.ref = "konsist" }
 

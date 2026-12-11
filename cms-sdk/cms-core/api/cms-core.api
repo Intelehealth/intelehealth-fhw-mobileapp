@@ -1,3 +1,12 @@
+public final class org/intelehealth/cms/core/ActivePolicy {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V
+	public final fun getPolicyId ()Ljava/lang/String;
+	public final fun getPurposes ()Ljava/util/List;
+	public final fun getVersion ()Ljava/lang/String;
+	public final fun purpose-2ZGjmFU (Ljava/lang/String;)Lorg/intelehealth/cms/core/Purpose;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class org/intelehealth/cms/core/AuditEvent {
 	public fun <init> (Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;JJ)V
 	public final fun getAtMillis ()J
@@ -287,11 +296,13 @@ public final class org/intelehealth/cms/core/CmsModule$DefaultImpls {
 public abstract interface class org/intelehealth/cms/core/CmsModuleFactory {
 	public abstract fun create (Lorg/intelehealth/cms/core/CoreDependencies;)Lorg/intelehealth/cms/core/CmsModule;
 	public abstract fun getId-yHhzndM ()Ljava/lang/String;
+	public abstract fun getProvides ()Ljava/util/Set;
 	public abstract fun getType ()Lkotlin/reflect/KClass;
 	public abstract fun outboxHandlers (Lorg/intelehealth/cms/core/CoreDependencies;)Ljava/util/List;
 }
 
 public final class org/intelehealth/cms/core/CmsModuleFactory$DefaultImpls {
+	public static fun getProvides (Lorg/intelehealth/cms/core/CmsModuleFactory;)Ljava/util/Set;
 	public static fun outboxHandlers (Lorg/intelehealth/cms/core/CmsModuleFactory;Lorg/intelehealth/cms/core/CoreDependencies;)Ljava/util/List;
 }
 
@@ -322,6 +333,7 @@ public final class org/intelehealth/cms/core/ConfigFactoryKt {
 }
 
 public abstract interface class org/intelehealth/cms/core/CoreDependencies {
+	public abstract fun capability (Lkotlin/reflect/KClass;)Ljava/lang/Object;
 	public abstract fun getAuth ()Lorg/intelehealth/cms/core/AuthManager;
 	public abstract fun getCache ()Lorg/intelehealth/cms/core/LocalCache;
 	public abstract fun getClient ()Lorg/intelehealth/cms/core/CmsFunctionClient;
@@ -353,6 +365,27 @@ public final class org/intelehealth/cms/core/Environment$Staging : org/intelehea
 public abstract interface class org/intelehealth/cms/core/EventBus {
 	public abstract fun emit (Lorg/intelehealth/cms/core/CmsEvent;)V
 	public abstract fun getEvents ()Lkotlinx/coroutines/flow/SharedFlow;
+}
+
+public final class org/intelehealth/cms/core/EvidenceInfo {
+	public static final field AUDIO Ljava/lang/String;
+	public static final field Companion Lorg/intelehealth/cms/core/EvidenceInfo$Companion;
+	public static final field ORDER_PHOTO Ljava/lang/String;
+	public static final field WITNESSED_GESTURE Ljava/lang/String;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Z)V
+	public final fun getHasFile ()Z
+	public final fun getId ()Ljava/lang/String;
+	public final fun getKind ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/core/EvidenceInfo$Companion {
+}
+
+public abstract interface class org/intelehealth/cms/core/EvidencePort {
+	public abstract fun confirmEvidenceLinked (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun describeEvidence (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun discardEvidence (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun queueEvidenceUpload--VBxwYY (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lorg/intelehealth/cms/core/Binding;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class org/intelehealth/cms/core/EvidenceUploadStep {
@@ -412,6 +445,7 @@ public final class org/intelehealth/cms/core/IntelehealthCms {
 }
 
 public final class org/intelehealth/cms/core/IntelehealthCms$Companion {
+	public final fun get ()Lorg/intelehealth/cms/core/IntelehealthCms;
 	public final fun initialize (Landroid/content/Context;Lkotlin/jvm/functions/Function1;)Lorg/intelehealth/cms/core/IntelehealthCms;
 }
 
@@ -496,6 +530,30 @@ public final class org/intelehealth/cms/core/OutboxTicket {
 
 public final class org/intelehealth/cms/core/PrincipalId {
 	public static final synthetic fun box-impl (Ljava/lang/String;)Lorg/intelehealth/cms/core/PrincipalId;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/core/Purpose {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDataPointId ()Ljava/lang/String;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getId-nZ0eO1c ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getRequired ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/core/PurposeId {
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lorg/intelehealth/cms/core/PurposeId;
 	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z

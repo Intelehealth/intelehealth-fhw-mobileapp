@@ -6,10 +6,13 @@ import org.intelehealth.cms.core.Binding
 import org.intelehealth.cms.core.CmsError
 import org.intelehealth.cms.core.CmsResult
 import org.intelehealth.cms.core.CoreDependencies
+import org.intelehealth.cms.core.EvidenceInfo
+import org.intelehealth.cms.core.EvidencePort
 import org.intelehealth.cms.core.EvidenceUploadStep
 import org.intelehealth.cms.core.FieldProblem
 import org.intelehealth.cms.core.ModuleId
 import org.intelehealth.cms.core.PrincipalId
+import org.intelehealth.cms.core.map
 import org.intelehealth.cms.evidence.api.AudioRecorder
 import org.intelehealth.cms.evidence.api.ClipPlayer
 import org.intelehealth.cms.evidence.api.Evidence
@@ -18,6 +21,7 @@ import org.intelehealth.cms.evidence.api.EvidenceModule
 import org.intelehealth.cms.evidence.api.QueuedUpload
 import org.intelehealth.cms.evidence.api.RecordedClip
 
+@Suppress("TooManyFunctions") // implements both EvidenceModule (host app) and EvidencePort (cms-consent)
 internal class DefaultEvidenceModule(
     private val deps: CoreDependencies,
     private val store: EvidenceStore = EvidenceStore(deps.vault),
@@ -28,7 +32,8 @@ internal class DefaultEvidenceModule(
         }
     },
     private val players: (ByteArray, Long) -> ClipPlayer = ::MediaClipPlayer,
-) : EvidenceModule {
+) : EvidenceModule,
+    EvidencePort {
     override val id: ModuleId = ModuleId.EVIDENCE
 
     override fun newRecorder(): AudioRecorder = recorders()
@@ -121,6 +126,20 @@ internal class DefaultEvidenceModule(
     override suspend fun discard(id: String) {
         store.delete(id)
     }
+
+    override suspend fun describeEvidence(id: String): EvidenceInfo? =
+        store.meta(id)?.let { EvidenceInfo(it.id, it.kind, it.hasFile) }
+
+    override suspend fun queueEvidenceUpload(
+        id: String,
+        patientUuid: String,
+        principal: PrincipalId?,
+        binding: Binding?,
+    ): CmsResult<String> = queueUpload(id, patientUuid, principal, binding).map { it.objectKey }
+
+    override suspend fun confirmEvidenceLinked(id: String): CmsResult<Unit> = confirmLinked(id)
+
+    override suspend fun discardEvidence(id: String): Unit = discard(id)
 
     private suspend fun enqueue(
         meta: EvidenceMeta,

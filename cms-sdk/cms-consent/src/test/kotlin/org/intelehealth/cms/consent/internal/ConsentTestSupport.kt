@@ -1,0 +1,62 @@
+package org.intelehealth.cms.consent.internal
+
+import org.intelehealth.cms.core.ActivePolicy
+import org.intelehealth.cms.core.Binding
+import org.intelehealth.cms.core.CmsResult
+import org.intelehealth.cms.core.EvidenceInfo
+import org.intelehealth.cms.core.EvidencePort
+import org.intelehealth.cms.core.PrincipalId
+import org.intelehealth.cms.core.Purpose
+import org.intelehealth.cms.core.PurposeId
+
+val TREATMENT = PurposeId("treatment")
+val RESEARCH = PurposeId("research")
+
+fun policy(): ActivePolicy =
+    ActivePolicy(
+        policyId = "policy-1",
+        version = "3",
+        purposes =
+            listOf(
+                Purpose(TREATMENT, "Treatment", "Use my data for my treatment", required = true, dataPointId = "dp-1"),
+                Purpose(RESEARCH, "Research", null, required = false, dataPointId = null),
+            ),
+    )
+
+/** Stands in for cms-evidence: keeps evidence in memory and records what consent asked of it. */
+class FakeEvidencePort : EvidencePort {
+    val evidence = mutableMapOf<String, String>()
+    val queued = mutableListOf<Pair<String, Binding?>>()
+    val linked = mutableListOf<String>()
+    val discarded = mutableListOf<String>()
+
+    fun add(
+        id: String,
+        kind: String = EvidenceInfo.AUDIO,
+    ): String {
+        evidence[id] = kind
+        return id
+    }
+
+    override suspend fun describeEvidence(id: String): EvidenceInfo? = evidence[id]?.let { EvidenceInfo(id, it, true) }
+
+    override suspend fun queueEvidenceUpload(
+        id: String,
+        patientUuid: String,
+        principal: PrincipalId?,
+        binding: Binding?,
+    ): CmsResult<String> {
+        queued += id to binding
+        return CmsResult.Success("${evidence.getValue(id)}-2026-12-11-$patientUuid-$id")
+    }
+
+    override suspend fun confirmEvidenceLinked(id: String): CmsResult<Unit> {
+        linked += id
+        return CmsResult.Success(Unit)
+    }
+
+    override suspend fun discardEvidence(id: String) {
+        discarded += id
+        evidence.remove(id)
+    }
+}

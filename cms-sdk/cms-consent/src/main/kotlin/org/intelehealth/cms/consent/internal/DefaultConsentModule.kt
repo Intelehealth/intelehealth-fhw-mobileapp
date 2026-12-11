@@ -1,12 +1,199 @@
 package org.intelehealth.cms.consent.internal
 
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import org.intelehealth.cms.consent.api.AgeCheck
 import org.intelehealth.cms.consent.api.ConsentModule
+import org.intelehealth.cms.consent.api.ConsentReceipt
+import org.intelehealth.cms.consent.api.ConsentSession
+import org.intelehealth.cms.consent.api.ReconsentReason
+import org.intelehealth.cms.consent.dto.RecordConsentRequest
+import org.intelehealth.cms.consent.dto.RecordParentConsentRequest
+import org.intelehealth.cms.core.ActivePolicy
+import org.intelehealth.cms.core.Binding
+import org.intelehealth.cms.core.CmsFunction
+import org.intelehealth.cms.core.CmsJson
+import org.intelehealth.cms.core.CmsResult
 import org.intelehealth.cms.core.CoreDependencies
+import org.intelehealth.cms.core.EvidencePort
 import org.intelehealth.cms.core.ModuleId
+import org.intelehealth.cms.core.PrincipalId
+import org.intelehealth.cms.jurisdiction.PreScreen
 
-/** TODO: implement the consent functions in its roadmap phase (architecture doc, "Build order"). */
 internal class DefaultConsentModule(
-    @Suppress("unused", "UnusedPrivateProperty") private val deps: CoreDependencies,
+    private val deps: CoreDependencies,
+    private val store: SessionStore = SessionStore(deps.vault),
 ) : ConsentModule {
     override val id: ModuleId = ModuleId.CONSENT
+
+    private val payloads = ConsentPayloads(deps.ids)
+    private val port: EvidencePort? get() = deps.capability(EvidencePort::class)
+
+    override fun startAssistedSession(
+        preScreen: PreScreen,
+        policy: ActivePolicy,
+        patientUuid: String,
+    ): ConsentSession {
+        val route = deps.pack.consentRouting.route(preScreen)
+        return DefaultConsentSession(deps.ids.newId(), route, policy, patientUuid, deps, this)
+    }
+
+    override suspend fun bindPatient(
+        sessionId: String,
+        openmrsId: String,
+    ): CmsResult<Int> {
+        if (!isValidOpenmrsId(openmrsId)) return invalid("openmrs_id", "1 to 64 letters, digits or hyphens")
+        val record =
+            store.update(sessionId) { it.openmrsId = openmrsId }
+                ?: return refused("no accepted session $sessionId")
+        return CmsResult.Success(deps.outbox.bind(record.bindingKey, PrincipalId(openmrsId)))
+    }
+
+    override suspend fun discardSession(sessionId: String): CmsResult<Unit> {
+        val record = store.get(sessionId) ?: return ok
+        if (record.openmrsId != null) return refused("consent was already sent; use withdrawal instead")
+        deps.outbox.discard(record.bindingKey)
+        record.evidenceIds.forEach { port?.discardEvidence(it) }
+        store.delete(record)
+        return ok
+    }
+
+    override suspend fun checkAge(
+        sessionId: String,
+        enteredAge: Int,
+    ): CmsResult<AgeCheck> {
+        val record = store.get(sessionId) ?: return refused("no accepted session $sessionId")
+        val route =
+            deps.pack.consentRouting.routes
+                .firstOrNull { it.id == record.routeId }
+                ?: return refused("unknown route ${record.routeId}")
+        if (!deps.pack.consentRouting.isConsistentWithAge(route, enteredAge)) {
+            val discarded = discardSession(sessionId) as? CmsResult.Failure
+            return discarded ?: CmsResult.Success(AgeCheck.Mismatch(enteredAge, route))
+        }
+        store.update(sessionId) { it.ageAtConsent = enteredAge }
+        return CmsResult.Success(AgeCheck.Ok)
+    }
+
+    override suspend fun confirmLinked(consentId: String): CmsResult<Unit> {
+        val record =
+            store.sessionFor(consentId)?.let { store.get(it) }
+                ?: return refused("unknown consent $consentId")
+        val port = port ?: return evidenceUnavailable()
+        val failure =
+            record.evidenceIds
+                .map { port.confirmEvidenceLinked(it) }
+                .firstOrNull { it is CmsResult.Failure }
+        if (failure != null) return failure
+        store.delete(record)
+        return ok
+    }
+
+    override fun reconsentNeeded(
+        policyVersionAtConsent: String,
+        latestPolicyVersion: String,
+        ageAtConsent: Int,
+        ageNow: Int,
+    ): ReconsentReason? {
+        val capture = deps.pack.consentCapture
+        val majority = deps.pack.substituteConsent.ageOfMajority
+        val onPolicy = capture.reconsentOnPolicyChange || deps.config.value.reconsentOnPolicyChange
+        return when {
+            onPolicy && policyVersionAtConsent != latestPolicyVersion -> ReconsentReason.POLICY_CHANGED
+            capture.reconsentOnReachingMajority && ageAtConsent < majority && ageNow >= majority ->
+                ReconsentReason.REACHED_MAJORITY
+            else -> null
+        }
+    }
+
+    /** Queues the uploads, then the consent records, all parked under one binding. */
+    internal suspend fun queue(
+        sessionId: String,
+        answers: Answers,
+        patientUuid: String,
+        ageAtConsent: Int?,
+    ): CmsResult<ConsentReceipt> {
+        val bindingKey = SessionRecord.bindingKey(sessionId)
+        val evidence = listOfNotNull(answers.evidenceId, answers.orderPhotoId)
+        val keys = mutableMapOf<String, String>()
+        val failure =
+            queueEvidence(evidence, patientUuid, bindingKey, keys)
+                ?: queueRecords(sessionId, bindingKey, deps.acceptedConsent(answers, keys))
+        if (failure != null) {
+            deps.outbox.discard(bindingKey)
+            return failure
+        }
+        val now = deps.clock.nowMillis()
+        val policyVersion = answers.policy.version
+        store.save(SessionRecord(sessionId, answers.route.id, policyVersion, evidence, now, ageAtConsent))
+        return CmsResult.Success(ConsentReceipt(sessionId, now, keys.toMap()))
+    }
+
+    /** Uploads go first, so their object keys can go into the consent records. */
+    private suspend fun queueEvidence(
+        evidence: List<String>,
+        patientUuid: String,
+        bindingKey: String,
+        keys: MutableMap<String, String>,
+    ): CmsResult.Failure? {
+        if (evidence.isEmpty()) return null
+        val port = port ?: return evidenceUnavailable()
+        val binding = Binding(bindingKey, emptyList())
+        for (id in evidence) {
+            when (val key = port.queueEvidenceUpload(id, patientUuid, null, binding)) {
+                is CmsResult.Failure -> return key
+                is CmsResult.Success -> keys[id] = key.value
+            }
+        }
+        return null
+    }
+
+    /** record_parent_consent first on guardian routes, so it is in the CMS before the child's consent. */
+    private suspend fun queueRecords(
+        sessionId: String,
+        bindingKey: String,
+        consent: AcceptedConsent,
+    ): CmsResult.Failure? {
+        if (consent.route.recordsGuardianConsent) {
+            val request = payloads.recordParentConsent(consent)
+            val json = CmsJson.json.encodeToJsonElement(RecordParentConsentRequest.serializer(), request)
+            val binding = Binding(bindingKey, PARENT_FIELDS)
+            enqueue(ConsentSteps.RECORD_PARENT, sessionId, json.jsonObject, binding)?.let { return it }
+        }
+        val request = payloads.recordConsent(consent)
+        val json = CmsJson.json.encodeToJsonElement(RecordConsentRequest.serializer(), request)
+        return enqueue(ConsentSteps.RECORD, sessionId, json.jsonObject, Binding(bindingKey, CONSENT_FIELDS))
+    }
+
+    private suspend fun enqueue(
+        step: CmsFunction,
+        sessionId: String,
+        request: JsonObject,
+        binding: Binding,
+    ): CmsResult.Failure? {
+        val body = JsonObject(request + (ConsentSteps.SESSION_ID to JsonPrimitive(sessionId)))
+        return deps.outbox.enqueue(step, body, principal = null, binding = binding) as? CmsResult.Failure
+    }
+
+    private companion object {
+        val CONSENT_FIELDS = listOf("user_id")
+        val PARENT_FIELDS = listOf("child_principal_id")
+    }
 }
+
+private fun CoreDependencies.acceptedConsent(
+    answers: Answers,
+    keys: Map<String, String>,
+) = AcceptedConsent(
+    route = answers.route,
+    policy = answers.policy,
+    language = requireNotNull(answers.language),
+    jurisdiction = pack.apiJurisdiction,
+    choices = answers.choices,
+    details = answers.details,
+    evidenceKeys = keys,
+    audioEvidenceId = answers.evidenceId,
+    orderPhotoId = answers.orderPhotoId,
+    acceptedAtMillis = clock.nowMillis(),
+)

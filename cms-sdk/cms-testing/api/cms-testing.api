@@ -134,10 +134,12 @@ public final class org/intelehealth/cms/testing/TestClock : org/intelehealth/cms
 public final class org/intelehealth/cms/testing/TestCoreDependencies : org/intelehealth/cms/core/CoreDependencies {
 	public fun <init> (Lorg/intelehealth/cms/jurisdiction/JurisdictionPack;Ljava/util/Map;)V
 	public synthetic fun <init> (Lorg/intelehealth/cms/jurisdiction/JurisdictionPack;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun capability (Lkotlin/reflect/KClass;)Ljava/lang/Object;
 	public synthetic fun getAuth ()Lorg/intelehealth/cms/core/AuthManager;
 	public fun getAuth ()Lorg/intelehealth/cms/testing/TestAuthManager;
 	public synthetic fun getCache ()Lorg/intelehealth/cms/core/LocalCache;
 	public fun getCache ()Lorg/intelehealth/cms/testing/MemoryLocalCache;
+	public final fun getCapabilities ()Ljava/util/Map;
 	public synthetic fun getClient ()Lorg/intelehealth/cms/core/CmsFunctionClient;
 	public fun getClient ()Lorg/intelehealth/cms/testing/ScriptedFunctionClient;
 	public fun getClock ()Lorg/intelehealth/cms/core/Clock;

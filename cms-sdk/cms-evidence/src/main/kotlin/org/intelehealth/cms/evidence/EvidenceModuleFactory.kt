@@ -2,6 +2,7 @@ package org.intelehealth.cms.evidence
 
 import org.intelehealth.cms.core.CmsModuleFactory
 import org.intelehealth.cms.core.CoreDependencies
+import org.intelehealth.cms.core.EvidencePort
 import org.intelehealth.cms.core.ModuleId
 import org.intelehealth.cms.core.OutboxHandler
 import org.intelehealth.cms.evidence.api.EvidenceModule
@@ -15,6 +16,8 @@ internal class EvidenceModuleFactory : CmsModuleFactory<EvidenceModule> {
     override val type: KClass<EvidenceModule> = EvidenceModule::class
 
     override fun create(deps: CoreDependencies): EvidenceModule = DefaultEvidenceModule(deps)
+
+    override val provides: Set<KClass<*>> = setOf(EvidencePort::class)
 
     override fun outboxHandlers(deps: CoreDependencies): List<OutboxHandler> = listOf(EvidenceUploadHandler(deps))
 }

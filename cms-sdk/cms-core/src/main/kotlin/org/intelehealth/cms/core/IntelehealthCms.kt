@@ -77,5 +77,12 @@ public class IntelehealthCms internal constructor(
             }
 
         internal fun currentOrNull(): IntelehealthCms? = current
+
+        /**
+         * The instance [initialize] created, for SDK screens and other code that cannot be
+         * handed it. Fails when the host app has not initialised the SDK.
+         */
+        public fun get(): IntelehealthCms =
+            checkNotNull(current) { "Call IntelehealthCms.initialize() in Application.onCreate first" }
     }
 }

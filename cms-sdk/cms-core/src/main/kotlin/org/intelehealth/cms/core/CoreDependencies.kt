@@ -2,6 +2,7 @@ package org.intelehealth.cms.core
 
 import kotlinx.coroutines.flow.StateFlow
 import org.intelehealth.cms.jurisdiction.JurisdictionPack
+import kotlin.reflect.KClass
 
 /** What core hands to every module factory. */
 public interface CoreDependencies {
@@ -28,6 +29,13 @@ public interface CoreDependencies {
 
     @InternalCmsApi
     public val vault: FileVault
+
+    /**
+     * Another module's core interface (e.g. [EvidencePort]), or null when that module is
+     * not installed or config switches it off.
+     */
+    @InternalCmsApi
+    public fun <T : Any> capability(type: KClass<T>): T?
 
     /** Raw HTTP, for calls outside the CMS such as S3 uploads; adds no credentials. */
     @InternalCmsApi

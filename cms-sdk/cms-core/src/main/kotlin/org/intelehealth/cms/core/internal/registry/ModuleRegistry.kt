@@ -10,6 +10,7 @@ import org.intelehealth.cms.core.ResolvedConfig
 import java.util.ServiceLoader
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
+import kotlin.reflect.safeCast
 
 /**
  * Holds the installed feature modules, creates each lazily, and hides those the
@@ -46,6 +47,13 @@ internal class ModuleRegistry(
         val clashes = handlers.groupBy { it.function }.filterValues { it.size > 1 }.keys
         require(clashes.isEmpty()) { "Outbox step handled twice: ${clashes.joinToString()}" }
         handlers.associateBy { it.function }
+    }
+
+    /** The enabled module that provides [type], created if needed. */
+    fun <T : Any> capability(type: KClass<T>): T? {
+        val factory = byType.values.firstOrNull { type in it.provides && isEnabled(it.id) } ?: return null
+        val module = instances.getOrPut(factory.id) { factory.create(deps) }
+        return type.safeCast(module)
     }
 
     fun onConfigChanged(config: ResolvedConfig) {

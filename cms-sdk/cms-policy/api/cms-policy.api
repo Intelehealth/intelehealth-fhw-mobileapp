@@ -1,7 +1,10 @@
 public abstract interface class org/intelehealth/cms/policy/api/PolicyModule : org/intelehealth/cms/core/CmsModule {
+	public abstract fun activePolicy (ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun cachedPolicy (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class org/intelehealth/cms/policy/api/PolicyModule$DefaultImpls {
+	public static synthetic fun activePolicy$default (Lorg/intelehealth/cms/policy/api/PolicyModule;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static fun onConfigChanged (Lorg/intelehealth/cms/policy/api/PolicyModule;Lorg/intelehealth/cms/core/ResolvedConfig;)V
 }
 

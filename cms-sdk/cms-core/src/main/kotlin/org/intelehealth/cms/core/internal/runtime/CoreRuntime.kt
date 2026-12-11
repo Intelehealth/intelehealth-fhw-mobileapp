@@ -43,6 +43,7 @@ import org.intelehealth.cms.core.internal.sync.SyncEngine
 import org.intelehealth.cms.core.internal.sync.WorkManagerScheduler
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.reflect.KClass
 
 private const val TAG = "CmsSdk"
 
@@ -143,6 +144,8 @@ internal class CoreRuntime(
             override val events = this@CoreRuntime.events
             override val vault = this@CoreRuntime.vault
             override val http = this@CoreRuntime.http
+
+            override fun <T : Any> capability(type: KClass<T>): T? = registry.capability(type)
         }
 
     val registry = ModuleRegistry(ModuleRegistry.discover() + settings.extraModules, deps) { config.value }

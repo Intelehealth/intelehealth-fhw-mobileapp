@@ -1,7 +1,104 @@
+public abstract class org/intelehealth/cms/consent/api/AgeCheck {
+}
+
+public final class org/intelehealth/cms/consent/api/AgeCheck$Mismatch : org/intelehealth/cms/consent/api/AgeCheck {
+	public final fun getEnteredAge ()I
+	public final fun getRoute ()Lorg/intelehealth/cms/jurisdiction/ConsentRoute;
+}
+
+public final class org/intelehealth/cms/consent/api/AgeCheck$Ok : org/intelehealth/cms/consent/api/AgeCheck {
+	public static final field INSTANCE Lorg/intelehealth/cms/consent/api/AgeCheck$Ok;
+}
+
 public abstract interface class org/intelehealth/cms/consent/api/ConsentModule : org/intelehealth/cms/core/CmsModule {
+	public abstract fun bindPatient (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun checkAge (Ljava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun confirmLinked (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun discardSession (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun reconsentNeeded-TEL9RJQ (Ljava/lang/String;Ljava/lang/String;II)Ljava/lang/String;
+	public abstract fun startAssistedSession (Lorg/intelehealth/cms/jurisdiction/PreScreen;Lorg/intelehealth/cms/core/ActivePolicy;Ljava/lang/String;)Lorg/intelehealth/cms/consent/api/ConsentSession;
 }
 
 public final class org/intelehealth/cms/consent/api/ConsentModule$DefaultImpls {
 	public static fun onConfigChanged (Lorg/intelehealth/cms/consent/api/ConsentModule;Lorg/intelehealth/cms/core/ResolvedConfig;)V
+}
+
+public final class org/intelehealth/cms/consent/api/ConsentReceipt {
+	public final fun getAcceptedAtMillis ()J
+	public final fun getEvidenceKeys ()Ljava/util/Map;
+	public final fun getSessionId ()Ljava/lang/String;
+}
+
+public abstract interface class org/intelehealth/cms/consent/api/ConsentSession {
+	public abstract fun accept (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun attachEvidence (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun attachOrderPhoto (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun bindPatient (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun checkAge (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun discard (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getChoices ()Ljava/util/Map;
+	public abstract fun getDetails ()Ljava/util/Map;
+	public abstract fun getId ()Ljava/lang/String;
+	public abstract fun getLanguage-E9DmIOw ()Ljava/lang/String;
+	public abstract fun getNoticeRead ()Z
+	public abstract fun getPolicy ()Lorg/intelehealth/cms/core/ActivePolicy;
+	public abstract fun getRoute ()Lorg/intelehealth/cms/jurisdiction/ConsentRoute;
+	public abstract fun getState-ONsmk8Y ()Ljava/lang/String;
+	public abstract fun markNoticeRead ()Lorg/intelehealth/cms/core/CmsResult;
+	public abstract fun selectLanguage-Dg6ZepA (Ljava/lang/String;)Lorg/intelehealth/cms/core/CmsResult;
+	public abstract fun setChoice-8JVGo44 (Ljava/lang/String;Z)Lorg/intelehealth/cms/core/CmsResult;
+	public abstract fun setDetail-9qeluwU (Ljava/lang/String;Ljava/lang/String;)Lorg/intelehealth/cms/core/CmsResult;
+}
+
+public final class org/intelehealth/cms/consent/api/ConsentSynced : org/intelehealth/cms/core/CmsEvent {
+	public final fun getAgeAtConsent ()Ljava/lang/Integer;
+	public final fun getConsentId ()Ljava/lang/String;
+	public final fun getOpenmrsId ()Ljava/lang/String;
+	public final fun getPolicyVersion ()Ljava/lang/String;
+	public final fun getRouteId ()Ljava/lang/String;
+	public final fun getSessionId ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/consent/api/ReconsentReason {
+	public static final field Companion Lorg/intelehealth/cms/consent/api/ReconsentReason$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lorg/intelehealth/cms/consent/api/ReconsentReason;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/consent/api/ReconsentReason$Companion {
+	public final fun getPOLICY_CHANGED-0tWWPcc ()Ljava/lang/String;
+	public final fun getREACHED_MAJORITY-0tWWPcc ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/consent/api/SessionState {
+	public static final field Companion Lorg/intelehealth/cms/consent/api/SessionState$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lorg/intelehealth/cms/consent/api/SessionState;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/consent/api/SessionState$Companion {
+	public final fun getACCEPTED-ONsmk8Y ()Ljava/lang/String;
+	public final fun getBOUND-ONsmk8Y ()Ljava/lang/String;
+	public final fun getCOLLECTING-ONsmk8Y ()Ljava/lang/String;
+	public final fun getDISCARDED-ONsmk8Y ()Ljava/lang/String;
 }
 

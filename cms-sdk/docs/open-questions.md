@@ -28,6 +28,9 @@ Sources: *CMP Android SDK — Architecture Design* (7 Dec 2026, "Open questions"
 | B14 | Value the CMS expects in `jurisdiction` on consent records | Phase 2 build | Phase 4 DTOs | `"IN"` (`DpdpIndia.apiJurisdiction`) |
 | B15 | S3 only accepts the `x-amz-checksum-sha256` header if the pre-signed URL was signed for it (checksum algorithm SHA256). Will the server presign that way? | Phase 5a build | Phase 5 evidence | Yes; the SDK always sends the header, so S3 rejects a corrupted upload |
 | B16 | Which time zone the `{date}` in the S3 key uses (a clip at 02:00 IST is still the previous day in UTC) | Phase 5a build | Phase 5 evidence | UTC |
+| B17 | `get_active_policy` response: field names, how a purpose says it is required, and its `data_point_id` (record_consent needs one per purpose) | Phase 5b build | Phase 5 consent | `policy_id`, `policy_version`, `purposes[]` with `purpose_id`, `name`, `description`, `required`, `data_point_id`; unknown fields ignored |
+| B18 | Which response field of `record_consent` / `record_parent_consent` holds the new record's id | Phase 5b build | Phase 5 consent | First of `consent_id`, `id`, `parent_consent_id`; without one, the outbox item id is the reference |
+| B19 | Values for `consent_status_general` and `data_point_consents[].status` | Phase 5b build | Phase 5 consent | `GRANTED` / `PARTIAL` overall; `GRANTED` / `DENIED` per purpose |
 
 ## Product
 
@@ -43,6 +46,9 @@ Sources: *CMP Android SDK — Architecture Design* (7 Dec 2026, "Open questions"
 | P8 | Visit-time re-consent check needs the latest policy version from EMR middleware; what happens offline? | Workflow review | Use the last cached policy version |
 | P9 | Audio format: the SDK records 16 kHz mono WAV (about 32 KB/s, so a 20 s clip is about 640 KB). Is that acceptable for upload size and the playback tool, or is compressed AAC needed (about 5x smaller)? | Phase 5a build | WAV for now; AAC is a contained change in cms-evidence |
 | P10 | The silence check treats a 20 ms frame as silent below about -36 dBFS. It needs a field test on real phones in noisy rooms | Phase 5a build | Fixed threshold (`SILENCE_RMS`); make it configurable if field tests need it |
+| P11 | The order photo is taken with the system camera's preview image so it never touches shared storage; it may be too low-resolution to read the order. A full-size in-memory capture needs CameraX | Phase 5c build | Preview image; revisit with a field test |
+| P12 | Screen labels are English only (`cms-ui/src/main/res/values/strings.xml`); translations for the 22 languages are needed | Phase 5c build | English labels; legal texts come from config per language |
+| P13 | Notice and per-route script texts (`consent.notice.<lang>`, `consent.script.<route>.<lang>`) must be supplied for every allowed language | Phase 5c build | Without a notice for a language, the screen does not let the notice step finish |
 
 ## Legal counsel
 

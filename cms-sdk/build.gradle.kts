@@ -25,6 +25,14 @@ allprojects {
 // changes without ./gradlew -p cms-sdk apiDump (and a CHANGELOG.md entry).
 apiValidation {
     ignoredProjects.addAll(listOf("cms-bom", "sample-app", "architecture-tests"))
+    // .internal is not public API. Compose generates public ComposableSingletons classes
+    // there, which would otherwise make every screen refactor look like an API change.
+    ignoredPackages.addAll(
+        listOf(
+            "auth", "consent", "core", "directory", "evidence", "grievance",
+            "notifications", "policy", "rights", "ui", "wallet",
+        ).map { "org.intelehealth.cms.$it.internal" },
+    )
 }
 
 dokka {

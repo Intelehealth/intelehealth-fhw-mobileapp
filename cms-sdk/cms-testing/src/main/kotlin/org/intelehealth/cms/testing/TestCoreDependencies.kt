@@ -8,6 +8,8 @@ import org.intelehealth.cms.core.IdGenerator
 import org.intelehealth.cms.core.ResolvedConfig
 import org.intelehealth.cms.core.resolveConfig
 import org.intelehealth.cms.jurisdiction.JurisdictionPack
+import kotlin.reflect.KClass
+import kotlin.reflect.safeCast
 
 /**
  * [CoreDependencies] made of in-memory fakes, for testing a feature module without a
@@ -33,6 +35,11 @@ public class TestCoreDependencies(
     override val events: RecordingEventBus = RecordingEventBus()
     override val vault: MemoryFileVault = MemoryFileVault()
     override val http: ScriptedHttpEngine = ScriptedHttpEngine()
+
+    /** Capabilities other modules provide; add fakes here, e.g. an EvidencePort. */
+    public val capabilities: MutableMap<KClass<*>, Any> = mutableMapOf()
+
+    override fun <T : Any> capability(type: KClass<T>): T? = capabilities[type]?.let(type::safeCast)
 }
 
 public class TestClock(

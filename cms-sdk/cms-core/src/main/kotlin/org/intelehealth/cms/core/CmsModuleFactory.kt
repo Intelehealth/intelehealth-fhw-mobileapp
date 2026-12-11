@@ -15,6 +15,10 @@ public interface CmsModuleFactory<T : CmsModule> {
 
     public fun create(deps: CoreDependencies): T
 
+    /** Core interfaces this module's instance implements, e.g. [EvidencePort]. */
+    @InternalCmsApi
+    public val provides: Set<KClass<*>> get() = emptySet()
+
     /**
      * Handlers for this module's device-side outbox steps. Created at init, before the
      * module itself, so queued steps still run after an app restart.

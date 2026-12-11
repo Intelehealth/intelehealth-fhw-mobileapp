@@ -1,0 +1,149 @@
+package org.intelehealth.cms.consent.internal
+
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import org.intelehealth.cms.consent.api.AgeCheck
+import org.intelehealth.cms.consent.api.ConsentSynced
+import org.intelehealth.cms.consent.api.ReconsentReason
+import org.intelehealth.cms.core.CmsError
+import org.intelehealth.cms.core.CmsResult
+import org.intelehealth.cms.core.EvidencePort
+import org.intelehealth.cms.jurisdiction.LanguageCode
+import org.intelehealth.cms.jurisdiction.PreScreen
+import org.intelehealth.cms.jurisdiction.india.DpdpIndia
+import org.intelehealth.cms.testing.TestCoreDependencies
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ConsentSyncTest {
+    private val port = FakeEvidencePort()
+    private val deps = TestCoreDependencies(DpdpIndia).apply { capabilities[EvidencePort::class] = port }
+    private val store = SessionStore(deps.vault)
+    private val module = DefaultConsentModule(deps, store)
+    private val handler = RecordConsentHandler(deps, store, parent = false)
+
+    /** Accepts and binds an adult consent; returns the queued record_consent body. */
+    private suspend fun boundConsent(): JsonObject {
+        val session = module.startAssistedSession(PreScreen(under18 = false), policy(), "uuid-1")
+        session.selectLanguage(LanguageCode("en"))
+        session.markNoticeRead()
+        session.attachEvidence(port.add("clip-1"))
+        session.setChoice(TREATMENT, granted = true)
+        session.accept()
+        session.checkAge(40)
+        session.bindPatient("10045-6")
+        return deps.outbox.items
+            .single()
+            .body
+    }
+
+    private fun response(
+        field: String,
+        id: String,
+    ): CmsResult<JsonElement> = CmsResult.Success(JsonObject(mapOf(field to JsonPrimitive(id))))
+
+    @Test
+    fun sendsRecordConsentWithoutTheSdkFieldAndAnnouncesTheConsentId() =
+        runTest {
+            val body = boundConsent()
+            deps.client.answer(ConsentSteps.RECORD_CONSENT, response("consent_id", "CN-1"))
+
+            val result = handler.handle(body, idempotencyKey = "ticket-1")
+
+            assertTrue(result is CmsResult.Success)
+            val call = deps.client.calls.single()
+            assertEquals(ConsentSteps.RECORD_CONSENT, call.function)
+            assertEquals("ticket-1", call.idempotencyKey)
+            assertFalse(ConsentSteps.SESSION_ID in (call.body as JsonObject))
+            val event = deps.events.emitted.single() as ConsentSynced
+            assertEquals("CN-1", event.consentId)
+            assertEquals("10045-6", event.openmrsId)
+            assertEquals("3", event.policyVersion)
+            assertEquals(40, event.ageAtConsent)
+            assertEquals("ADULT", event.routeId)
+        }
+
+    @Test
+    fun aFailedCallAnnouncesNothingSoTheOutboxCanRetry() =
+        runTest {
+            val body = boundConsent()
+            deps.client.answer(ConsentSteps.RECORD_CONSENT, CmsResult.Failure(CmsError.Network(null)))
+
+            val result = handler.handle(body, idempotencyKey = "ticket-1")
+
+            assertTrue((result as CmsResult.Failure).error.isRetryable)
+            assertTrue(deps.events.emitted.isEmpty())
+        }
+
+    @Test
+    fun withoutAnIdInTheResponseTheOutboxItemIdIsTheReference() =
+        runTest {
+            val body = boundConsent()
+
+            handler.handle(body, idempotencyKey = "ticket-9")
+
+            assertEquals("ticket-9", (deps.events.emitted.single() as ConsentSynced).consentId)
+        }
+
+    @Test
+    fun confirmLinkedReleasesTheEvidenceAndForgetsTheSession() =
+        runTest {
+            val body = boundConsent()
+            deps.client.answer(ConsentSteps.RECORD_CONSENT, response("id", "CN-2"))
+            handler.handle(body, idempotencyKey = "ticket-1")
+
+            val result = module.confirmLinked("CN-2")
+
+            assertTrue(result is CmsResult.Success)
+            assertEquals(listOf("clip-1"), port.linked)
+            assertTrue(deps.vault.files.isEmpty())
+            assertTrue(module.confirmLinked("CN-2") is CmsResult.Failure)
+        }
+
+    @Test
+    fun aBoundSessionCannotBeDiscarded() =
+        runTest {
+            val body = boundConsent()
+
+            val result = module.discardSession((body.getValue(ConsentSteps.SESSION_ID) as JsonPrimitive).content)
+
+            assertTrue((result as CmsResult.Failure).error is CmsError.PolicyViolation)
+            assertEquals(1, deps.outbox.items.size)
+        }
+
+    @Test
+    fun theModuleChecksAgeBySessionIdAfterTheScreenHasClosed() =
+        runTest {
+            val session = module.startAssistedSession(PreScreen(under18 = false), policy(), "uuid-1")
+            session.selectLanguage(LanguageCode("en"))
+            session.markNoticeRead()
+            session.attachEvidence(port.add("clip-1"))
+            session.setChoice(TREATMENT, granted = true)
+            session.accept()
+
+            assertEquals(AgeCheck.Ok, (module.checkAge(session.id, 35) as CmsResult.Success).value)
+            assertEquals(35, store.get(session.id)?.ageAtConsent)
+            assertTrue((module.checkAge(session.id, 15) as CmsResult.Success).value is AgeCheck.Mismatch)
+            assertTrue(deps.outbox.items.isEmpty())
+            assertNull(store.get(session.id))
+        }
+
+    @Test
+    fun bindingRefusesAnInvalidOpenmrsId() =
+        runTest {
+            assertTrue(module.bindPatient("any-session", "10045/6") is CmsResult.Failure)
+        }
+
+    @Test
+    fun reconsentWhenThePolicyChangesOrAMinorTurns18() {
+        assertEquals(ReconsentReason.POLICY_CHANGED, module.reconsentNeeded("3", "4", ageAtConsent = 30, ageNow = 31))
+        assertEquals(ReconsentReason.REACHED_MAJORITY, module.reconsentNeeded("3", "3", ageAtConsent = 16, ageNow = 18))
+        assertNull(module.reconsentNeeded("3", "3", ageAtConsent = 16, ageNow = 17))
+        assertNull(module.reconsentNeeded("3", "3", ageAtConsent = 30, ageNow = 31))
+    }
+}
