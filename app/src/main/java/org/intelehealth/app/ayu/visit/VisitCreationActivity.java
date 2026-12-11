@@ -2114,7 +2114,8 @@ public class VisitCreationActivity extends BaseActivity implements
         VisitSummaryAiFormatter.formatAndSave(
                 encounterAdultIntials,
                 patientGender,
-                (int) float_ageYear_Month,
+                mAgeInMonth / 12,
+                mAgeInMonth % 12,
                 mVitalsObject,
                 mChiefComplainRootNodeList,
                 physicalExamNodes,

@@ -41,9 +41,10 @@ object VisitSummaryAiFormatter {
      * Builds the AI-summary JSON from the visit's captured data and saves it under
      * [encounterUuid] as the [UuidDictionary.AI_JSON_FORMAT_VISIT_SUMMARY_CONCEPT_UUID] obs.
      *
-     * [patientSex]/[patientAgeYears] aren't part of the four Node-tree sections but
+     * [patientSex]/[patientAgeYears]/[patientAgeMonths] aren't part of the four Node-tree sections but
      * are required for the demographic block - pass through whatever the caller
-     * already has for the patient.
+     * already has for the patient. The age is sent as {"years": y, "months": m}, where
+     * months is 0-11 on top of the full years (a baby of 8 months is years 0, months 8).
      *
      * @return the JSON that was saved, or null if the DB write failed.
      */
@@ -52,6 +53,7 @@ object VisitSummaryAiFormatter {
         encounterUuid: String,
         patientSex: String?,
         patientAgeYears: Int?,
+        patientAgeMonths: Int?,
         vital: VitalsObject?,
         chiefComplaintNodes: List<Node>?,
         physicalExamNodes: List<Node>?,
@@ -62,6 +64,7 @@ object VisitSummaryAiFormatter {
         val json = buildAiSummaryJson(
             patientSex,
             patientAgeYears,
+            patientAgeMonths,
             vital,
             chiefComplaintNodes,
             physicalExamNodes,
@@ -79,6 +82,7 @@ object VisitSummaryAiFormatter {
     private fun buildAiSummaryJson(
         patientSex: String?,
         patientAgeYears: Int?,
+        patientAgeMonths: Int?,
         vital: VitalsObject?,
         chiefComplaintNodes: List<Node>?,
         physicalExamNodes: List<Node>?,
@@ -87,7 +91,7 @@ object VisitSummaryAiFormatter {
         locale: String
     ): JSONObject {
         val extraction = JSONObject()
-        extraction.put("demographic", buildDemographic(patientSex, patientAgeYears, vital))
+        extraction.put("demographic", buildDemographic(patientSex, patientAgeYears, patientAgeMonths, vital))
         extraction.put("chief_complaint", buildChiefComplaint(chiefComplaintNodes, locale))
         extraction.put("associated_symptom", buildAssociatedSymptoms(chiefComplaintNodes, locale))
         extraction.put("history", buildHistory(patientHistoryNodes, familyHistoryNodes, locale))
@@ -98,10 +102,13 @@ object VisitSummaryAiFormatter {
         return root
     }
 
-    private fun buildDemographic(sex: String?, age: Int?, vital: VitalsObject?): JSONObject {
+    private fun buildDemographic(sex: String?, ageYears: Int?, ageMonths: Int?, vital: VitalsObject?): JSONObject {
         val demographic = JSONObject()
         demographic.put("sex", sex ?: JSONObject.NULL)
-        demographic.put("age", age ?: JSONObject.NULL)
+        val age = JSONObject()
+        age.put("years", ageYears ?: JSONObject.NULL)
+        age.put("months", ageMonths ?: JSONObject.NULL)
+        demographic.put("age", age)
         demographic.put("vital", buildVital(vital))
         return demographic
     }
