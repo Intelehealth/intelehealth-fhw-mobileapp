@@ -31,6 +31,8 @@ Sources: *CMP Android SDK — Architecture Design* (7 Dec 2026, "Open questions"
 | B17 | `get_active_policy` response: field names, how a purpose says it is required, and its `data_point_id` (record_consent needs one per purpose) | Phase 5b build | Phase 5 consent | `policy_id`, `policy_version`, `purposes[]` with `purpose_id`, `name`, `description`, `required`, `data_point_id`; unknown fields ignored |
 | B18 | Which response field of `record_consent` / `record_parent_consent` holds the new record's id | Phase 5b build | Phase 5 consent | First of `consent_id`, `id`, `parent_consent_id`; without one, the outbox item id is the reference |
 | B19 | Values for `consent_status_general` and `data_point_consents[].status` | Phase 5b build | Phase 5 consent | `GRANTED` / `PARTIAL` overall; `GRANTED` / `DENIED` per purpose |
+| B20 | Gateway URL and auth for the FHW app: endpoint path, and which session header the backend accepts | Phase 6 build | Phase 6 end-to-end test | `BuildConfig.CMS_GATEWAY_URL` / `CMS_BASE_URL` are placeholders; the app sends `Authorization: Bearer <JWT>` |
+| B21 | OpenMRS person attribute types for the consent link: "CMS Consent ID", "Consent Policy Version", "Age At Consent" | Phase 6 build | Deleting audio from phones | Names as listed; until they exist on the server, the link is not stored and the audio stays on the phone (encrypted) |
 
 ## Product
 
@@ -49,6 +51,9 @@ Sources: *CMP Android SDK — Architecture Design* (7 Dec 2026, "Open questions"
 | P11 | The order photo is taken with the system camera's preview image so it never touches shared storage; it may be too low-resolution to read the order. A full-size in-memory capture needs CameraX | Phase 5c build | Preview image; revisit with a field test |
 | P12 | Screen labels are English only (`cms-ui/src/main/res/values/strings.xml`); translations for the 22 languages are needed | Phase 5c build | English labels; legal texts come from config per language |
 | P13 | Notice and per-route script texts (`consent.notice.<lang>`, `consent.script.<route>.<lang>`) must be supplied for every allowed language | Phase 5c build | Without a notice for a language, the screen does not let the notice step finish |
+| P14 | Patients registered before audio consent: take audio consent at their next visit? | Phase 6 build | Phase 6 rollout | Not asked; re-consent only for patients who gave audio consent (policy change, minor turned 18) |
+| P15 | Which flavors get audio consent | Phase 6 build | Phase 6 rollout | `ida` only (`consentClientFlavors` in app/whitelabel.gradle); other flavors keep the old consent text screen |
+| P16 | Dialog texts for age mismatch and re-consent are English only (app `values/strings.xml`) | Phase 6 build | Phase 6 rollout | English; add `values-hi` etc. |
 
 ## Legal counsel
 

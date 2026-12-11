@@ -141,7 +141,8 @@ class PatientRegistrationActivity : BaseActivity() {
 
     private fun generatePatientId() {
         PatientDTO().apply {
-            uuid = UUID.randomUUID().toString()
+            // Consent is taken before registration under this UUID (see ConsentIntegration).
+            uuid = intent.getStringExtra(NEW_PATIENT_UUID) ?: UUID.randomUUID().toString()
             createdDate = DateAndTimeUtils.getTodaysDateInRequiredFormat("dd MMMM, yyyy")
             providerUUID = SessionManager.getInstance(this@PatientRegistrationActivity).providerID
             reportDateOfPatientCreated = DateAndTimeUtils.currentDateTimeFormat()
@@ -275,6 +276,18 @@ class PatientRegistrationActivity : BaseActivity() {
     }
 
     companion object {
+        /** UUID for a new patient, chosen before registration so the consent belongs to them. */
+        const val NEW_PATIENT_UUID = "newPatientUuid"
+
+        /** Registers a new patient under [newPatientUuid], the UUID consent was taken for. */
+        @JvmStatic
+        fun startNewPatientRegistration(context: Context, newPatientUuid: String) {
+            Intent(context, PatientRegistrationActivity::class.java).apply {
+                putExtra(NEW_PATIENT_UUID, newPatientUuid)
+                putExtra(PATIENT_CURRENT_STAGE, PatientRegStage.PERSONAL)
+            }.also { context.startActivity(it) }
+        }
+
         @JvmStatic
         fun startPatientRegistration(
             context: Context,

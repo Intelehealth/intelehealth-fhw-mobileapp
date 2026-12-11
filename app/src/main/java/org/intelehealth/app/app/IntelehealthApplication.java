@@ -23,6 +23,7 @@ import com.rt.printerlibrary.printer.RTPrinter;
 import org.intelehealth.app.BuildConfig;
 import org.intelehealth.app.R;
 import org.intelehealth.app.activities.prescription.thermalprinter.BaseEnum;
+import org.intelehealth.app.consent.ConsentIntegration;
 import org.intelehealth.app.database.InteleHealthDatabaseHelper;
 import org.intelehealth.app.utilities.CustomLog;
 import org.intelehealth.app.utilities.SessionManager;
@@ -93,6 +94,9 @@ public class IntelehealthApplication extends MultiDexApplication implements Defa
         // keeping the base url in one singleton object for using in apprtc module
 
         configureCrashReporting();
+
+        // DPDP audio consent (CMS SDK); does nothing in flavors without the consent module.
+        ConsentIntegration.initialize(this);
 
         RxJavaPlugins.setErrorHandler(throwable -> {
             FirebaseCrashlytics.getInstance().recordException(throwable);

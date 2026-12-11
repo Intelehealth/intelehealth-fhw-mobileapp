@@ -32,6 +32,11 @@ android {
         multiDexEnabled true
         vectorDrawables.useSupportLibrary = true
         archivesBaseName = "IDA-" + versionName + "-" + getDateTime()
+
+        // CMS (DPDP consent). Placeholders until the backend gateway exists: open question B20.
+        buildConfigField "String", "CMS_BASE_URL", '"https://cms.example.invalid"'
+        buildConfigField "String", "CMS_GATEWAY_URL", '"https://gateway.example.invalid/cms"'
+        buildConfigField "String", "CMS_FIDUCIARY_ID", '"intelehealth"'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -92,6 +97,11 @@ dependencies {
     implementation project(':features:abdm-api')
     abdmClientFlavors.each { flavor ->
         add("${flavor}Implementation", project(':features:ondemand:abdm'))
+    }
+    // Consent contract is always present; the CMS SDK implementation is added per flavor.
+    implementation project(':features:consent-api')
+    consentClientFlavors.each { flavor ->
+        add("${flavor}Implementation", project(':features:ondemand:consent'))
     }
     api project(':fcm')
     api project(':config')

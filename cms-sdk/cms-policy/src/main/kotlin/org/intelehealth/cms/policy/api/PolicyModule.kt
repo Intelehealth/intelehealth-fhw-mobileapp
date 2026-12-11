@@ -10,10 +10,12 @@ import org.intelehealth.cms.core.CmsResult
  */
 public interface PolicyModule : CmsModule {
     /**
-     * The active policy. With [refresh], asks the CMS first and falls back to the cached
-     * copy when offline; without it, uses the cached copy when there is one.
+     * The active policy, cache first: the copy kept on the phone when there is one, else a
+     * call to the CMS. With [refresh], asks the CMS first and falls back to the cached copy
+     * when offline. Call with [refresh] in the background (e.g. at app start) to keep the
+     * copy current.
      */
-    public suspend fun activePolicy(refresh: Boolean = true): CmsResult<ActivePolicy>
+    public suspend fun activePolicy(refresh: Boolean = false): CmsResult<ActivePolicy>
 
     /** The last policy fetched, without a network call. */
     public suspend fun cachedPolicy(): ActivePolicy?

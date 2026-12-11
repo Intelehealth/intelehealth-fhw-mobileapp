@@ -48,6 +48,11 @@ versions follow [Semantic Versioning](https://semver.org/). Every change to a pu
   and `record_consent`, all parked until the OpenMRS ID exists. `ConsentSynced` carries the CMS
   consent id; `confirmLinked` then releases the evidence. `reconsentNeeded` covers a new policy
   version and a minor turning 18.
+- `PolicyModule.activePolicy()` is now cache first (`refresh = false` by default), matching the
+  architecture doc; the consent screen opens without waiting for the network once a policy is cached.
+- FHW app integration (Phase 6): `features/consent-api` and `features/ondemand/consent` plugin
+  modules, consent before registration, age check, OpenMRS ID binding, link stored as patient
+  attributes, re-consent at visit start. See docs/fhw-integration.md.
 - `cms-ui` (Phase 5c): assisted consent screens in Jetpack Compose, opened with
   `ConsentFlowContract` (one Activity; returns `ConsentFlowResult.Accepted` with the session id,
   `Refused`, `NoValidConsent` or `Cancelled`). Pre-screen, language, notice and route script from

@@ -32,6 +32,8 @@ include ':core'
 include ':database'
 include ':features:abdm-api'
 include ':features:ondemand:abdm'
+include ':features:consent-api'
+include ':features:ondemand:consent'
 
 // CMS SDK (DPDP consent, rights, grievances): its own Gradle build in cms-sdk/.
 // The app depends on org.intelehealth.cms:<module>; Gradle builds it from here.

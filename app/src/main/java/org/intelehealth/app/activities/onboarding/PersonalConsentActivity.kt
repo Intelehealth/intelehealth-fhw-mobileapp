@@ -23,6 +23,8 @@ import org.intelehealth.app.R
 import org.intelehealth.app.activities.patientDetailActivity.PatientDetailActivity2
 import org.intelehealth.app.app.AppConstants
 import org.intelehealth.app.app.IntelehealthApplication
+import org.intelehealth.app.consent.ConsentIntegration
+import org.intelehealth.consent.api.ConsentOutcome
 import org.intelehealth.app.database.dao.ImagesPushDAO
 import org.intelehealth.app.database.dao.SyncDAO
 import org.intelehealth.app.syncModule.SyncUtils
@@ -49,6 +51,22 @@ class PersonalConsentActivity : AppCompatActivity(), WebViewStatus, AbhaChoiceCa
     /** Server config flag `abha_section`; ABHA is offered only when this is on AND the module is bundled. */
     private var abhaSectionActive = false
 
+    /** The new patient's UUID when audio consent (CMS SDK) is used; registration uses the same one. */
+    private var consentPatientUuid: String? = null
+
+    private val consentLauncher = ConsentIntegration.register(this) { outcome ->
+        when (outcome) {
+            ConsentOutcome.ACCEPTED -> acceptCon(null)
+            ConsentOutcome.REFUSED, ConsentOutcome.NO_VALID_CONSENT -> declineCon(null)
+            else -> finish()
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_CONSENT_PATIENT_UUID, consentPatientUuid)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -58,6 +76,21 @@ class PersonalConsentActivity : AppCompatActivity(), WebViewStatus, AbhaChoiceCa
             true
 
         window.statusBarColor = Color.WHITE
+
+        ConfigDatabase.getInstance(this).featureActiveStatusDao()
+            .getFeatureActiveStatusLiveRecord()
+            .observe(this) { abhaSectionActive = it?.activeStatusAbha == true }
+
+        // Audio consent replaces the consent text and buttons when the module is bundled.
+        consentLauncher?.let { launcher ->
+            consentPatientUuid = savedInstanceState?.getString(KEY_CONSENT_PATIENT_UUID)
+            if (consentPatientUuid == null) {
+                val uuid = ConsentIntegration.newPatientUuid()
+                consentPatientUuid = uuid
+                launcher.launch(uuid)
+            }
+            return
+        }
 
         ivBack = findViewById(R.id.iv_back_arrow_terms)
         webView = findViewById(R.id.consent_webview)
@@ -72,10 +105,6 @@ class PersonalConsentActivity : AppCompatActivity(), WebViewStatus, AbhaChoiceCa
         )
 
         ivBack?.setOnClickListener { v: View? -> finish() }
-
-        ConfigDatabase.getInstance(this).featureActiveStatusDao()
-            .getFeatureActiveStatusLiveRecord()
-            .observe(this) { abhaSectionActive = it?.activeStatusAbha == true }
 
         Thread {
             var text: String?
@@ -110,11 +139,18 @@ class PersonalConsentActivity : AppCompatActivity(), WebViewStatus, AbhaChoiceCa
                 AbdmNavigation.PATIENT_REGISTRATION -> {
                     val intent = Intent(context, PatientRegistrationActivity::class.java)
                     intent.putExtra(AbdmFlowResult.EXTRA, result)
-                    result.patientUuid?.let { intent.putExtra(BundleKeys.PATIENT_UUID, it) }
+                    val existing = result.patientUuid
+                    if (existing != null) {
+                        intent.putExtra(BundleKeys.PATIENT_UUID, existing)
+                        ConsentIntegration.moveConsent(consentPatientUuid, existing)
+                    } else {
+                        consentPatientUuid?.let { intent.putExtra(PatientRegistrationActivity.NEW_PATIENT_UUID, it) }
+                    }
                     startActivity(intent)
                 }
 
                 AbdmNavigation.PATIENT_DETAILS -> {
+                    ConsentIntegration.moveConsent(consentPatientUuid, result.patientUuid)
                     val intent = Intent(context, PatientDetailActivity2::class.java)
                     intent.putExtra("patientUuid", result.patientUuid)
                     startActivity(intent)
@@ -183,8 +219,17 @@ class PersonalConsentActivity : AppCompatActivity(), WebViewStatus, AbhaChoiceCa
     }
 
     override fun onContinueWithoutAbha() {
-        PatientRegistrationActivity.startPatientRegistration(this@PersonalConsentActivity)
+        val uuid = consentPatientUuid
+        if (uuid != null) {
+            PatientRegistrationActivity.startNewPatientRegistration(this, uuid)
+        } else {
+            PatientRegistrationActivity.startPatientRegistration(this@PersonalConsentActivity)
+        }
         setResult(AppConstants.PERSONAL_CONSENT_ACCEPT)
         this@PersonalConsentActivity.finish()
+    }
+
+    private companion object {
+        const val KEY_CONSENT_PATIENT_UUID = "consentPatientUuid"
     }
 }

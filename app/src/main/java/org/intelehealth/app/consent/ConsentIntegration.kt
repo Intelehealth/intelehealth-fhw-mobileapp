@@ -1,0 +1,167 @@
+package org.intelehealth.app.consent
+
+import android.app.Application
+import android.content.ContentValues
+import android.util.Log
+import androidx.activity.result.ActivityResultCaller
+import androidx.activity.result.ActivityResultLauncher
+import androidx.core.text.HtmlCompat
+import org.intelehealth.app.BuildConfig
+import org.intelehealth.app.app.AppConstants
+import org.intelehealth.app.app.IntelehealthApplication
+import org.intelehealth.app.database.dao.PatientsDAO
+import org.intelehealth.app.utilities.ConfigUtils
+import org.intelehealth.app.utilities.SessionManager
+import org.intelehealth.consent.api.AgeResult
+import org.intelehealth.consent.api.ConsentCallback
+import org.intelehealth.consent.api.ConsentConfig
+import org.intelehealth.consent.api.ConsentLink
+import org.intelehealth.consent.api.ConsentOutcome
+import org.intelehealth.consent.api.ConsentPlugin
+import org.intelehealth.consent.api.ConsentPlugins
+import org.intelehealth.consent.api.ReconsentResult
+import java.util.UUID
+
+/**
+ * The app's side of DPDP audio consent: starts the plugin, supplies the notice texts and
+ * session, and stores the consent link on the patient. Every call is a no-op (or a
+ * pass-through result) in flavors that do not bundle the plugin.
+ */
+object ConsentIntegration {
+    private const val TAG = "ConsentIntegration"
+
+    /** Languages the app has a personal data consent text for in config.json. */
+    private val NOTICE_LANGUAGES = listOf("en", "hi")
+
+    /** OpenMRS person attribute types for the link (open question B21: create on the server). */
+    const val ATTR_CONSENT_ID = "CMS Consent ID"
+    const val ATTR_POLICY_VERSION = "Consent Policy Version"
+    const val ATTR_AGE_AT_CONSENT = "Age At Consent"
+
+    private val plugin: ConsentPlugin? get() = ConsentPlugins.plugin
+
+    @JvmStatic
+    val isEnabled: Boolean get() = plugin != null
+
+    /** Call from Application.onCreate, after the session manager is set up. */
+    @JvmStatic
+    fun initialize(application: Application) {
+        val plugin = plugin ?: return
+        val session = SessionManager(application)
+        val notices = noticeTexts(application)
+        runCatching {
+            plugin.initialize(
+                application,
+                ConsentConfig(
+                    cmsBaseUrl = BuildConfig.CMS_BASE_URL,
+                    gatewayUrl = BuildConfig.CMS_GATEWAY_URL,
+                    fiduciaryId = BuildConfig.CMS_FIDUCIARY_ID,
+                    noticeTexts = notices,
+                    defaultLanguage = session.appLanguage?.takeIf { it in notices } ?: "en",
+                    sessionHeaders = { sessionHeaders(session) },
+                    linkWriter = ::storeLink,
+                ),
+            )
+        }.onFailure { Log.e(TAG, "Consent SDK not started", it) }
+    }
+
+    /** A UUID for a patient about to be registered; consent is taken under it first. */
+    @JvmStatic
+    fun newPatientUuid(): String = UUID.randomUUID().toString()
+
+    /** Registers the consent screen; null when the plugin is not bundled. Call before onStart. */
+    @JvmStatic
+    fun register(caller: ActivityResultCaller, onOutcome: ConsentCallback<ConsentOutcome>): ActivityResultLauncher<String>? =
+        plugin?.let { caller.registerForActivityResult(it.consentContract()) { outcome -> onOutcome.onResult(outcome) } }
+
+    @JvmStatic
+    fun checkAge(patientUuid: String, ageYears: Int, callback: ConsentCallback<AgeResult>) {
+        plugin?.checkAge(patientUuid, ageYears, callback) ?: callback.onResult(AgeResult.OK)
+    }
+
+    @JvmStatic
+    fun reconsentNeeded(patientUuid: String, ageYears: Int, callback: ConsentCallback<ReconsentResult>) {
+        plugin?.reconsentNeeded(patientUuid, ageYears, callback) ?: callback.onResult(ReconsentResult.NOT_NEEDED)
+    }
+
+    /** From sync, once the server has given the patient an OpenMRS ID. */
+    @JvmStatic
+    fun onOpenmrsIdAssigned(patientUuid: String?, openmrsId: String?) {
+        if (patientUuid.isNullOrBlank() || openmrsId.isNullOrBlank()) return
+        plugin?.onOpenmrsIdAssigned(patientUuid, openmrsId)
+    }
+
+    /**
+     * Consent was taken under [fromUuid] but the patient record is [toUuid] (ABHA found an
+     * existing patient). If that patient already has an OpenMRS ID, the consent is released now.
+     */
+    @JvmStatic
+    fun moveConsent(fromUuid: String?, toUuid: String?) {
+        val plugin = plugin ?: return
+        if (fromUuid.isNullOrBlank() || toUuid.isNullOrBlank()) return
+        plugin.moveConsent(fromUuid, toUuid)
+        val openmrsId = runCatching { PatientsDAO().getOpenmrsId(toUuid) }.getOrNull()
+        onOpenmrsIdAssigned(toUuid, openmrsId)
+    }
+
+    private fun noticeTexts(application: Application): Map<String, String> {
+        val config = ConfigUtils(application)
+        return NOTICE_LANGUAGES
+            .associateWith { language ->
+                val html = runCatching { config.getPersonalDataConsentText(language) }.getOrNull().orEmpty()
+                HtmlCompat.fromHtml(html, HtmlCompat.FROM_HTML_MODE_LEGACY).toString().trim()
+            }.filterValues { it.isNotEmpty() }
+    }
+
+    // The gateway's auth contract is not settled yet (open question B20); the app's JWT for now.
+    private fun sessionHeaders(session: SessionManager): Map<String, String> =
+        session.jwtAuthToken
+            ?.takeIf { it.isNotBlank() }
+            ?.let { mapOf("Authorization" to "Bearer $it") }
+            .orEmpty()
+
+    /**
+     * Saves the link as patient attributes and marks the patient for sync. False when the
+     * attribute types are not on this device yet: the audio then stays on the phone.
+     */
+    private fun storeLink(link: ConsentLink): Boolean {
+        val dao = PatientsDAO()
+        val values =
+            mapOf(
+                ATTR_CONSENT_ID to link.consentId,
+                ATTR_POLICY_VERSION to link.policyVersion,
+                ATTR_AGE_AT_CONSENT to link.ageAtConsent?.toString(),
+            ).filterValues { it != null }
+        val types = values.mapKeys { (name, _) -> dao.getUuidForAttribute(name) }
+        if (types.keys.any { it.isNullOrBlank() }) {
+            Log.w(TAG, "Consent attribute types missing on this device; link not stored yet")
+            return false
+        }
+        val db = IntelehealthApplication.inteleHealthDatabaseHelper.writableDatabase
+        db.beginTransaction()
+        try {
+            types.forEach { (typeUuid, value) ->
+                db.delete(
+                    "tbl_patient_attribute",
+                    "patientuuid = ? AND person_attribute_type_uuid = ?",
+                    arrayOf(link.patientUuid, typeUuid),
+                )
+                val row =
+                    ContentValues().apply {
+                        put("uuid", UUID.randomUUID().toString())
+                        put("person_attribute_type_uuid", typeUuid)
+                        put("patientuuid", link.patientUuid)
+                        put("value", value)
+                        put("modified_date", AppConstants.dateAndTimeUtils.currentDateTime())
+                        put("sync", false)
+                    }
+                db.insertOrThrow("tbl_patient_attribute", null, row)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        dao.updatePatientSyncValue(link.patientUuid)
+        return true
+    }
+}

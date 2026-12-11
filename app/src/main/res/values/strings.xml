@@ -1740,6 +1740,13 @@
     <string name="sync_progress_percentage">%1$d%%</string>
     <string name="sync_completed">Sync completed</string>
     <string name="feature_not_found">Feature not found</string>
+    <!-- DPDP audio consent (CMS SDK) -->
+    <string name="consent_age_mismatch_title">Consent must be taken again</string>
+    <string name="consent_age_mismatch_message">The age entered does not match the consent that was taken (for example, consent was taken as an adult but the patient is under 18). Take consent again from the right person.</string>
+    <string name="consent_reconsent_title">Consent needed before this visit</string>
+    <string name="consent_reconsent_policy_changed">The privacy policy has changed since this patient gave consent. Take consent again before starting the visit.</string>
+    <string name="consent_reconsent_reached_majority">This patient has turned 18. Their parent gave consent earlier; take consent from the patient now.</string>
+    <string name="consent_take_again">Take consent</string>
 
 
 </resources>

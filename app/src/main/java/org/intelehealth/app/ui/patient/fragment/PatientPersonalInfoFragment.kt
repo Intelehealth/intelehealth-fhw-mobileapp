@@ -19,6 +19,7 @@ import com.google.gson.Gson
 import org.intelehealth.app.BuildConfig
 import org.intelehealth.app.R
 import org.intelehealth.app.app.AppConstants
+import org.intelehealth.app.consent.ConsentIntegration
 import org.intelehealth.app.databinding.Dialog2NumbersPickerBinding
 import org.intelehealth.app.databinding.FragmentPatientPersonalInfoOldDesignBinding
 import org.intelehealth.app.models.dto.PatientDTO
@@ -38,6 +39,8 @@ import org.intelehealth.app.utilities.extensions.hideErrorOnTextChang
 import org.intelehealth.app.utilities.extensions.validate
 import org.intelehealth.app.utilities.extensions.validateDigit
 import org.intelehealth.app.utilities.extensions.validateDropDowb
+import org.intelehealth.consent.api.AgeResult
+import org.intelehealth.consent.api.ConsentOutcome
 import org.intelehealth.core.registry.PermissionRegistry
 import org.intelehealth.core.registry.PermissionRegistry.Companion.CAMERA
 import org.intelehealth.ihutils.ui.CameraActivity
@@ -228,16 +231,42 @@ class PatientPersonalInfoFragment :
                 saveAndNavigateToDetails()
                 downloadAbhaCard()
             } else {
-                if (patientViewModel.activeStatusAddressSection) {
-                    PatientPersonalInfoFragmentDirections.navigationPersonalToAddress().apply {
-                        findNavController().navigate(this)
-                    }
-                } else if (patientViewModel.activeStatusOtherSection) {
-                    PatientPersonalInfoFragmentDirections.navigationPersonalToOther().apply {
-                        findNavController().navigate(this)
-                    }
-                } else saveAndNavigateToDetails()
+                checkConsentAge { continueToNextStage() }
             }
+        }
+    }
+
+    private fun continueToNextStage() {
+        if (patientViewModel.activeStatusAddressSection) {
+            PatientPersonalInfoFragmentDirections.navigationPersonalToAddress().apply {
+                findNavController().navigate(this)
+            }
+        } else if (patientViewModel.activeStatusOtherSection) {
+            PatientPersonalInfoFragmentDirections.navigationPersonalToOther().apply {
+                findNavController().navigate(this)
+            }
+        } else saveAndNavigateToDetails()
+    }
+
+    /** Re-opens the consent screen for this patient after an age mismatch. */
+    private val consentLauncher = ConsentIntegration.register(this) { outcome ->
+        if (outcome == ConsentOutcome.ACCEPTED) savePatient() else requireActivity().finish()
+    }
+
+    /**
+     * Audio consent picks a route (adult, minor, guardian...) before the age is known. If the
+     * age entered does not fit that route, the consent is discarded and must be taken again.
+     */
+    private fun checkConsentAge(onOk: () -> Unit) {
+        ConsentIntegration.checkAge(patient.uuid, getAgePeriod().years) { result ->
+            if (!isAdded) return@checkAge
+            if (result == AgeResult.OK) return@checkAge onOk()
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.consent_age_mismatch_title)
+                .setMessage(R.string.consent_age_mismatch_message)
+                .setCancelable(false)
+                .setPositiveButton(R.string.consent_take_again) { _, _ -> consentLauncher?.launch(patient.uuid) }
+                .show()
         }
     }
 

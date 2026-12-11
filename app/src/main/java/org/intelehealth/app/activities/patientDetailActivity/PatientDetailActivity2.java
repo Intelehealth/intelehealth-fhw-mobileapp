@@ -146,6 +146,9 @@ import org.intelehealth.app.shared.BaseActivity;
 import org.intelehealth.app.syncModule.SyncUtils;
 import org.intelehealth.app.ui.patient.activity.PatientRegistrationActivity;
 import org.intelehealth.app.utilities.AgeUtils;
+import org.intelehealth.app.consent.ConsentIntegration;
+import org.intelehealth.consent.api.ConsentOutcome;
+import org.intelehealth.consent.api.ReconsentResult;
 import org.intelehealth.app.utilities.DateAndTimeUtils;
 import org.intelehealth.app.utilities.DialogUtils;
 import org.intelehealth.app.utilities.DownloadFilesUtils;
@@ -361,12 +364,7 @@ public class PatientDetailActivity2 extends BaseActivity implements NetworkUtils
                         @Override
                         public void onDialogActionDone(int action) {
                             if (action == DialogUtils.CustomDialogListener.POSITIVE_CLICK) {
-                                Intent in = new Intent(PatientDetailActivity2.this, TeleconsultationConsentActivity.class);
-                                CommonVisitData commonVisitData = new CommonVisitData();
-                                commonVisitData.setPatientUuid(patientDTO.getUuid());
-                                commonVisitData.setPrivacyNote(privacy_value_selected);
-                                in.putExtra("CommonVisitData", commonVisitData);
-                                startActivity(in);
+                                startVisitAfterConsentCheck();
                                 // startVisit();
                                 // mStartForConsentApproveResult.launch(new Intent(PatientDetailActivity2.this, TeleconsultationConsentActivity.class));
                             }
@@ -598,6 +596,52 @@ public class PatientDetailActivity2 extends BaseActivity implements NetworkUtils
     }
 
     private RelativeLayout mPersonalHeaderRelativeLayout, mAddressHeaderRelativeLayout, mOthersHeaderRelativeLayout;
+
+    /** DPDP audio consent taken again (policy change, minor turned 18); null without the consent module. */
+    private final ActivityResultLauncher<String> reconsentLauncher = ConsentIntegration.register(this, outcome -> {
+        if (outcome == ConsentOutcome.ACCEPTED) {
+            ConsentIntegration.onOpenmrsIdAssigned(patientDTO.getUuid(), patientDTO.getOpenmrsId());
+            openTeleconsultationConsent();
+        }
+    });
+
+    /** Before a visit: takes audio consent again when the policy changed or a minor has turned 18. */
+    private void startVisitAfterConsentCheck() {
+        ConsentIntegration.reconsentNeeded(patientDTO.getUuid(), patientAgeInYears(), reason -> {
+            if (isFinishing()) return;
+            if (reason == ReconsentResult.NOT_NEEDED || reconsentLauncher == null) {
+                openTeleconsultationConsent();
+                return;
+            }
+            int message = reason == ReconsentResult.REACHED_MAJORITY
+                    ? R.string.consent_reconsent_reached_majority
+                    : R.string.consent_reconsent_policy_changed;
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.consent_reconsent_title)
+                    .setMessage(message)
+                    .setPositiveButton(R.string.consent_take_again, (dialog, which) -> reconsentLauncher.launch(patientDTO.getUuid()))
+                    .setNegativeButton(R.string.cancel, null)
+                    .show();
+        });
+    }
+
+    private void openTeleconsultationConsent() {
+        Intent in = new Intent(PatientDetailActivity2.this, TeleconsultationConsentActivity.class);
+        CommonVisitData commonVisitData = new CommonVisitData();
+        commonVisitData.setPatientUuid(patientDTO.getUuid());
+        commonVisitData.setPrivacyNote(privacy_value_selected);
+        in.putExtra("CommonVisitData", commonVisitData);
+        startActivity(in);
+    }
+
+    private int patientAgeInYears() {
+        try {
+            String[] ymd = DateAndTimeUtils.getAgeInYearMonth(patientDTO.getDateofbirth()).split(" ");
+            return Integer.parseInt(ymd[0].trim());
+        } catch (Exception e) {
+            return 0;
+        }
+    }
 
     ActivityResultLauncher<Intent> mStartForConsentApproveResult = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
             new ActivityResultCallback<ActivityResult>() {

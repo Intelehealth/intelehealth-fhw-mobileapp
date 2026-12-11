@@ -53,7 +53,7 @@ class DefaultPolicyModuleTest {
             module.activePolicy()
             deps.client.answer(getActivePolicy, CmsResult.Failure(CmsError.Network(null)))
 
-            val policy = (module.activePolicy() as CmsResult.Success).value
+            val policy = (module.activePolicy(refresh = true) as CmsResult.Success).value
 
             assertEquals("3", policy.version)
         }
@@ -74,18 +74,33 @@ class DefaultPolicyModuleTest {
             module.activePolicy()
             deps.client.answer(getActivePolicy, CmsResult.Failure(CmsError.NotFound))
 
-            assertTrue(module.activePolicy() is CmsResult.Failure)
+            assertTrue(module.activePolicy(refresh = true) is CmsResult.Failure)
         }
 
     @Test
-    fun withoutRefreshTheCachedCopyIsUsedWithoutACall() =
+    fun byDefaultTheCachedCopyIsUsedWithoutACall() =
         runTest {
             deps.client.answer(getActivePolicy, policyJson("3"))
             module.activePolicy()
+            deps.client.answer(getActivePolicy, policyJson("4"))
 
-            module.activePolicy(refresh = false)
+            val policy = (module.activePolicy() as CmsResult.Success).value
 
+            assertEquals("3", policy.version)
             assertEquals(1, deps.client.calls.size)
+        }
+
+    @Test
+    fun refreshAsksTheCmsEvenWithACachedCopy() =
+        runTest {
+            deps.client.answer(getActivePolicy, policyJson("3"))
+            module.activePolicy()
+            deps.client.answer(getActivePolicy, policyJson("4"))
+
+            val policy = (module.activePolicy(refresh = true) as CmsResult.Success).value
+
+            assertEquals("4", policy.version)
+            assertEquals("4", module.cachedPolicy()?.version)
         }
 
     @Test

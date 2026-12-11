@@ -6,6 +6,10 @@ import java.text.SimpleDateFormat
 // server config flag `abha_section` is also on.
 ext.abdmClientFlavors = ['ida']
 
+// Client flavors that bundle DPDP audio consent (CMS SDK, see cms-sdk/). Flavors not listed
+// keep the old consent screen (the consent text with Accept and Decline).
+ext.consentClientFlavors = ['ida']
+
 android {
     def client = "client"
     def server = "server"
