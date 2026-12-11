@@ -7,6 +7,7 @@ import org.intelehealth.cms.consent.api.AgeCheck
 import org.intelehealth.cms.consent.api.ConsentModule
 import org.intelehealth.cms.consent.api.ConsentReceipt
 import org.intelehealth.cms.consent.api.ConsentSession
+import org.intelehealth.cms.consent.api.ConsentWithdrawal
 import org.intelehealth.cms.consent.api.ReconsentReason
 import org.intelehealth.cms.consent.dto.RecordConsentRequest
 import org.intelehealth.cms.consent.dto.RecordParentConsentRequest
@@ -24,7 +25,8 @@ import org.intelehealth.cms.jurisdiction.PreScreen
 internal class DefaultConsentModule(
     private val deps: CoreDependencies,
     private val store: SessionStore = SessionStore(deps.vault),
-) : ConsentModule {
+) : ConsentModule,
+    ConsentWithdrawal by Withdrawals(deps) {
     override val id: ModuleId = ModuleId.CONSENT
 
     private val payloads = ConsentPayloads(deps.ids)

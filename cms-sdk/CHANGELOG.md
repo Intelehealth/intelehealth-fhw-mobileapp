@@ -48,6 +48,11 @@ versions follow [Semantic Versioning](https://semver.org/). Every change to a pu
   and `record_consent`, all parked until the OpenMRS ID exists. `ConsentSynced` carries the CMS
   consent id; `confirmLinked` then releases the evidence. `reconsentNeeded` covers a new policy
   version and a minor turning 18.
+- Rights and grievances (Phase 7a): `cms-rights` (erasure with on-device wipe, correction,
+  nomination, purge requests), `cms-grievance` (submit, track, messages, Base64 attachments
+  checked on the phone, feedback) and withdrawal in `cms-consent` (`ConsentWithdrawal`:
+  implications, queued `withdraw`, explicit `withdrawAll`). Core: `cacheThenRefresh` for
+  cache-first lists, `isoUtc`, Base64 helpers.
 - `PolicyModule.activePolicy()` is now cache first (`refresh = false` by default), matching the
   architecture doc; the consent screen opens without waiting for the network once a policy is cached.
 - FHW app integration (Phase 6): `features/consent-api` and `features/ondemand/consent` plugin

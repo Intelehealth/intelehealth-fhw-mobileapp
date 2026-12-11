@@ -1,7 +1,72 @@
+public final class org/intelehealth/cms/grievance/api/Attachment {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;[B)V
+	public final fun getBytes ()[B
+	public final fun getContentType ()Ljava/lang/String;
+	public final fun getFileName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/grievance/api/AttachmentInfo {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getContentType ()Ljava/lang/String;
+	public final fun getFileName ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/grievance/api/Grievance {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;)V
+	public final fun getAttachments ()Ljava/util/List;
+	public final fun getCategory ()Ljava/lang/String;
+	public final fun getCreatedAt ()Ljava/lang/String;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getMessages ()Ljava/util/List;
+	public final fun getStatus ()Ljava/lang/String;
+	public final fun getSubject ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/grievance/api/GrievanceMessage {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getSender ()Ljava/lang/String;
+	public final fun getSentAt ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+}
+
 public abstract interface class org/intelehealth/cms/grievance/api/GrievanceModule : org/intelehealth/cms/core/CmsModule {
+	public abstract fun addMessage-_LJBDG0 (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun attach-_LJBDG0 (Ljava/lang/String;Ljava/lang/String;Lorg/intelehealth/cms/grievance/api/Attachment;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun attachment-_LJBDG0 (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun feedback-CNSHr34 (Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun grievance-WuWgBYQ (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun grievances-Ugil4cU (Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
+	public abstract fun submit-WuWgBYQ (Ljava/lang/String;Lorg/intelehealth/cms/grievance/api/NewGrievance;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class org/intelehealth/cms/grievance/api/GrievanceModule$DefaultImpls {
 	public static fun onConfigChanged (Lorg/intelehealth/cms/grievance/api/GrievanceModule;Lorg/intelehealth/cms/core/ResolvedConfig;)V
+}
+
+public final class org/intelehealth/cms/grievance/api/GrievanceRef {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getId ()Ljava/lang/String;
+	public final fun getStatus ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/grievance/api/GrievanceSummary {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getCreatedAt ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getStatus ()Ljava/lang/String;
+	public final fun getSubject ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/grievance/api/NewGrievance {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getCategory ()Ljava/lang/String;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getSubject ()Ljava/lang/String;
 }
 

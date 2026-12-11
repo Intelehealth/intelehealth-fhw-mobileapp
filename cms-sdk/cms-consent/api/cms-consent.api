@@ -10,7 +10,7 @@ public final class org/intelehealth/cms/consent/api/AgeCheck$Ok : org/inteleheal
 	public static final field INSTANCE Lorg/intelehealth/cms/consent/api/AgeCheck$Ok;
 }
 
-public abstract interface class org/intelehealth/cms/consent/api/ConsentModule : org/intelehealth/cms/core/CmsModule {
+public abstract interface class org/intelehealth/cms/consent/api/ConsentModule : org/intelehealth/cms/consent/api/ConsentWithdrawal, org/intelehealth/cms/core/CmsModule {
 	public abstract fun bindPatient (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun checkAge (Ljava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun confirmLinked (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -60,6 +60,19 @@ public final class org/intelehealth/cms/consent/api/ConsentSynced : org/intelehe
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class org/intelehealth/cms/consent/api/ConsentWithdrawal {
+	public abstract fun withdraw-_LJBDG0 (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun withdrawAll-WuWgBYQ (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun withdrawalImplications-WuWgBYQ (Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class org/intelehealth/cms/consent/api/Implication {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getPurposeId-fJf3iw0 ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class org/intelehealth/cms/consent/api/ReconsentReason {
 	public static final field Companion Lorg/intelehealth/cms/consent/api/ReconsentReason$Companion;
 	public static final synthetic fun box-impl (Ljava/lang/String;)Lorg/intelehealth/cms/consent/api/ReconsentReason;
@@ -100,5 +113,11 @@ public final class org/intelehealth/cms/consent/api/SessionState$Companion {
 	public final fun getBOUND-ONsmk8Y ()Ljava/lang/String;
 	public final fun getCOLLECTING-ONsmk8Y ()Ljava/lang/String;
 	public final fun getDISCARDED-ONsmk8Y ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/consent/api/WithdrawalImplications {
+	public fun <init> (Ljava/util/List;)V
+	public final fun getItems ()Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
 }
 

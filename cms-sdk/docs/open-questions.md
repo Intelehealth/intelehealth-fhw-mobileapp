@@ -33,6 +33,8 @@ Sources: *CMP Android SDK — Architecture Design* (7 Dec 2026, "Open questions"
 | B19 | Values for `consent_status_general` and `data_point_consents[].status` | Phase 5b build | Phase 5 consent | `GRANTED` / `PARTIAL` overall; `GRANTED` / `DENIED` per purpose |
 | B20 | Gateway URL and auth for the FHW app: endpoint path, and which session header the backend accepts | Phase 6 build | Phase 6 end-to-end test | `BuildConfig.CMS_GATEWAY_URL` / `CMS_BASE_URL` are placeholders; the app sends `Authorization: Bearer <JWT>` |
 | B21 | OpenMRS person attribute types for the consent link: "CMS Consent ID", "Consent Policy Version", "Age At Consent" | Phase 6 build | Deleting audio from phones | Names as listed; until they exist on the server, the link is not stored and the audio stays on the phone (encrypted) |
+| B22 | `withdraw_consent` and `get_withdrawal_implications` bodies: purpose ids or data point ids, how "withdraw all" is sent, implications response | Phase 7a build | Withdrawal | `user_id`, `purpose_ids`, `data_point_ids`, `withdraw_all`, `reason`, `timestamp_updated`; response `implications` as strings or objects with `description` |
+| B23 | Rights and grievance request/response shapes, and whether lists come as an array or wrapped (`items` / `data` / `results`) | Phase 7a build | Rights and grievances | snake_case fields as in `cms-rights/dto` and `cms-grievance/dto`; lists accepted either way |
 
 ## Product
 
@@ -54,6 +56,7 @@ Sources: *CMP Android SDK — Architecture Design* (7 Dec 2026, "Open questions"
 | P14 | Patients registered before audio consent: take audio consent at their next visit? | Phase 6 build | Phase 6 rollout | Not asked; re-consent only for patients who gave audio consent (policy change, minor turned 18) |
 | P15 | Which flavors get audio consent | Phase 6 build | Phase 6 rollout | `ida` only (`consentClientFlavors` in app/whitelabel.gradle); other flavors keep the old consent text screen |
 | P16 | Dialog texts for age mismatch and re-consent are English only (app `values/strings.xml`) | Phase 6 build | Phase 6 rollout | English; add `values-hi` etc. |
+| P17 | In the FHW app, does a health worker withdraw consent through the SDK (`withdraw_consent`, immediate) or raise a DPR request for the DPO (Consent Withdrawal FRD)? | Phase 7a build | Withdrawal in the app | SDK supports both; no FHW screen yet |
 
 ## Legal counsel
 

@@ -23,7 +23,9 @@ import org.intelehealth.cms.jurisdiction.PreScreen
  * consent.confirmLinked(consentId)
  * ```
  */
-public interface ConsentModule : CmsModule {
+public interface ConsentModule :
+    CmsModule,
+    ConsentWithdrawal {
     /**
      * Starts a session on the route the jurisdiction pack picks for [preScreen].
      * [patientUuid] is the patient's local UUID, used in evidence object keys.

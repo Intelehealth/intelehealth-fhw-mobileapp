@@ -35,3 +35,17 @@ returns `POLICY_CHANGED` or `REACHED_MAJORITY` (pack age of majority), or null.
 
 Request bodies follow the workflow doc until the OpenAPI schema is published: open
 questions B1, B9, B10, B17, B18, B19.
+
+## Withdrawal
+
+`ConsentModule` also implements `ConsentWithdrawal` (architecture doc: `withdraw_consent` and
+`get_withdrawal_implications` belong to cms-consent).
+
+| Call | What it does |
+|---|---|
+| `withdrawalImplications(principal, purposes)` | Asks the CMS what stops; show it before confirming. Empty list = all purposes. |
+| `withdraw(principal, purposes, reason)` | Queued in the outbox with the time of the decision. At least one purpose. |
+| `withdrawAll(principal, reason)` | Every consent. A separate call so an empty list can never mean "everything". |
+
+Refused when the pack does not list withdrawal as a right. Body shape is provisional (B22).
+How the FHW app offers withdrawal (this call, or a DPR request to the DPO) is open (P17).
