@@ -103,10 +103,11 @@ public class VisitReasonCaptureFragment extends Fragment {
             VisitCreationActivity activity = (VisitCreationActivity) context;
             mNcdScreeningPlan = activity.getNcdScreeningPlan();
             // A NAS visit without NCD answers gets no DM/HTN screening while NCD is switched off,
-            // nor for a patient under 30, who is never offered NCD
+            // nor for a patient under 30, who is never offered NCD, nor in a Normal visit
             if (mNcdScreeningPlan == null && BuildConfig.FLAVOR_client == FlavorKeys.NAS) {
                 if (!activity.isNcdEnabled()) mNcdScreeningPlan = NcdScreeningPlan.ncdSwitchedOff();
                 else if (!activity.isNcdScreeningAge()) mNcdScreeningPlan = NcdScreeningPlan.belowScreeningAge();
+                else mNcdScreeningPlan = NcdScreeningPlan.normalVisit();
             }
         }
         mRawReasonDataList = getVisitReasonFilesNamesOnly();

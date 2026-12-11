@@ -48,6 +48,18 @@ public class NcdScreeningPlanTest {
     }
 
     @Test
+    public void normalVisitHidesBothAndKeepsOtherProtocols() {
+        NcdScreeningPlan plan = NcdScreeningPlan.normalVisit();
+        assertTrue(plan.isHidden(DM));
+        assertTrue(plan.isHidden(HTN));
+        assertTrue(plan.isHidden(NO_COMPLAINTS));
+        assertFalse(plan.isHidden("Fever"));
+        assertTrue(plan.offeredScreenings().isEmpty());
+        assertEquals(SkipReason.NORMAL_VISIT, plan.getDmSkipReason());
+        assertEquals(SkipReason.NORMAL_VISIT, plan.getHtnSkipReason());
+    }
+
+    @Test
     public void urgentHidesBoth() {
         NcdScreeningPlan plan = NcdScreeningPlan.of(Result.URGENT, "NCD_KNOWN_CASE_NONE", null);
         assertTrue(plan.isHidden(DM));

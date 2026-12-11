@@ -38,6 +38,8 @@ import java.util.Locale;
 
 public class TeleconsultationConsentActivity extends BaseActivity implements WebViewStatus {
     private static final String TAG = "TeleconsultationConsentActivity";
+    // True when the HW chose NCD visit on Patient Details; a Normal visit never gets the NCD consent
+    public static final String EXTRA_NCD_VISIT = "ncdVisit";
 
     SessionManager sessionManager = null;
     private AlertDialog loadingDialog;
@@ -103,7 +105,7 @@ public class TeleconsultationConsentActivity extends BaseActivity implements Web
 
     public void acceptConsent(View view) {
         //setResult(AppConstants.TELECONSULTATION_CONSENT_ACCEPT);
-        // Patients aged 30+ get the NCD screening consent before the visit, when NCD is switched on
+        // In an NCD visit, patients aged 30+ get the NCD screening consent before the visit, when NCD is switched on
         Class<?> next = isNcdConsentNeeded() ? NcdConsentActivity.class : VisitCreationActivity.class;
         Intent intent = new Intent(TeleconsultationConsentActivity.this, next);
         mCommonVisitData.setIntentTag("new");
@@ -114,6 +116,11 @@ public class TeleconsultationConsentActivity extends BaseActivity implements Web
 
     private boolean isNcdConsentNeeded() {
         if (BuildConfig.FLAVOR_client != FlavorKeys.NAS || !mNcdEnabled) return false;
+
+        // Normal visit: no NCD consent, so no NCD encounter or answers are saved
+        if (!getIntent().getBooleanExtra(EXTRA_NCD_VISIT, false)) return false;
+
+        // NCD visit: the consent is asked only for patients aged 30+; no date of birth means no consent
         PatientDTO patient = PatientsDAO.getPatientDetailsByPatientUUID(mCommonVisitData.getPatientUuid());
         if (patient == null || TextUtils.isEmpty(patient.getDateofbirth())) return false;
         return NcdEligibilityRules.isScreeningAge(DateAndTimeUtils.getFloat_Age_Year_Month(patient.getDateofbirth()));
