@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Clipboard with a medical cross, for the Normal/NCD visit pop-up -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Board -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M8.5,4.5H7A2,2 0,0 0,5 6.5V19A2,2 0,0 0,7 21H17A2,2 0,0 0,19 19V6.5A2,2 0,0 0,17 4.5H15.5"
+        android:strokeWidth="1.5"
+        android:strokeColor="@color/colorPrimary"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Clip -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M9.5,3H14.5A1,1 0,0 1,15.5 4V5A1,1 0,0 1,14.5 6H9.5A1,1 0,0 1,8.5 5V4A1,1 0,0 1,9.5 3Z"
+        android:strokeWidth="1.5"
+        android:strokeColor="@color/colorPrimary"
+        android:strokeLineJoin="round" />
+    <!-- Cross -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M12,10.5V16.5M9,13.5H15"
+        android:strokeWidth="1.5"
+        android:strokeColor="@color/colorPrimary"
+        android:strokeLineCap="round" />
+</vector>

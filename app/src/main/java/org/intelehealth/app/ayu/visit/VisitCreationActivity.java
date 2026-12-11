@@ -462,7 +462,6 @@ public class VisitCreationActivity extends BaseActivity implements
             intentTag = mCommonVisitData.getIntentTag();
             if (intentTag.equalsIgnoreCase("new")) {
                 privacy_value_selected = mCommonVisitData.getPrivacyNote();
-                startVisit();
                 // Jatayu VoiceDoc: recorded once the config flag is known (see onFeatureActiveStatusLoaded).
                 mIsNewVisitForVoiceDoc = true;
                 // Accept/Decline from NcdConsentActivity; stays null when consent wasn't asked
