@@ -8,6 +8,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.intelehealth.cms.core.CmsError
+import org.intelehealth.cms.core.CmsEvent
 import org.intelehealth.cms.core.CmsFunction
 import org.intelehealth.cms.core.CmsJson
 import org.intelehealth.cms.core.CmsResult
@@ -15,7 +16,6 @@ import org.intelehealth.cms.core.PrincipalId
 import org.intelehealth.cms.jurisdiction.india.DpdpIndia
 import org.intelehealth.cms.rights.api.Correction
 import org.intelehealth.cms.rights.api.Nominee
-import org.intelehealth.cms.rights.api.PrincipalDataErased
 import org.intelehealth.cms.testing.TestCoreDependencies
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -46,7 +46,7 @@ class DefaultRightsModuleTest {
             assertEquals("ER-1", request.requestId)
             assertNull(deps.cache.read("rights.list_corrections", principal))
             assertTrue(deps.outbox.items.isEmpty())
-            assertEquals(principal, (deps.events.emitted.single() as PrincipalDataErased).principal)
+            assertEquals(principal, (deps.events.emitted.single() as CmsEvent.PrincipalDataErased).principal)
             assertNull(
                 (
                     deps.client.calls

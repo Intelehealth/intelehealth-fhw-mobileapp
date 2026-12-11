@@ -35,6 +35,7 @@ Sources: *CMP Android SDK — Architecture Design* (7 Dec 2026, "Open questions"
 | B21 | OpenMRS person attribute types for the consent link: "CMS Consent ID", "Consent Policy Version", "Age At Consent" | Phase 6 build | Deleting audio from phones | Names as listed; until they exist on the server, the link is not stored and the audio stays on the phone (encrypted) |
 | B22 | `withdraw_consent` and `get_withdrawal_implications` bodies: purpose ids or data point ids, how "withdraw all" is sent, implications response | Phase 7a build | Withdrawal | `user_id`, `purpose_ids`, `data_point_ids`, `withdraw_all`, `reason`, `timestamp_updated`; response `implications` as strings or objects with `description` |
 | B23 | Rights and grievance request/response shapes, and whether lists come as an array or wrapped (`items` / `data` / `results`) | Phase 7a build | Rights and grievances | snake_case fields as in `cms-rights/dto` and `cms-grievance/dto`; lists accepted either way |
+| B24 | Notification, alert and wallet shapes: field names (`is_read`, `alert_type`, ...), the wallet `sync` path, how each action sends purposes, and the GLOBAL_ERASURE response | Phase 7b build | Notifications and wallet | As in `cms-notifications/dto` and `cms-wallet`; wallet body `{action, user_id, purpose_ids \| purpose_id, timestamp_updated}` at `/api/v1/wallet/wallet/sync` |
 
 ## Product
 

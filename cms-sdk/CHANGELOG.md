@@ -48,6 +48,12 @@ versions follow [Semantic Versioning](https://semver.org/). Every change to a pu
   and `record_consent`, all parked until the OpenMRS ID exists. `ConsentSynced` carries the CMS
   consent id; `confirmLinked` then releases the evidence. `reconsentNeeded` covers a new policy
   version and a minor turning 18.
+- Notifications, wallet and Java interop (Phase 7b): `cms-notifications` (notifications and
+  alerts, cache first, mark read, acknowledge, notify), `cms-wallet` (wallet sync actions,
+  gateway mode only; grant and revoke queued; global erasure wipes the phone) and `cms-java`
+  (callback and listener wrappers for every feature module, results on the main thread).
+  `PrincipalDataErased` moved to core as `CmsEvent.PrincipalDataErased`, emitted by both
+  rights erasure and wallet global erasure (`erasePrincipalLocally`).
 - Rights and grievances (Phase 7a): `cms-rights` (erasure with on-device wipe, correction,
   nomination, purge requests), `cms-grievance` (submit, track, messages, Base64 attachments
   checked on the phone, feedback) and withdrawal in `cms-consent` (`ConsentWithdrawal`:

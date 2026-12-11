@@ -29,7 +29,7 @@ apiValidation {
     // there, which would otherwise make every screen refactor look like an API change.
     ignoredPackages.addAll(
         listOf(
-            "auth", "consent", "core", "directory", "evidence", "grievance",
+            "auth", "consent", "core", "directory", "evidence", "grievance", "java",
             "notifications", "policy", "rights", "ui", "wallet",
         ).map { "org.intelehealth.cms.$it.internal" },
     )

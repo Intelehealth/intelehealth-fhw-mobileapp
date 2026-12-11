@@ -1,14 +1,14 @@
 # cms-rights
 
 **Public API:** `RightsModule`, `RightsRequest`, `Correction`, `CorrectionRecord`, `Nominee`,
-`Nomination`, `PurgeRequest`, `PrincipalDataErased`
+`Nomination`, `PurgeRequest` (emits `CmsEvent.PrincipalDataErased`)
 
 The data principal's rights besides consent (DPDP Act, Sections 11 to 14). Withdrawal is in
 `ConsentModule` (architecture doc, API table).
 
 | Call | CMS function | Notes |
 |---|---|---|
-| `requestErasure(principal, reason)` | `erasure_request` | On success, deletes the principal's cache and queued writes on the phone and emits `PrincipalDataErased`. |
+| `requestErasure(principal, reason)` | `erasure_request` | On success, deletes the principal's cache and queued writes on the phone and emits `CmsEvent.PrincipalDataErased`. |
 | `requestCorrection(principal, correction)` | `submit_correction` | Field and corrected value required. |
 | `corrections(principal)` | `list_corrections` | `Flow`: cache first, then refreshed. |
 | `nominate(principal, nominee)` | `create_nomination` | Name and relationship required. |

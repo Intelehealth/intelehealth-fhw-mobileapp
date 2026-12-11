@@ -48,7 +48,7 @@ internal class DefaultGrievanceModule(
         principal: PrincipalId,
         grievance: NewGrievance,
     ): CmsResult<GrievanceRef> {
-        refused()?.let { return it }
+        if (!deps.pack.grievance.inAppRedressal) return refused()
         if (grievance.subject.isBlank() || grievance.description.isBlank()) {
             return invalid("a grievance needs a subject and a description")
         }
@@ -62,13 +62,13 @@ internal class DefaultGrievanceModule(
         principal: PrincipalId,
         grievanceId: String,
     ): CmsResult<Grievance> {
-        refused()?.let { return it }
+        if (!deps.pack.grievance.inAppRedressal) return refused()
         val result = deps.client.call(GET, json(GrievanceIdDto(principal.value, grievanceId)))
         return result.decode(GrievanceDto.serializer()) { it.toModel() }
     }
 
     override fun grievances(principal: PrincipalId): Flow<CmsResult<List<GrievanceSummary>>> {
-        refused()?.let { return flowOf(it) }
+        if (!deps.pack.grievance.inAppRedressal) return flowOf(refused())
         return deps.cacheThenRefresh("grievance.list", principal, LIST, json(UserOnlyDto(principal.value))) { json ->
             decodeList(json)?.map { GrievanceSummary(it.id, it.status, it.subject, it.createdAt) }
         }
@@ -79,7 +79,7 @@ internal class DefaultGrievanceModule(
         grievanceId: String,
         message: String,
     ): CmsResult<Unit> {
-        refused()?.let { return it }
+        if (!deps.pack.grievance.inAppRedressal) return refused()
         if (message.isBlank()) return invalid("empty message")
         return deps.client.call(COMMUNICATE, json(CommunicationDto(principal.value, grievanceId, message))).unit()
     }
@@ -89,14 +89,11 @@ internal class DefaultGrievanceModule(
         grievanceId: String,
         attachment: Attachment,
     ): CmsResult<String> {
-        refused()?.let { return it }
-        val type = attachment.contentType.lowercase()
-        if (type !in deps.pack.grievance.allowedAttachmentTypes) return invalid("attachment type $type not allowed")
-        if (attachment.bytes.size > deps.config.value.maxAttachmentBytes) {
-            return CmsResult.Failure(CmsError.AttachmentTooLarge)
-        }
-        val body =
-            UploadAttachmentDto(principal.value, grievanceId, attachment.fileName, type, attachment.bytes.toBase64())
+        if (!deps.pack.grievance.inAppRedressal) return refused()
+        if (attachment.type !in allowedTypes) return invalid("attachment type not allowed")
+        if (attachment.bytes.size > maxBytes) return CmsResult.Failure(CmsError.AttachmentTooLarge)
+        val file = attachment
+        val body = UploadAttachmentDto(principal.value, grievanceId, file.fileName, file.type, file.bytes.toBase64())
         return deps.client.callTyped<UploadAttachmentDto, IdResultDto>(UPLOAD, body).withId(IdResultDto::attachmentId) {
             it
         }
@@ -107,7 +104,7 @@ internal class DefaultGrievanceModule(
         grievanceId: String,
         attachmentId: String,
     ): CmsResult<Attachment> {
-        refused()?.let { return it }
+        if (!deps.pack.grievance.inAppRedressal) return refused()
         val body = json(AttachmentRequestDto(principal.value, grievanceId, attachmentId))
         return when (val file = deps.client.call(GET_ATTACHMENT, body).decode(AttachmentDto.serializer()) { it }) {
             is CmsResult.Failure -> file
@@ -124,15 +121,16 @@ internal class DefaultGrievanceModule(
         rating: Int,
         comment: String?,
     ): CmsResult<Unit> {
-        refused()?.let { return it }
+        if (!deps.pack.grievance.inAppRedressal) return refused()
         if (rating !in RATINGS) return invalid("rating must be 1 to 5")
         return deps.client.call(FEEDBACK, json(FeedbackDto(principal.value, grievanceId, rating, comment))).unit()
     }
 
-    private fun refused(): CmsResult.Failure? =
-        CmsResult
-            .Failure(CmsError.PolicyViolation("no in-app grievance redressal in ${deps.pack.id}"))
-            .takeUnless { deps.pack.grievance.inAppRedressal }
+    private val allowedTypes: Set<String> get() = deps.pack.grievance.allowedAttachmentTypes
+    private val maxBytes: Long get() = deps.config.value.maxAttachmentBytes
+
+    private fun refused(): CmsResult.Failure =
+        CmsResult.Failure(CmsError.PolicyViolation("no in-app grievance redressal in ${deps.pack.id}"))
 
     private companion object {
         val RATINGS = 1..5
@@ -216,3 +214,6 @@ private fun GrievanceDto.toModel(): Grievance =
     )
 
 private const val HTTP_OK = 200
+
+/** Content types compare case-insensitively ("IMAGE/PNG" is "image/png"). */
+private val Attachment.type: String get() = contentType.lowercase()

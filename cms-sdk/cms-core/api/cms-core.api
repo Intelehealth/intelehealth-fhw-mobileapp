@@ -245,6 +245,13 @@ public final class org/intelehealth/cms/core/CmsEvent$OutboxItemSynced : org/int
 	public final fun getTicketId ()Ljava/lang/String;
 }
 
+public final class org/intelehealth/cms/core/CmsEvent$PrincipalDataErased : org/intelehealth/cms/core/CmsEvent {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getPrincipal-HpwpTEA ()Ljava/lang/String;
+	public final fun getRequestId ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class org/intelehealth/cms/core/CmsEvent$SignedOut : org/intelehealth/cms/core/CmsEvent {
 	public static final field INSTANCE Lorg/intelehealth/cms/core/CmsEvent$SignedOut;
 }
@@ -468,6 +475,10 @@ public abstract interface class org/intelehealth/cms/core/LocalCache {
 	public abstract fun clearPrincipal-mSyT1R4 (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun read-COYzl1c (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun write-C_qO_a0 (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonElement;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class org/intelehealth/cms/core/LocalErasureKt {
+	public static final fun erasePrincipalLocally-vVdjuIw (Lorg/intelehealth/cms/core/CoreDependencies;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class org/intelehealth/cms/core/ModuleId {

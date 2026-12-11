@@ -1,4 +1,35 @@
+public final class org/intelehealth/cms/notifications/api/CmsAlert {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;)V
+	public final fun getAcknowledged ()Z
+	public final fun getCreatedAt ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/notifications/api/CmsNotification {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;)V
+	public final fun getCreatedAt ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getRead ()Z
+	public final fun getTitle ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/notifications/api/NewAlert {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
+}
+
 public abstract interface class org/intelehealth/cms/notifications/api/NotificationsModule : org/intelehealth/cms/core/CmsModule {
+	public abstract fun acknowledge-WuWgBYQ (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun alerts-Ugil4cU (Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
+	public abstract fun markRead-WuWgBYQ (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun notifications-Ugil4cU (Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
+	public abstract fun notifyAlert-WuWgBYQ (Ljava/lang/String;Lorg/intelehealth/cms/notifications/api/NewAlert;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class org/intelehealth/cms/notifications/api/NotificationsModule$DefaultImpls {

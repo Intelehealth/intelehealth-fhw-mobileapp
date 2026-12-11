@@ -15,13 +15,13 @@ import org.intelehealth.cms.core.ModuleId
 import org.intelehealth.cms.core.PrincipalId
 import org.intelehealth.cms.core.cacheThenRefresh
 import org.intelehealth.cms.core.callTyped
+import org.intelehealth.cms.core.erasePrincipalLocally
 import org.intelehealth.cms.core.listItems
 import org.intelehealth.cms.jurisdiction.DataPrincipalRight
 import org.intelehealth.cms.rights.api.Correction
 import org.intelehealth.cms.rights.api.CorrectionRecord
 import org.intelehealth.cms.rights.api.Nomination
 import org.intelehealth.cms.rights.api.Nominee
-import org.intelehealth.cms.rights.api.PrincipalDataErased
 import org.intelehealth.cms.rights.api.PurgeRequest
 import org.intelehealth.cms.rights.api.RightsModule
 import org.intelehealth.cms.rights.api.RightsRequest
@@ -44,13 +44,11 @@ internal class DefaultRightsModule(
         principal: PrincipalId,
         reason: String?,
     ): CmsResult<RightsRequest> {
-        refused(DataPrincipalRight.ERASURE)?.let { return it }
+        if (!deps.pack.rights.supports(DataPrincipalRight.ERASURE)) return refused(DataPrincipalRight.ERASURE)
         val body = ErasureRequestDto(principal.value, reason?.trim()?.ifEmpty { null })
         val result = deps.client.callTyped<ErasureRequestDto, RequestResultDto>(ERASURE, body).toRequest()
         if (result is CmsResult.Success) {
-            deps.cache.clearPrincipal(principal)
-            deps.outbox.clearPrincipal(principal)
-            deps.events.emit(PrincipalDataErased(principal, result.value.requestId))
+            deps.erasePrincipalLocally(principal, result.value.requestId)
         }
         return result
     }
@@ -59,7 +57,7 @@ internal class DefaultRightsModule(
         principal: PrincipalId,
         correction: Correction,
     ): CmsResult<RightsRequest> {
-        refused(DataPrincipalRight.CORRECTION)?.let { return it }
+        if (!deps.pack.rights.supports(DataPrincipalRight.CORRECTION)) return refused(DataPrincipalRight.CORRECTION)
         if (correction.field.isBlank() || correction.correctedValue.isBlank()) {
             return CmsResult.Failure(CmsError.PolicyViolation("a correction needs a field and a value"))
         }
@@ -77,7 +75,7 @@ internal class DefaultRightsModule(
         principal: PrincipalId,
         nominee: Nominee,
     ): CmsResult<RightsRequest> {
-        refused(DataPrincipalRight.NOMINATION)?.let { return it }
+        if (!deps.pack.rights.supports(DataPrincipalRight.NOMINATION)) return refused(DataPrincipalRight.NOMINATION)
         if (nominee.name.isBlank() || nominee.relationship.isBlank()) {
             return CmsResult.Failure(CmsError.PolicyViolation("a nominee needs a name and a relationship"))
         }
@@ -94,7 +92,7 @@ internal class DefaultRightsModule(
         principal: PrincipalId,
         nominationId: String,
     ): CmsResult<RightsRequest> {
-        refused(DataPrincipalRight.NOMINATION)?.let { return it }
+        if (!deps.pack.rights.supports(DataPrincipalRight.NOMINATION)) return refused(DataPrincipalRight.NOMINATION)
         val body = RevokeNominationDto(principal.value, nominationId)
         return deps.client.callTyped<RevokeNominationDto, RequestResultDto>(REVOKE_NOMINATION, body).toRequest()
     }
@@ -104,10 +102,8 @@ internal class DefaultRightsModule(
             PurgeRequest(it.id, it.status, it.requestedAt)
         }
 
-    private fun refused(right: DataPrincipalRight): CmsResult.Failure? =
-        CmsResult
-            .Failure(CmsError.PolicyViolation("${right.value} is not a right in ${deps.pack.id}"))
-            .takeUnless { deps.pack.rights.supports(right) }
+    private fun refused(right: DataPrincipalRight): CmsResult.Failure =
+        CmsResult.Failure(CmsError.PolicyViolation("${right.value} is not a right in ${deps.pack.id}"))
 
     private fun <D, T> list(
         right: DataPrincipalRight,
@@ -116,7 +112,7 @@ internal class DefaultRightsModule(
         serializer: KSerializer<D>,
         toModel: (D) -> T,
     ): Flow<CmsResult<List<T>>> {
-        refused(right)?.let { return flowOf(it) }
+        if (!deps.pack.rights.supports(right)) return flowOf(refused(right))
         val body = CmsJson.json.encodeToJsonElement(UserOnlyDto.serializer(), UserOnlyDto(principal.value))
         return deps.cacheThenRefresh("rights.${function.name}", principal, function, body) { json ->
             decodeList(json, serializer)?.map(toModel)

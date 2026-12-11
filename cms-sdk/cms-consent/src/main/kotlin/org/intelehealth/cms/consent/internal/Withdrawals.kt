@@ -35,7 +35,7 @@ internal class Withdrawals(
         principal: PrincipalId,
         purposes: List<Purpose>,
     ): CmsResult<WithdrawalImplications> {
-        notSupported()?.let { return it }
+        if (!supported) return notSupported()
         val body = request(principal, purposes) {}
         return when (val result = deps.client.call(GET_IMPLICATIONS, body)) {
             is CmsResult.Failure -> result
@@ -63,7 +63,7 @@ internal class Withdrawals(
         reason: String?,
         all: Boolean,
     ): CmsResult<OutboxTicket> {
-        notSupported()?.let { return it }
+        if (!supported) return notSupported()
         val body =
             request(principal, purposes) {
                 put("withdraw_all", all)
@@ -73,10 +73,10 @@ internal class Withdrawals(
         return deps.outbox.enqueue(WITHDRAW, body, principal)
     }
 
-    private fun notSupported(): CmsResult.Failure? =
-        CmsResult
-            .Failure(CmsError.PolicyViolation("withdrawal is not a right in ${deps.pack.id}"))
-            .takeUnless { deps.pack.rights.supports(DataPrincipalRight.WITHDRAWAL) }
+    private val supported: Boolean get() = deps.pack.rights.supports(DataPrincipalRight.WITHDRAWAL)
+
+    private fun notSupported(): CmsResult.Failure =
+        CmsResult.Failure(CmsError.PolicyViolation("withdrawal is not a right in ${deps.pack.id}"))
 
     private fun request(
         principal: PrincipalId,
@@ -105,7 +105,7 @@ internal fun implications(response: JsonElement): List<Implication> {
     val list = (response as? JsonObject)?.get("implications") as? JsonArray ?: return emptyList()
     return list.mapNotNull { item ->
         when (item) {
-            is JsonPrimitive -> item.contentOrNull?.let { Implication(null, it) }
+            is JsonPrimitive -> item.takeIf { it.isString }?.let { Implication(null, it.content) }
             is JsonObject -> {
                 val text = TEXT_FIELDS.firstNotNullOfOrNull { item.string(it) }
                 text?.let { Implication(item.string("purpose_id")?.let(::PurposeId), it) }

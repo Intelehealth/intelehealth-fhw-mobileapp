@@ -1,7 +1,6 @@
 package org.intelehealth.cms.rights.api
 
 import kotlinx.coroutines.flow.Flow
-import org.intelehealth.cms.core.CmsEvent
 import org.intelehealth.cms.core.CmsModule
 import org.intelehealth.cms.core.CmsResult
 import org.intelehealth.cms.core.PrincipalId
@@ -17,7 +16,7 @@ public interface RightsModule : CmsModule {
     /**
      * Asks the fiduciary to erase the principal's data. On success the SDK also deletes
      * everything it holds for them on the phone (cache and queued writes) and emits
-     * [PrincipalDataErased].
+     * [org.intelehealth.cms.core.CmsEvent.PrincipalDataErased].
      */
     public suspend fun requestErasure(
         principal: PrincipalId,
@@ -93,12 +92,4 @@ public class PurgeRequest(
     public val requestedAt: String?,
 ) {
     override fun toString(): String = "PurgeRequest($id, $status)"
-}
-
-/** The CMS accepted an erasure request and the SDK deleted the principal's data on the phone. */
-public class PrincipalDataErased internal constructor(
-    public val principal: PrincipalId,
-    public val requestId: String,
-) : CmsEvent() {
-    override fun toString(): String = "PrincipalDataErased($requestId)"
 }

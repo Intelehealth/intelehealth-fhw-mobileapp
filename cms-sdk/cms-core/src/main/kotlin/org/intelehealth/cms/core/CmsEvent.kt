@@ -13,6 +13,17 @@ public abstract class CmsEvent {
 
     public object SignedOut : CmsEvent()
 
+    /**
+     * The CMS accepted an erasure for [principal] (rights erasure or wallet global erasure) and
+     * the SDK deleted everything it held for them on the phone.
+     */
+    public class PrincipalDataErased(
+        public val principal: PrincipalId,
+        public val requestId: String,
+    ) : CmsEvent() {
+        override fun toString(): String = "PrincipalDataErased($requestId)"
+    }
+
     public class LockedOut(
         public val untilEpochMillis: Long,
     ) : CmsEvent()

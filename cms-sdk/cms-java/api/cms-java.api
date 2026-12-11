@@ -1,0 +1,82 @@
+public abstract interface class org/intelehealth/cms/java/CmsCallback {
+	public abstract fun onResult (Lorg/intelehealth/cms/core/CmsResult;)V
+}
+
+public final class org/intelehealth/cms/java/CmsJava {
+	public static final field Companion Lorg/intelehealth/cms/java/CmsJava$Companion;
+	public final fun close ()V
+	public final fun consent ()Lorg/intelehealth/cms/java/JavaConsent;
+	public static final fun from (Lorg/intelehealth/cms/core/IntelehealthCms;)Lorg/intelehealth/cms/java/CmsJava;
+	public final fun grievance ()Lorg/intelehealth/cms/java/JavaGrievance;
+	public final fun notifications ()Lorg/intelehealth/cms/java/JavaNotifications;
+	public final fun onEvent (Lorg/intelehealth/cms/java/CmsListener;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun policy ()Lorg/intelehealth/cms/java/JavaPolicy;
+	public final fun rights ()Lorg/intelehealth/cms/java/JavaRights;
+	public final fun syncNow ()V
+	public final fun wallet ()Lorg/intelehealth/cms/java/JavaWallet;
+}
+
+public final class org/intelehealth/cms/java/CmsJava$Companion {
+	public final fun from (Lorg/intelehealth/cms/core/IntelehealthCms;)Lorg/intelehealth/cms/java/CmsJava;
+}
+
+public abstract interface class org/intelehealth/cms/java/CmsListener {
+	public abstract fun onUpdate (Ljava/lang/Object;)V
+}
+
+public abstract interface class org/intelehealth/cms/java/CmsTask {
+	public abstract fun cancel ()V
+}
+
+public final class org/intelehealth/cms/java/JavaConsent {
+	public final fun bindPatient (Ljava/lang/String;Ljava/lang/String;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun checkAge (Ljava/lang/String;ILorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun confirmLinked (Ljava/lang/String;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun discardSession (Ljava/lang/String;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun reconsentNeeded (Ljava/lang/String;Ljava/lang/String;II)Ljava/lang/String;
+	public final fun withdraw (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun withdrawAll (Ljava/lang/String;Ljava/lang/String;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun withdrawalImplications (Ljava/lang/String;Ljava/util/List;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+}
+
+public final class org/intelehealth/cms/java/JavaGrievance {
+	public final fun addMessage (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun attach (Ljava/lang/String;Ljava/lang/String;Lorg/intelehealth/cms/grievance/api/Attachment;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun attachment (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun feedback (Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun grievance (Ljava/lang/String;Ljava/lang/String;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun grievances (Ljava/lang/String;Lorg/intelehealth/cms/java/CmsListener;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun submit (Ljava/lang/String;Lorg/intelehealth/cms/grievance/api/NewGrievance;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+}
+
+public final class org/intelehealth/cms/java/JavaNotifications {
+	public final fun acknowledge (Ljava/lang/String;Ljava/lang/String;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun alerts (Ljava/lang/String;Lorg/intelehealth/cms/java/CmsListener;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun markRead (Ljava/lang/String;Ljava/lang/String;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun notifications (Ljava/lang/String;Lorg/intelehealth/cms/java/CmsListener;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun notifyAlert (Ljava/lang/String;Lorg/intelehealth/cms/notifications/api/NewAlert;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+}
+
+public final class org/intelehealth/cms/java/JavaPolicy {
+	public final fun activePolicy (ZLorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun cachedPolicy (Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+}
+
+public final class org/intelehealth/cms/java/JavaRights {
+	public final fun corrections (Ljava/lang/String;Lorg/intelehealth/cms/java/CmsListener;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun nominate (Ljava/lang/String;Lorg/intelehealth/cms/rights/api/Nominee;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun nominations (Ljava/lang/String;Lorg/intelehealth/cms/java/CmsListener;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun purgeRequests (Ljava/lang/String;Lorg/intelehealth/cms/java/CmsListener;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun requestCorrection (Ljava/lang/String;Lorg/intelehealth/cms/rights/api/Correction;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun requestErasure (Ljava/lang/String;Ljava/lang/String;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun revokeNomination (Ljava/lang/String;Ljava/lang/String;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+}
+
+public final class org/intelehealth/cms/java/JavaWallet {
+	public final fun consentDetails (Ljava/lang/String;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun globalErasure (Ljava/lang/String;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun grant (Ljava/lang/String;Ljava/util/List;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun policyPurposes (Ljava/lang/String;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+	public final fun revoke (Ljava/lang/String;Ljava/lang/String;Lorg/intelehealth/cms/java/CmsCallback;)Lorg/intelehealth/cms/java/CmsTask;
+}
+

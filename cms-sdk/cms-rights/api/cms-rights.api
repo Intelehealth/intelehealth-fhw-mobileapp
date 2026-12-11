@@ -31,12 +31,6 @@ public final class org/intelehealth/cms/rights/api/Nominee {
 	public final fun getRelationship ()Ljava/lang/String;
 }
 
-public final class org/intelehealth/cms/rights/api/PrincipalDataErased : org/intelehealth/cms/core/CmsEvent {
-	public final fun getPrincipal-HpwpTEA ()Ljava/lang/String;
-	public final fun getRequestId ()Ljava/lang/String;
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class org/intelehealth/cms/rights/api/PurgeRequest {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public final fun getId ()Ljava/lang/String;
