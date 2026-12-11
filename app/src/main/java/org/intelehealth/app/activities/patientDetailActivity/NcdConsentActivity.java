@@ -38,7 +38,6 @@ public class NcdConsentActivity extends BaseActivity implements WebViewStatus {
         // The consent text is HTML with its own paragraphs and lists
         String text = "<html><body style='color:black;font-size: 0.8em;' >"
                 + getString(R.string.ncd_consent_text)
-                + "<p>" + getString(R.string.ncd_consent_question) + "</p>"
                 + "</body></html>";
         WebView consentWebView = findViewById(R.id.content_tv);
         consentWebView.setWebViewClient(new GenericWebViewClient(this));
