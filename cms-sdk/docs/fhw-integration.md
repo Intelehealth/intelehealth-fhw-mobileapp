@@ -26,6 +26,9 @@ ids, route, policy version and age at consent only.
 
 ## Not working yet
 
-- Consents and audio stay queued on the phone until the backend gateway exists (B20).
+- **Audio consent is off until the gateway exists (B20).** While `CMS_GATEWAY_URL` in
+  app/build.gradle uses the reserved `.invalid` domain, `ConsentIntegration` treats the plugin as
+  absent: the old consent text screen is shown, the age check passes and no re-consent is asked.
+  Putting in the real URL switches audio consent on; nothing else changes.
 - The audio is deleted only after the link is stored in OpenMRS, which needs the attribute types (B21).
 - Refused and "no valid consent" return to the screen before, like Decline did; the patient is not registered.

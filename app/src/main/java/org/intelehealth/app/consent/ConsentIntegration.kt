@@ -25,7 +25,9 @@ import java.util.UUID
 /**
  * The app's side of DPDP audio consent: starts the plugin, supplies the notice texts and
  * session, and stores the consent link on the patient. Every call is a no-op (or a
- * pass-through result) in flavors that do not bundle the plugin.
+ * pass-through result) in flavors that do not bundle the plugin, and while the CMS gateway
+ * URL is still a placeholder: then the old consent text screen is used, so registration
+ * keeps working until the backend exists (open question B20).
  */
 object ConsentIntegration {
     private const val TAG = "ConsentIntegration"
@@ -38,7 +40,14 @@ object ConsentIntegration {
     const val ATTR_POLICY_VERSION = "Consent Policy Version"
     const val ATTR_AGE_AT_CONSENT = "Age At Consent"
 
-    private val plugin: ConsentPlugin? get() = ConsentPlugins.plugin
+    /**
+     * False while CMS_GATEWAY_URL uses the reserved `.invalid` domain (app/build.gradle), i.e.
+     * no backend yet. Setting the real URL switches audio consent on with no other change.
+     */
+    private val gatewayConfigured: Boolean =
+        BuildConfig.CMS_GATEWAY_URL.isNotBlank() && !BuildConfig.CMS_GATEWAY_URL.contains(".invalid")
+
+    private val plugin: ConsentPlugin? get() = ConsentPlugins.plugin?.takeIf { gatewayConfigured }
 
     @JvmStatic
     val isEnabled: Boolean get() = plugin != null
