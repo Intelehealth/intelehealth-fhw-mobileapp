@@ -38,7 +38,9 @@ kotlin {
 }
 
 dependencies {
-    // Shows both modes later: principal self-service and health-worker gateway.
+    // Shows both modes: principal self-service and health-worker gateway.
     implementation(project(":cms-country-in"))
     implementation(project(":cms-ui"))
+    implementation(libs.androidx.activity.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
 }

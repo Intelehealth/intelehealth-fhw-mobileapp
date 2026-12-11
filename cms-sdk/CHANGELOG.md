@@ -48,6 +48,8 @@ versions follow [Semantic Versioning](https://semver.org/). Every change to a pu
   and `record_consent`, all parked until the OpenMRS ID exists. `ConsentSynced` carries the CMS
   consent id; `confirmLinked` then releases the evidence. `reconsentNeeded` covers a new policy
   version and a minor turning 18.
+- Sample app (Phase 4): shows both modes: principal sign-in with directory, grievances and
+  notifications, and gateway-mode assisted consent with the cms-ui screens. Placeholder URLs.
 - Auth and directory (Phase 4): `cms-auth` (one-time-code sign-in on top of core's token store
   and 401/429 handling; refused in gateway mode) and `cms-directory` (public fiduciary and persona
   lists, cache first). `cacheThenRefresh` now takes a nullable principal for public lists.
