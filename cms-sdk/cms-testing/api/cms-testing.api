@@ -21,3 +21,139 @@ public abstract class org/intelehealth/cms/testing/JurisdictionPackConformanceTe
 	public final fun withdrawalIsAlwaysARight ()V
 }
 
+public final class org/intelehealth/cms/testing/MemoryFileVault : org/intelehealth/cms/core/FileVault {
+	public fun <init> ()V
+	public fun delete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun exists (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getFiles ()Ljava/util/Map;
+	public fun read (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun write (Ljava/lang/String;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class org/intelehealth/cms/testing/MemoryLocalCache : org/intelehealth/cms/core/LocalCache {
+	public fun <init> ()V
+	public fun clearPrincipal-mSyT1R4 (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun read-COYzl1c (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun write-C_qO_a0 (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonElement;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class org/intelehealth/cms/testing/QueuedItem {
+	public synthetic fun <init> (Ljava/lang/String;Lorg/intelehealth/cms/core/CmsFunction;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lorg/intelehealth/cms/core/Binding;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBinding ()Lorg/intelehealth/cms/core/Binding;
+	public final fun getBody ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getFunction ()Lorg/intelehealth/cms/core/CmsFunction;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getPrincipal-eReVZU8 ()Ljava/lang/String;
+	public final fun isParked ()Z
+	public final fun setBody (Lkotlinx/serialization/json/JsonObject;)V
+	public final fun setPrincipal-ohaKvxA (Ljava/lang/String;)V
+}
+
+public final class org/intelehealth/cms/testing/RecordedCall {
+	public fun <init> (Lorg/intelehealth/cms/core/CmsFunction;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;)V
+	public final fun getBody ()Lkotlinx/serialization/json/JsonElement;
+	public final fun getFunction ()Lorg/intelehealth/cms/core/CmsFunction;
+	public final fun getIdempotencyKey ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/testing/RecordedRequest {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;[B)V
+	public final fun getBody ()[B
+	public final fun getHeaders ()Ljava/util/Map;
+	public final fun getMethod ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/testing/RecordingEventBus : org/intelehealth/cms/core/EventBus {
+	public fun <init> ()V
+	public fun emit (Lorg/intelehealth/cms/core/CmsEvent;)V
+	public final fun getEmitted ()Ljava/util/List;
+	public fun getEvents ()Lkotlinx/coroutines/flow/SharedFlow;
+}
+
+public final class org/intelehealth/cms/testing/RecordingOutbox : org/intelehealth/cms/core/Outbox {
+	public fun <init> ()V
+	public fun bind-8SAsswo (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun clearPrincipal-mSyT1R4 (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun discard (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun enqueue--VBxwYY (Lorg/intelehealth/cms/core/CmsFunction;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lorg/intelehealth/cms/core/Binding;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getItems ()Ljava/util/List;
+	public fun observe (Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
+}
+
+public final class org/intelehealth/cms/testing/ScriptedFunctionClient : org/intelehealth/cms/core/CmsFunctionClient {
+	public fun <init> ()V
+	public final fun answer (Lorg/intelehealth/cms/core/CmsFunction;Lorg/intelehealth/cms/core/CmsResult;)V
+	public fun call (Lorg/intelehealth/cms/core/CmsFunction;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getCalls ()Ljava/util/List;
+}
+
+public final class org/intelehealth/cms/testing/ScriptedHttpEngine : org/intelehealth/cms/core/HttpEngine {
+	public static final field OK I
+	public fun <init> ()V
+	public final fun fail (Ljava/lang/Exception;)V
+	public fun get (Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getRequests ()Ljava/util/List;
+	public fun post (Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun put (Ljava/lang/String;Ljava/util/Map;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun reply (ILjava/lang/String;)V
+	public static synthetic fun reply$default (Lorg/intelehealth/cms/testing/ScriptedHttpEngine;ILjava/lang/String;ILjava/lang/Object;)V
+}
+
+public final class org/intelehealth/cms/testing/SequentialIds : org/intelehealth/cms/core/IdGenerator {
+	public fun <init> ()V
+	public fun newId ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/testing/TestAuthManager : org/intelehealth/cms/core/AuthManager {
+	public fun <init> ()V
+	public fun bearerToken ()Ljava/lang/String;
+	public final fun getLockedUntilMillis ()Ljava/lang/Long;
+	public fun getState ()Lkotlinx/coroutines/flow/MutableStateFlow;
+	public synthetic fun getState ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun getToken ()Ljava/lang/String;
+	public fun lockedUntil ()Ljava/lang/Long;
+	public fun onLockedOut (J)V
+	public fun onOtpSent (Ljava/lang/String;)V
+	public fun onSignedIn-mSyT1R4 (Ljava/lang/String;Ljava/lang/String;)V
+	public fun onUnauthenticated ()V
+	public final fun setLockedUntilMillis (Ljava/lang/Long;)V
+	public final fun setToken (Ljava/lang/String;)V
+	public fun signOut ()V
+}
+
+public final class org/intelehealth/cms/testing/TestClock : org/intelehealth/cms/core/Clock {
+	public fun <init> ()V
+	public fun <init> (J)V
+	public synthetic fun <init> (JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getNow ()J
+	public fun nowMillis ()J
+	public final fun setNow (J)V
+}
+
+public final class org/intelehealth/cms/testing/TestCoreDependencies : org/intelehealth/cms/core/CoreDependencies {
+	public fun <init> (Lorg/intelehealth/cms/jurisdiction/JurisdictionPack;Ljava/util/Map;)V
+	public synthetic fun <init> (Lorg/intelehealth/cms/jurisdiction/JurisdictionPack;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun getAuth ()Lorg/intelehealth/cms/core/AuthManager;
+	public fun getAuth ()Lorg/intelehealth/cms/testing/TestAuthManager;
+	public synthetic fun getCache ()Lorg/intelehealth/cms/core/LocalCache;
+	public fun getCache ()Lorg/intelehealth/cms/testing/MemoryLocalCache;
+	public synthetic fun getClient ()Lorg/intelehealth/cms/core/CmsFunctionClient;
+	public fun getClient ()Lorg/intelehealth/cms/testing/ScriptedFunctionClient;
+	public fun getClock ()Lorg/intelehealth/cms/core/Clock;
+	public fun getConfig ()Lkotlinx/coroutines/flow/MutableStateFlow;
+	public synthetic fun getConfig ()Lkotlinx/coroutines/flow/StateFlow;
+	public synthetic fun getEvents ()Lorg/intelehealth/cms/core/EventBus;
+	public fun getEvents ()Lorg/intelehealth/cms/testing/RecordingEventBus;
+	public fun getFiduciaryId ()Ljava/lang/String;
+	public synthetic fun getHttp ()Lorg/intelehealth/cms/core/HttpEngine;
+	public fun getHttp ()Lorg/intelehealth/cms/testing/ScriptedHttpEngine;
+	public fun getIds ()Lorg/intelehealth/cms/core/IdGenerator;
+	public synthetic fun getOutbox ()Lorg/intelehealth/cms/core/Outbox;
+	public fun getOutbox ()Lorg/intelehealth/cms/testing/RecordingOutbox;
+	public fun getPack ()Lorg/intelehealth/cms/jurisdiction/JurisdictionPack;
+	public final fun getTestClock ()Lorg/intelehealth/cms/testing/TestClock;
+	public synthetic fun getVault ()Lorg/intelehealth/cms/core/FileVault;
+	public fun getVault ()Lorg/intelehealth/cms/testing/MemoryFileVault;
+}
+

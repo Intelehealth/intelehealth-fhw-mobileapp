@@ -14,6 +14,7 @@ import org.intelehealth.cms.core.CmsFunction
 import org.intelehealth.cms.core.CmsFunctionClient
 import org.intelehealth.cms.core.CmsJson
 import org.intelehealth.cms.core.CmsResult
+import org.intelehealth.cms.core.OutboxHandler
 import org.intelehealth.cms.core.PrincipalId
 import org.intelehealth.cms.core.internal.config.ConfigLayer
 import org.intelehealth.cms.core.internal.config.ConfigResolver
@@ -53,14 +54,16 @@ class SyncEngineTest {
         }
     }
 
+    private var handlers: Map<CmsFunction, OutboxHandler> = emptyMap()
+
     private fun engine(client: CmsFunctionClient) =
-        SyncEngine(dao, client, events, clock) {
+        SyncEngine(dao, client, events, clock, handlers = { handlers }, config = {
             val layers =
                 listOf(
                     ConfigLayer(Layer.BUNDLED, mapOf("sync.treatConflictAsSynced" to JsonPrimitive(conflictIsSynced))),
                 )
             ConfigResolver(DpdpIndia).resolve(layers).config
-        }
+        })
 
     private suspend fun enqueue(
         n: String,
@@ -171,5 +174,80 @@ class SyncEngineTest {
             clock.now += 31L * 24 * 60 * 60 * 1000
             engine(ScriptedClient(emptyMap())).drain()
             assertTrue(dao.rows.isEmpty())
+        }
+}
+
+class LocalStepTest {
+    private val clock = FakeClock()
+    private val dao = MemoryOutboxDao()
+    private val events = RecordingEvents()
+    private val outbox = RoomOutbox(dao, clock, SequentialIds(), RecordingScheduler())
+    private val upload = CmsFunction.local("evidence", "upload")
+    private val record = CmsFunction("consent", "consents", "record_consent")
+    private val order = mutableListOf<String>()
+
+    private val client =
+        object : CmsFunctionClient {
+            override suspend fun call(
+                function: CmsFunction,
+                body: JsonElement,
+                idempotencyKey: String?,
+            ): CmsResult<JsonElement> {
+                order += function.name
+                return CmsResult.Success(JsonNull)
+            }
+        }
+
+    private fun handler(result: CmsResult<JsonElement>) =
+        object : OutboxHandler {
+            override val function = upload
+
+            override suspend fun handle(
+                body: JsonObject,
+                idempotencyKey: String,
+            ): CmsResult<JsonElement> {
+                order += "upload:${body["evidence_id"]?.jsonPrimitive?.content}:$idempotencyKey"
+                return result
+            }
+        }
+
+    private fun engine(handlers: Map<CmsFunction, OutboxHandler>) =
+        SyncEngine(dao, client, events, clock, { ConfigResolver(DpdpIndia).resolve(emptyList()).config }) { handlers }
+
+    private suspend fun queue(function: CmsFunction) {
+        clock.now += 1
+        outbox.enqueue(function, JsonObject(mapOf("evidence_id" to JsonPrimitive("e1"))), PrincipalId("P1"))
+    }
+
+    @Test
+    fun localStepRunsOnDeviceBeforeTheConsentCall() =
+        runTest {
+            queue(upload)
+            queue(record)
+            engine(mapOf(upload to handler(CmsResult.Success(JsonNull)))).drain()
+            assertEquals(listOf("upload:e1:id-1", "record_consent"), order)
+        }
+
+    @Test
+    fun failedUploadHoldsTheConsentBehindIt() =
+        runTest {
+            queue(upload)
+            queue(record)
+            val offline = handler(CmsResult.Failure(CmsError.Network(null)))
+            assertEquals(DrainResult.RETRY, engine(mapOf(upload to offline)).drain())
+            assertEquals(listOf("upload:e1:id-1"), order)
+        }
+
+    @Test
+    fun missingHandlerFailsTheStep() =
+        runTest {
+            queue(upload)
+            engine(emptyMap()).drain()
+            assertEquals(
+                "module_unavailable",
+                dao.rows.values
+                    .single()
+                    .errorKey,
+            )
         }
 }

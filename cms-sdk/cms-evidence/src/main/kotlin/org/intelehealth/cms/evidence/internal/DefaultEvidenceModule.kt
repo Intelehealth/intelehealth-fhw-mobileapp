@@ -1,12 +1,168 @@
 package org.intelehealth.cms.evidence.internal
 
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import org.intelehealth.cms.core.Binding
+import org.intelehealth.cms.core.CmsError
+import org.intelehealth.cms.core.CmsResult
 import org.intelehealth.cms.core.CoreDependencies
+import org.intelehealth.cms.core.EvidenceUploadStep
+import org.intelehealth.cms.core.FieldProblem
 import org.intelehealth.cms.core.ModuleId
+import org.intelehealth.cms.core.PrincipalId
+import org.intelehealth.cms.evidence.api.AudioRecorder
+import org.intelehealth.cms.evidence.api.ClipPlayer
+import org.intelehealth.cms.evidence.api.Evidence
+import org.intelehealth.cms.evidence.api.EvidenceKind
 import org.intelehealth.cms.evidence.api.EvidenceModule
+import org.intelehealth.cms.evidence.api.QueuedUpload
+import org.intelehealth.cms.evidence.api.RecordedClip
 
-/** TODO: implement the evidence functions in its roadmap phase (architecture doc, "Build order"). */
 internal class DefaultEvidenceModule(
-    @Suppress("unused", "UnusedPrivateProperty") private val deps: CoreDependencies,
+    private val deps: CoreDependencies,
+    private val store: EvidenceStore = EvidenceStore(deps.vault),
+    private val recorders: () -> AudioRecorder = {
+        PcmAudioRecorder { samples, count ->
+            val config = deps.config.value
+            ClipQualityCheck.analyze(samples, count, SAMPLE_RATE, config.minClipSeconds, config.maxSilenceRatio)
+        }
+    },
+    private val players: (ByteArray, Long) -> ClipPlayer = ::MediaClipPlayer,
 ) : EvidenceModule {
     override val id: ModuleId = ModuleId.EVIDENCE
+
+    override fun newRecorder(): AudioRecorder = recorders()
+
+    override suspend fun saveClip(clip: RecordedClip): CmsResult<Evidence> {
+        if (clip.isDiscarded) return refused("clip was discarded")
+        if (!clip.quality.isAcceptable) return refused("clip failed the quality check; record again")
+        val hash = Sha256(clip.wav)
+        val meta =
+            EvidenceMeta(
+                id = deps.ids.newId(),
+                kind = EvidenceKind.AUDIO.value,
+                mimeType = Wav.MIME_TYPE,
+                sha256Hex = hash.hex,
+                sha256Base64 = hash.base64,
+                sizeBytes = clip.wav.size.toLong(),
+                durationMillis = clip.durationMillis,
+                createdAtMillis = deps.clock.nowMillis(),
+            )
+        store.create(meta, clip.wav)
+        clip.discard()
+        return CmsResult.Success(meta.toEvidence())
+    }
+
+    override suspend fun savePhoto(
+        bytes: ByteArray,
+        mimeType: String,
+    ): CmsResult<Evidence> {
+        if (!mimeType.startsWith("image/")) return invalid("mimeType", "must be an image type")
+        if (bytes.size > deps.config.value.maxAttachmentBytes) return CmsResult.Failure(CmsError.AttachmentTooLarge)
+        val hash = Sha256(bytes)
+        val meta =
+            EvidenceMeta(
+                id = deps.ids.newId(),
+                kind = EvidenceKind.ORDER_PHOTO.value,
+                mimeType = mimeType,
+                sha256Hex = hash.hex,
+                sha256Base64 = hash.base64,
+                sizeBytes = bytes.size.toLong(),
+                createdAtMillis = deps.clock.nowMillis(),
+            )
+        store.create(meta, bytes)
+        return CmsResult.Success(meta.toEvidence())
+    }
+
+    override suspend fun recordWitnessedGesture(witnessName: String): CmsResult<Evidence> {
+        if (!deps.pack.evidence.allowWitnessedGesture) {
+            return refused("the ${deps.pack.id} pack does not accept a witnessed gesture")
+        }
+        val name = witnessName.trim()
+        if (name.isEmpty()) return invalid("witnessName", "is required")
+        val meta =
+            EvidenceMeta(
+                id = deps.ids.newId(),
+                kind = EvidenceKind.WITNESSED_GESTURE.value,
+                witnessName = name,
+                createdAtMillis = deps.clock.nowMillis(),
+            )
+        store.create(meta, null)
+        return CmsResult.Success(meta.toEvidence())
+    }
+
+    override suspend fun get(id: String): Evidence? = store.meta(id)?.toEvidence()
+
+    override suspend fun player(id: String): CmsResult<ClipPlayer> {
+        val meta = store.meta(id)?.takeIf { it.kind == EvidenceKind.AUDIO.value }
+        val audio = meta?.let { store.data(it.id) } ?: return CmsResult.Failure(CmsError.NotFound)
+        return CmsResult.Success(players(audio, meta.durationMillis ?: 0L))
+    }
+
+    override suspend fun queueUpload(
+        id: String,
+        patientUuid: String,
+        principal: PrincipalId?,
+        binding: Binding?,
+    ): CmsResult<QueuedUpload> {
+        val meta = store.meta(id) ?: return CmsResult.Failure(CmsError.NotFound)
+        if (!meta.hasFile) return refused("a witnessed gesture has nothing to upload")
+        val queued = meta.objectKey?.let { key -> meta.ticketId?.let { QueuedUpload(key, it) } }
+        return queued?.let { CmsResult.Success(it) } ?: enqueue(meta, patientUuid, principal, binding)
+    }
+
+    override suspend fun confirmLinked(id: String): CmsResult<Unit> =
+        if (store.update(id) { it.linked = true } == null) {
+            CmsResult.Failure(CmsError.NotFound)
+        } else {
+            CmsResult.Success(Unit)
+        }
+
+    override suspend fun discard(id: String) {
+        store.delete(id)
+    }
+
+    private suspend fun enqueue(
+        meta: EvidenceMeta,
+        patientUuid: String,
+        principal: PrincipalId?,
+        binding: Binding?,
+    ): CmsResult<QueuedUpload> {
+        val key =
+            try {
+                ObjectKeys.build(
+                    format = deps.config.value.evidenceKeyFormat,
+                    kind = meta.kind,
+                    createdAtMillis = meta.createdAtMillis,
+                    patientUuid = patientUuid,
+                    evidenceId = meta.id,
+                )
+            } catch (e: IllegalArgumentException) {
+                return invalid("patientUuid", e.message.orEmpty())
+            }
+        val body =
+            JsonObject(
+                mapOf(
+                    EvidenceUploadStep.EVIDENCE_ID to JsonPrimitive(meta.id),
+                    EvidenceUploadStep.OBJECT_KEY to JsonPrimitive(key),
+                ),
+            )
+        return when (val ticket = deps.outbox.enqueue(EvidenceUploadStep.FUNCTION, body, principal, binding)) {
+            is CmsResult.Failure -> ticket
+            is CmsResult.Success -> {
+                store.update(meta.id) {
+                    it.objectKey = key
+                    it.ticketId = ticket.value.id
+                }
+                CmsResult.Success(QueuedUpload(key, ticket.value.id))
+            }
+        }
+    }
 }
+
+private fun <T> refused(reason: String): CmsResult<T> = CmsResult.Failure(CmsError.PolicyViolation(reason))
+
+private fun <T> invalid(
+    field: String,
+    problem: String,
+): CmsResult<T> = CmsResult.Failure(CmsError.Validation(listOf(FieldProblem(field, problem))))

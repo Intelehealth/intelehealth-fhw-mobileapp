@@ -25,4 +25,11 @@ public interface CoreDependencies {
 
     @InternalCmsApi
     public val events: EventBus
+
+    @InternalCmsApi
+    public val vault: FileVault
+
+    /** Raw HTTP, for calls outside the CMS such as S3 uploads; adds no credentials. */
+    @InternalCmsApi
+    public val http: HttpEngine
 }

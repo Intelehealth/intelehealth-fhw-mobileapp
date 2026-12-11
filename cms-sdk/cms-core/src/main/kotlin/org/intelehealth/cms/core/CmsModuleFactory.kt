@@ -14,4 +14,11 @@ public interface CmsModuleFactory<T : CmsModule> {
     public val type: KClass<T>
 
     public fun create(deps: CoreDependencies): T
+
+    /**
+     * Handlers for this module's device-side outbox steps. Created at init, before the
+     * module itself, so queued steps still run after an app restart.
+     */
+    @InternalCmsApi
+    public fun outboxHandlers(deps: CoreDependencies): List<OutboxHandler> = emptyList()
 }

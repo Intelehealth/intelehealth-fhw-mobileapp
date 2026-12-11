@@ -18,6 +18,7 @@ import org.intelehealth.cms.core.CmsFunctionClient
 import org.intelehealth.cms.core.CmsJson
 import org.intelehealth.cms.core.CoreDependencies
 import org.intelehealth.cms.core.EventBus
+import org.intelehealth.cms.core.FileVault
 import org.intelehealth.cms.core.HttpEngine
 import org.intelehealth.cms.core.LocalCache
 import org.intelehealth.cms.core.Outbox
@@ -35,6 +36,7 @@ import org.intelehealth.cms.core.internal.network.OkHttpEngine
 import org.intelehealth.cms.core.internal.network.RealCmsFunctionClient
 import org.intelehealth.cms.core.internal.registry.ModuleRegistry
 import org.intelehealth.cms.core.internal.store.CmsDatabase
+import org.intelehealth.cms.core.internal.store.KeystoreFileVault
 import org.intelehealth.cms.core.internal.store.RoomLocalCache
 import org.intelehealth.cms.core.internal.sync.RoomOutbox
 import org.intelehealth.cms.core.internal.sync.SyncEngine
@@ -100,9 +102,32 @@ internal class CoreRuntime(
         )
 
     private val database = CmsDatabase.open(appContext, secureStore)
+    val vault: FileVault = KeystoreFileVault(File(appContext.noBackupFilesDir, "org.intelehealth.cms.vault"))
+
+    /** Always the current engine, so pin changes from remote config apply to raw calls too. */
+    val http: HttpEngine =
+        object : HttpEngine {
+            override suspend fun post(
+                url: String,
+                headers: Map<String, String>,
+                body: String,
+            ) = engine().post(url, headers, body)
+
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+            ) = engine().get(url, headers)
+
+            override suspend fun put(
+                url: String,
+                headers: Map<String, String>,
+                body: ByteArray,
+            ) = engine().put(url, headers, body)
+        }
     val outbox: Outbox = RoomOutbox(database.outbox(), clock, ids, scheduler)
     val cache: LocalCache = RoomLocalCache(database.cache(), clock)
-    val syncEngine = SyncEngine(database.outbox(), client, events, clock) { config.value }
+    val syncEngine =
+        SyncEngine(database.outbox(), client, events, clock, { config.value }) { registry.outboxHandlers }
 
     val deps: CoreDependencies =
         object : CoreDependencies {
@@ -116,6 +141,8 @@ internal class CoreRuntime(
             override val cache = this@CoreRuntime.cache
             override val auth = this@CoreRuntime.auth
             override val events = this@CoreRuntime.events
+            override val vault = this@CoreRuntime.vault
+            override val http = this@CoreRuntime.http
         }
 
     val registry = ModuleRegistry(ModuleRegistry.discover() + settings.extraModules, deps) { config.value }

@@ -36,7 +36,7 @@ internal class ConfigResolver(
                 ConfigKeys.MAX_ATTACHMENT_BYTES to JsonPrimitive(DEFAULT_MAX_ATTACHMENT_BYTES),
                 ConfigKeys.MAX_QUEUE_AGE_DAYS to JsonPrimitive(DEFAULT_MAX_QUEUE_AGE_DAYS),
                 ConfigKeys.TREAT_CONFLICT_AS_SYNCED to JsonPrimitive(false),
-                ConfigKeys.EVIDENCE_KEY_FORMAT to JsonPrimitive("consent-audio-{date}-{patientUuid}-{consentId}"),
+                ConfigKeys.EVIDENCE_KEY_FORMAT to JsonPrimitive("{kind}-{date}-{patientUuid}-{evidenceId}"),
                 ConfigKeys.LOCKOUT_FALLBACK_SECONDS to JsonPrimitive(DEFAULT_LOCKOUT_SECONDS),
             ),
         )

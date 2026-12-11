@@ -10,6 +10,8 @@ jvmTarget = "17"
 coroutines = "1.8.1"
 serialization = "1.7.1"
 okhttp = "4.12.0"
+# Same okio that okhttp 4.12.0 brings in.
+okio = "3.6.0"
 composeBom = "2024.06.00"
 junit = "4.13.2"
 ksp = "2.0.0-1.0.24"
@@ -35,6 +37,7 @@ kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutine
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
 okhttp-mockwebserver = { module = "com.squareup.okhttp3:mockwebserver", version.ref = "okhttp" }
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }

@@ -234,7 +234,7 @@ public final class org/intelehealth/cms/core/CmsEvent$SignedOut : org/inteleheal
 }
 
 public final class org/intelehealth/cms/core/CmsFunction {
-	public static final field PUBLIC_CATEGORY Ljava/lang/String;
+	public static final field Companion Lorg/intelehealth/cms/core/CmsFunction$Companion;
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCategory ()Ljava/lang/String;
@@ -242,8 +242,13 @@ public final class org/intelehealth/cms/core/CmsFunction {
 	public final fun getPath ()Ljava/lang/String;
 	public final fun getService ()Ljava/lang/String;
 	public fun hashCode ()I
+	public final fun isLocal ()Z
 	public final fun isPublic ()Z
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/core/CmsFunction$Companion {
+	public final fun local (Ljava/lang/String;Ljava/lang/String;)Lorg/intelehealth/cms/core/CmsFunction;
 }
 
 public abstract interface class org/intelehealth/cms/core/CmsFunctionClient {
@@ -283,6 +288,11 @@ public abstract interface class org/intelehealth/cms/core/CmsModuleFactory {
 	public abstract fun create (Lorg/intelehealth/cms/core/CoreDependencies;)Lorg/intelehealth/cms/core/CmsModule;
 	public abstract fun getId-yHhzndM ()Ljava/lang/String;
 	public abstract fun getType ()Lkotlin/reflect/KClass;
+	public abstract fun outboxHandlers (Lorg/intelehealth/cms/core/CoreDependencies;)Ljava/util/List;
+}
+
+public final class org/intelehealth/cms/core/CmsModuleFactory$DefaultImpls {
+	public static fun outboxHandlers (Lorg/intelehealth/cms/core/CmsModuleFactory;Lorg/intelehealth/cms/core/CoreDependencies;)Ljava/util/List;
 }
 
 public abstract interface class org/intelehealth/cms/core/CmsResult {
@@ -306,6 +316,11 @@ public final class org/intelehealth/cms/core/CmsResultKt {
 	public static final fun map (Lorg/intelehealth/cms/core/CmsResult;Lkotlin/jvm/functions/Function1;)Lorg/intelehealth/cms/core/CmsResult;
 }
 
+public final class org/intelehealth/cms/core/ConfigFactoryKt {
+	public static final fun resolveConfig (Lorg/intelehealth/cms/jurisdiction/JurisdictionPack;Ljava/util/Map;)Lorg/intelehealth/cms/core/ResolvedConfig;
+	public static synthetic fun resolveConfig$default (Lorg/intelehealth/cms/jurisdiction/JurisdictionPack;Ljava/util/Map;ILjava/lang/Object;)Lorg/intelehealth/cms/core/ResolvedConfig;
+}
+
 public abstract interface class org/intelehealth/cms/core/CoreDependencies {
 	public abstract fun getAuth ()Lorg/intelehealth/cms/core/AuthManager;
 	public abstract fun getCache ()Lorg/intelehealth/cms/core/LocalCache;
@@ -314,9 +329,11 @@ public abstract interface class org/intelehealth/cms/core/CoreDependencies {
 	public abstract fun getConfig ()Lkotlinx/coroutines/flow/StateFlow;
 	public abstract fun getEvents ()Lorg/intelehealth/cms/core/EventBus;
 	public abstract fun getFiduciaryId ()Ljava/lang/String;
+	public abstract fun getHttp ()Lorg/intelehealth/cms/core/HttpEngine;
 	public abstract fun getIds ()Lorg/intelehealth/cms/core/IdGenerator;
 	public abstract fun getOutbox ()Lorg/intelehealth/cms/core/Outbox;
 	public abstract fun getPack ()Lorg/intelehealth/cms/jurisdiction/JurisdictionPack;
+	public abstract fun getVault ()Lorg/intelehealth/cms/core/FileVault;
 }
 
 public abstract class org/intelehealth/cms/core/Environment {
@@ -338,6 +355,13 @@ public abstract interface class org/intelehealth/cms/core/EventBus {
 	public abstract fun getEvents ()Lkotlinx/coroutines/flow/SharedFlow;
 }
 
+public final class org/intelehealth/cms/core/EvidenceUploadStep {
+	public static final field EVIDENCE_ID Ljava/lang/String;
+	public static final field INSTANCE Lorg/intelehealth/cms/core/EvidenceUploadStep;
+	public static final field OBJECT_KEY Ljava/lang/String;
+	public final fun getFUNCTION ()Lorg/intelehealth/cms/core/CmsFunction;
+}
+
 public final class org/intelehealth/cms/core/FieldProblem {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun getDeveloperMessage ()Ljava/lang/String;
@@ -345,9 +369,21 @@ public final class org/intelehealth/cms/core/FieldProblem {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class org/intelehealth/cms/core/FileVault {
+	public abstract fun delete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun exists (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun read (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun write (Ljava/lang/String;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public abstract interface class org/intelehealth/cms/core/HttpEngine {
 	public abstract fun get (Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun post (Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun put (Ljava/lang/String;Ljava/util/Map;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class org/intelehealth/cms/core/HttpEngine$DefaultImpls {
+	public static fun put (Lorg/intelehealth/cms/core/HttpEngine;Ljava/lang/String;Ljava/util/Map;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class org/intelehealth/cms/core/HttpResponse {
@@ -425,6 +461,11 @@ public abstract interface class org/intelehealth/cms/core/Outbox {
 
 public final class org/intelehealth/cms/core/Outbox$DefaultImpls {
 	public static synthetic fun enqueue--VBxwYY$default (Lorg/intelehealth/cms/core/Outbox;Lorg/intelehealth/cms/core/CmsFunction;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lorg/intelehealth/cms/core/Binding;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public abstract interface class org/intelehealth/cms/core/OutboxHandler {
+	public abstract fun getFunction ()Lorg/intelehealth/cms/core/CmsFunction;
+	public abstract fun handle (Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract class org/intelehealth/cms/core/OutboxStatus {

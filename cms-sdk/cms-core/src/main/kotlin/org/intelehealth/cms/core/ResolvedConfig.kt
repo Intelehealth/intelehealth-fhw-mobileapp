@@ -22,7 +22,7 @@ public class ResolvedConfig
         public val treatConflictAsSynced: Boolean,
         public val minClipSeconds: Int,
         public val maxSilenceRatio: Double,
-        /** S3 object key pattern for consent evidence. */
+        /** S3 object key pattern; placeholders {kind}, {date} (UTC yyyy-MM-dd), {patientUuid}, {evidenceId}. */
         public val evidenceKeyFormat: String,
         public val withdrawalContact: String?,
         public val lockoutFallbackSeconds: Int,

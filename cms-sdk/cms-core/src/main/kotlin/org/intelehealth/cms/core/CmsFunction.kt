@@ -16,14 +16,24 @@ public class CmsFunction(
     /** Public functions need no credential (e.g. OTP request, directory). */
     public val isPublic: Boolean get() = category == PUBLIC_CATEGORY
 
+    /** Handled on the device by a module's [OutboxHandler], never sent to the CMS. */
+    public val isLocal: Boolean get() = category == LOCAL_CATEGORY
+
     override fun equals(other: Any?): Boolean = other is CmsFunction && other.path == path
 
     override fun hashCode(): Int = path.hashCode()
 
     override fun toString(): String = path
 
-    private companion object {
-        const val PUBLIC_CATEGORY = "public"
+    public companion object {
+        private const val PUBLIC_CATEGORY = "public"
+        private const val LOCAL_CATEGORY = "sdk"
+
+        /** A device-side step queued in the outbox, e.g. an evidence upload. */
+        public fun local(
+            service: String,
+            name: String,
+        ): CmsFunction = CmsFunction(LOCAL_CATEGORY, service, name)
     }
 }
 

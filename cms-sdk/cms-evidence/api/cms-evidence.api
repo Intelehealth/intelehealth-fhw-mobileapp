@@ -1,7 +1,124 @@
+public abstract interface class org/intelehealth/cms/evidence/api/AudioRecorder {
+	public abstract fun cancel ()V
+	public abstract fun getElapsedMillis ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun getLevel ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun isRecording ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun start ()Lorg/intelehealth/cms/core/CmsResult;
+	public abstract fun stop (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class org/intelehealth/cms/evidence/api/ClipPlayer {
+	public abstract fun getDurationMillis ()J
+	public abstract fun isPlaying ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun pause ()V
+	public abstract fun play ()V
+	public abstract fun release ()V
+	public abstract fun stop ()V
+}
+
+public abstract class org/intelehealth/cms/evidence/api/ClipQuality {
+	public abstract fun getDurationMillis ()J
+	public final fun isAcceptable ()Z
+}
+
+public final class org/intelehealth/cms/evidence/api/ClipQuality$Acceptable : org/intelehealth/cms/evidence/api/ClipQuality {
+	public fun getDurationMillis ()J
+	public final fun getSilenceRatio ()D
+}
+
+public final class org/intelehealth/cms/evidence/api/ClipQuality$MostlySilent : org/intelehealth/cms/evidence/api/ClipQuality {
+	public fun getDurationMillis ()J
+	public final fun getMaximumRatio ()D
+	public final fun getSilenceRatio ()D
+}
+
+public final class org/intelehealth/cms/evidence/api/ClipQuality$TooShort : org/intelehealth/cms/evidence/api/ClipQuality {
+	public fun getDurationMillis ()J
+	public final fun getMinimumMillis ()J
+}
+
+public final class org/intelehealth/cms/evidence/api/Evidence {
+	public final fun getCreatedAtMillis ()J
+	public final fun getDurationMillis ()Ljava/lang/Long;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getKind-4O1L5yM ()Ljava/lang/String;
+	public final fun getMimeType ()Ljava/lang/String;
+	public final fun getObjectKey ()Ljava/lang/String;
+	public final fun getSha256 ()Ljava/lang/String;
+	public final fun getSizeBytes ()J
+	public final fun getState-tAl-ucw ()Ljava/lang/String;
+	public final fun getWitnessName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/evidence/api/EvidenceKind {
+	public static final field Companion Lorg/intelehealth/cms/evidence/api/EvidenceKind$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lorg/intelehealth/cms/evidence/api/EvidenceKind;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/evidence/api/EvidenceKind$Companion {
+	public final fun getAUDIO-4O1L5yM ()Ljava/lang/String;
+	public final fun getORDER_PHOTO-4O1L5yM ()Ljava/lang/String;
+	public final fun getWITNESSED_GESTURE-4O1L5yM ()Ljava/lang/String;
+}
+
 public abstract interface class org/intelehealth/cms/evidence/api/EvidenceModule : org/intelehealth/cms/core/CmsModule {
+	public abstract fun confirmLinked (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun discard (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun get (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun newRecorder ()Lorg/intelehealth/cms/evidence/api/AudioRecorder;
+	public abstract fun player (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun queueUpload--VBxwYY (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lorg/intelehealth/cms/core/Binding;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun recordWitnessedGesture (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun saveClip (Lorg/intelehealth/cms/evidence/api/RecordedClip;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun savePhoto ([BLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class org/intelehealth/cms/evidence/api/EvidenceModule$DefaultImpls {
 	public static fun onConfigChanged (Lorg/intelehealth/cms/evidence/api/EvidenceModule;Lorg/intelehealth/cms/core/ResolvedConfig;)V
+}
+
+public final class org/intelehealth/cms/evidence/api/EvidenceState {
+	public static final field Companion Lorg/intelehealth/cms/evidence/api/EvidenceState$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lorg/intelehealth/cms/evidence/api/EvidenceState;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/evidence/api/EvidenceState$Companion {
+	public final fun getQUEUED-tAl-ucw ()Ljava/lang/String;
+	public final fun getRELEASED-tAl-ucw ()Ljava/lang/String;
+	public final fun getSTORED-tAl-ucw ()Ljava/lang/String;
+	public final fun getUPLOADED-tAl-ucw ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/evidence/api/QueuedUpload {
+	public final fun getObjectKey ()Ljava/lang/String;
+	public final fun getTicketId ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/evidence/api/RecordedClip {
+	public final fun discard ()V
+	public final fun getDurationMillis ()J
+	public final fun getQuality ()Lorg/intelehealth/cms/evidence/api/ClipQuality;
+	public final fun isDiscarded ()Z
 }
 

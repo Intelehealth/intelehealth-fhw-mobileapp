@@ -10,6 +10,8 @@ import org.intelehealth.cms.core.CmsModule
 import org.intelehealth.cms.core.CmsModuleFactory
 import org.intelehealth.cms.core.CoreDependencies
 import org.intelehealth.cms.core.EventBus
+import org.intelehealth.cms.core.FileVault
+import org.intelehealth.cms.core.HttpEngine
 import org.intelehealth.cms.core.LocalCache
 import org.intelehealth.cms.core.ModuleId
 import org.intelehealth.cms.core.Outbox
@@ -80,6 +82,8 @@ class ModuleRegistryTest {
             override val cache: LocalCache get() = error("unused")
             override val auth: AuthManager get() = error("unused")
             override val events: EventBus = RecordingEvents()
+            override val vault: FileVault get() = error("unused")
+            override val http: HttpEngine = FakeHttpEngine()
         }
 
     @Test

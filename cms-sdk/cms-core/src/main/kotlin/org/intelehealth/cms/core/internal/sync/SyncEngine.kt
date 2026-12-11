@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import org.intelehealth.cms.core.Clock
 import org.intelehealth.cms.core.CmsError
 import org.intelehealth.cms.core.CmsEvent
@@ -13,6 +15,8 @@ import org.intelehealth.cms.core.CmsFunctionClient
 import org.intelehealth.cms.core.CmsJson
 import org.intelehealth.cms.core.CmsResult
 import org.intelehealth.cms.core.EventBus
+import org.intelehealth.cms.core.ModuleId
+import org.intelehealth.cms.core.OutboxHandler
 import org.intelehealth.cms.core.ResolvedConfig
 import org.intelehealth.cms.core.SyncStatus
 import org.intelehealth.cms.core.internal.network.ErrorMapper
@@ -37,6 +41,7 @@ internal class SyncEngine(
     private val events: EventBus,
     private val clock: Clock,
     private val config: () -> ResolvedConfig,
+    private val handlers: () -> Map<CmsFunction, OutboxHandler> = { emptyMap() },
 ) {
     private val mutex = Mutex()
     private val lastSuccess = MutableStateFlow<Long?>(null)
@@ -76,12 +81,26 @@ internal class SyncEngine(
     private suspend fun send(item: OutboxEntity): Boolean {
         val function = CmsFunction(item.category, item.service, item.name)
         val body = CmsJson.json.parseToJsonElement(item.body)
-        return when (val result = client.call(function, body, idempotencyKey = item.id)) {
+        return when (val result = dispatch(function, body, item.id)) {
             is CmsResult.Success -> {
                 markSynced(item, function)
                 true
             }
             is CmsResult.Failure -> handleFailure(item, function, result.error)
+        }
+    }
+
+    private suspend fun dispatch(
+        function: CmsFunction,
+        body: JsonElement,
+        idempotencyKey: String,
+    ): CmsResult<JsonElement> {
+        if (!function.isLocal) return client.call(function, body, idempotencyKey)
+        val handler = handlers()[function]
+        return when {
+            handler == null -> CmsResult.Failure(CmsError.ModuleUnavailable(ModuleId(function.service)))
+            body !is JsonObject -> CmsResult.Failure(CmsError.PolicyViolation("local step body must be an object"))
+            else -> handler.handle(body, idempotencyKey)
         }
     }
 

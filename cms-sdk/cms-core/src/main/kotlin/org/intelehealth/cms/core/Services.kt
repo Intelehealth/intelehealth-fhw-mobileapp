@@ -15,6 +15,13 @@ public interface HttpEngine {
         url: String,
         headers: Map<String, String>,
     ): HttpResponse
+
+    /** Byte upload, e.g. a PUT to a pre-signed S3 URL. Engines that cannot upload refuse. */
+    public suspend fun put(
+        url: String,
+        headers: Map<String, String>,
+        body: ByteArray,
+    ): HttpResponse = throw UnsupportedOperationException("This HttpEngine does not support PUT")
 }
 
 /** An HTTP response. Header names are lower-case. */

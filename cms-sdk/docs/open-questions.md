@@ -18,14 +18,16 @@ Sources: *CMP Android SDK — Architecture Design* (7 Dec 2026, "Open questions"
 | B4 | Token lifetime and refresh: does the principal re-enter an OTP when the token expires? | Arch doc | Phase 3 auth | 401 clears the token and asks for OTP again |
 | B5 | Which functions accept a principal token and which need an API key (gateway)? | Arch doc | Phase 3 transports | FHW app uses gateway mode for everything |
 | B6 | Does the CMS server offer a signed config endpoint, or does each fiduciary host one? | Arch doc | Phase 3 config | Fiduciary hosts it; SDK verifies a signature |
-| B7 | Where does `upload_url` live (Intelehealth server or EMR middleware), and what expiry do pre-signed URLs have? | Arch doc | Phase 5 evidence | Gateway path; URL requested just before upload |
+| B7 | Where does `upload_url` live (Intelehealth server or EMR middleware), and what expiry do pre-signed URLs have? | Arch doc | Phase 5 evidence | `POST {gateway}/api/v1/evidence/uploads/upload_url` with `object_key`, `content_type`, `content_length`, `checksum_sha256`; response `{"upload_url": "https://...", "headers": {...}}`; URL requested just before each upload (`EvidenceUploadHandler`) |
 | B8 | Should the CMS consent record carry the audio's S3 key and SHA-256, or is the OpenMRS link the only tie? | Arch doc | Phase 5 consent | OpenMRS link only |
 | B9 | `record_parent_consent`: `EXISTING_ACCOUNT` (example) or `KYC_PROVIDER` (note)? `guardian_principal_id` is filled with a name, not an ID | Arch doc + workflow | Phase 5 consent | `KYC_PROVIDER`; name as stated in the workflow |
 | B10 | `record_consent` body in the workflow has more fields than the public guide (`consent_mechanism`, `jurisdiction`, `policy_version`, ...) | Arch doc | Phase 4 DTOs | Follow the OpenAPI schema once available |
 | B11 | Exact `language_selected` codes for the 22 Eighth Schedule languages (e.g. Konkani `kok` or `gom`, Manipuri `mni`) | Phase 2 build | Phase 2 pack | ISO 639-1 where it exists, else ISO 639-2/3 (see `DpdpLanguagePolicy`) |
 | B12 | The 72-hour "consent not linked to a patient" server flag can never fire, because uploads happen only after the OpenMRS ID exists | Workflow review | Server design | — |
-| B13 | S3 key `consent-audio-YYYY-MM-DD-<patient UUID>` collides for two consents on the same day (age-mismatch restart, re-consent) | Workflow review | Phase 5 evidence | Append the consent ID to the key |
+| B13 | S3 key `consent-audio-YYYY-MM-DD-<patient UUID>` collides for two consents on the same day (age-mismatch restart, re-consent) | Workflow review | Phase 5 evidence | Key format `{kind}-{date}-{patientUuid}-{evidenceId}` (config `evidence.s3KeyFormat`); the local evidence id, because the CMS consent id only exists after the upload |
 | B14 | Value the CMS expects in `jurisdiction` on consent records | Phase 2 build | Phase 4 DTOs | `"IN"` (`DpdpIndia.apiJurisdiction`) |
+| B15 | S3 only accepts the `x-amz-checksum-sha256` header if the pre-signed URL was signed for it (checksum algorithm SHA256). Will the server presign that way? | Phase 5a build | Phase 5 evidence | Yes; the SDK always sends the header, so S3 rejects a corrupted upload |
+| B16 | Which time zone the `{date}` in the S3 key uses (a clip at 02:00 IST is still the previous day in UTC) | Phase 5a build | Phase 5 evidence | UTC |
 
 ## Product
 
@@ -39,6 +41,8 @@ Sources: *CMP Android SDK — Architecture Design* (7 Dec 2026, "Open questions"
 | P6 | Route 1 supporter details: required (section 7) or only if the patient wants a supporter (section 2)? | Workflow review | Optional (`optionalDetails` in the DPDP pack) |
 | P7 | "Witnessed gesture" for patients who cannot speak has no steps, fields or `consent_mechanism` value | Workflow review | Allowed by `EvidencePolicy`; capture details TBD |
 | P8 | Visit-time re-consent check needs the latest policy version from EMR middleware; what happens offline? | Workflow review | Use the last cached policy version |
+| P9 | Audio format: the SDK records 16 kHz mono WAV (about 32 KB/s, so a 20 s clip is about 640 KB). Is that acceptable for upload size and the playback tool, or is compressed AAC needed (about 5x smaller)? | Phase 5a build | WAV for now; AAC is a contained change in cms-evidence |
+| P10 | The silence check treats a 20 ms frame as silent below about -36 dBFS. It needs a field test on real phones in noisy rooms | Phase 5a build | Fixed threshold (`SILENCE_RMS`); make it configurable if field tests need it |
 
 ## Legal counsel
 

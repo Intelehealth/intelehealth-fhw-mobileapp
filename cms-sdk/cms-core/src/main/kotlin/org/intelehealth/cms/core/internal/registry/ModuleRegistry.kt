@@ -1,9 +1,11 @@
 package org.intelehealth.cms.core.internal.registry
 
+import org.intelehealth.cms.core.CmsFunction
 import org.intelehealth.cms.core.CmsModule
 import org.intelehealth.cms.core.CmsModuleFactory
 import org.intelehealth.cms.core.CoreDependencies
 import org.intelehealth.cms.core.ModuleId
+import org.intelehealth.cms.core.OutboxHandler
 import org.intelehealth.cms.core.ResolvedConfig
 import java.util.ServiceLoader
 import java.util.concurrent.ConcurrentHashMap
@@ -36,6 +38,14 @@ internal class ModuleRegistry(
         if (!isEnabled(factory.id)) return null
         @Suppress("UNCHECKED_CAST")
         return instances.getOrPut(factory.id) { factory.create(deps) } as T
+    }
+
+    /** Every installed factory's outbox handlers, by function. Built once. */
+    val outboxHandlers: Map<CmsFunction, OutboxHandler> by lazy {
+        val handlers = byType.values.flatMap { it.outboxHandlers(deps) }
+        val clashes = handlers.groupBy { it.function }.filterValues { it.size > 1 }.keys
+        require(clashes.isEmpty()) { "Outbox step handled twice: ${clashes.joinToString()}" }
+        handlers.associateBy { it.function }
     }
 
     fun onConfigChanged(config: ResolvedConfig) {

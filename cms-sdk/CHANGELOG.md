@@ -27,6 +27,19 @@ versions follow [Semantic Versioning](https://semver.org/). Every change to a pu
   secure store, Room on SQLCipher, ordered per-principal outbox sync on WorkManager with the
   item id as `Idempotency-Key`, ServiceLoader module discovery.
 - `CmsModuleFactory.type`; a factory and `META-INF/services` entry in each of the 9 feature modules.
+- `cms-evidence` (Phase 5a): `EvidenceModule` with `AudioRecorder` (16 kHz mono, in memory),
+  `ClipQuality` check (minimum length, silence ratio), `ClipPlayer`, encrypted `saveClip` /
+  `savePhoto`, `recordWitnessedGesture`, `queueUpload` (S3 key from `evidence.s3KeyFormat`,
+  parked until the patient is bound), `confirmLinked` and `discard`. Uploads run as an outbox
+  step: pre-signed URL through the gateway, then a PUT with `x-amz-checksum-sha256`.
+- Core support for module work on the device: `FileVault` (AES-256-GCM, Keystore key),
+  `OutboxHandler` and `CmsFunction.local` (device-side outbox steps, kept in queue order),
+  `EvidenceUploadStep`, `HttpEngine.put`, `CoreDependencies.vault` / `http`,
+  `CmsModuleFactory.outboxHandlers`, `resolveConfig`.
+- `cms-testing`: `TestCoreDependencies` and in-memory fakes for testing feature modules.
+
+### Changed
+- Default `evidence.s3KeyFormat` is now `{kind}-{date}-{patientUuid}-{evidenceId}`.
 - `docs/open-questions.md`: open backend, product and legal questions with working assumptions.
 - Tooling: binary-compatibility validator, Konsist architecture tests, detekt, ktlint,
   Dokka, Maven publishing with optional signing, `newModule` task, CI workflow.

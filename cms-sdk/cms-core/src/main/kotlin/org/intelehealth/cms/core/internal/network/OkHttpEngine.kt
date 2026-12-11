@@ -6,6 +6,7 @@ import okhttp3.Callback
 import okhttp3.CertificatePinner
 import okhttp3.Headers.Companion.toHeaders
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -58,6 +59,22 @@ internal class OkHttpEngine(
                 .get()
                 .build(),
         )
+
+    override suspend fun put(
+        url: String,
+        headers: Map<String, String>,
+        body: ByteArray,
+    ): HttpResponse {
+        val contentType = headers.entries.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }?.value
+        return execute(
+            Request
+                .Builder()
+                .url(url)
+                .headers(headers.toHeaders())
+                .put(body.toRequestBody(contentType?.toMediaTypeOrNull()))
+                .build(),
+        )
+    }
 
     private suspend fun execute(request: Request): HttpResponse =
         suspendCancellableCoroutine { continuation ->
