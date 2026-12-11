@@ -1,7 +1,25 @@
 public abstract interface class org/intelehealth/cms/directory/api/DirectoryModule : org/intelehealth/cms/core/CmsModule {
+	public abstract fun fiduciaries ()Lkotlinx/coroutines/flow/Flow;
+	public abstract fun personas (Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
 }
 
 public final class org/intelehealth/cms/directory/api/DirectoryModule$DefaultImpls {
 	public static fun onConfigChanged (Lorg/intelehealth/cms/directory/api/DirectoryModule;Lorg/intelehealth/cms/core/ResolvedConfig;)V
+}
+
+public final class org/intelehealth/cms/directory/api/Fiduciary {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/intelehealth/cms/directory/api/Persona {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
 }
 

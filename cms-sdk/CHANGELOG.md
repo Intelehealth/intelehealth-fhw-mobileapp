@@ -48,6 +48,9 @@ versions follow [Semantic Versioning](https://semver.org/). Every change to a pu
   and `record_consent`, all parked until the OpenMRS ID exists. `ConsentSynced` carries the CMS
   consent id; `confirmLinked` then releases the evidence. `reconsentNeeded` covers a new policy
   version and a minor turning 18.
+- Auth and directory (Phase 4): `cms-auth` (one-time-code sign-in on top of core's token store
+  and 401/429 handling; refused in gateway mode) and `cms-directory` (public fiduciary and persona
+  lists, cache first). `cacheThenRefresh` now takes a nullable principal for public lists.
 - FHW app: audio consent stays off (old consent text screen) while `CMS_GATEWAY_URL` is the
   `.invalid` placeholder, so registration in the `ida` flavor works until the backend exists.
 - Notifications, wallet and Java interop (Phase 7b): `cms-notifications` (notifications and

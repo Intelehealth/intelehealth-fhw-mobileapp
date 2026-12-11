@@ -1,4 +1,8 @@
 public abstract interface class org/intelehealth/cms/auth/api/AuthModule : org/intelehealth/cms/core/CmsModule {
+	public abstract fun getState ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun login (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun requestOtp (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun signOut ()V
 }
 
 public final class org/intelehealth/cms/auth/api/AuthModule$DefaultImpls {

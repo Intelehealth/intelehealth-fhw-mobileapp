@@ -21,7 +21,7 @@ import java.util.TimeZone
 @InternalCmsApi
 public fun <T> CoreDependencies.cacheThenRefresh(
     cacheKey: String,
-    principal: PrincipalId,
+    principal: PrincipalId?,
     function: CmsFunction,
     body: JsonElement,
     decode: (JsonElement) -> T?,
