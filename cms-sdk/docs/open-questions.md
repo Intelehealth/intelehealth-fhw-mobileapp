@@ -37,6 +37,7 @@ Sources: *CMP Android SDK — Architecture Design* (7 Dec 2026, "Open questions"
 | B23 | Rights and grievance request/response shapes, and whether lists come as an array or wrapped (`items` / `data` / `results`) | Phase 7a build | Rights and grievances | snake_case fields as in `cms-rights/dto` and `cms-grievance/dto`; lists accepted either way |
 | B24 | Notification, alert and wallet shapes: field names (`is_read`, `alert_type`, ...), the wallet `sync` path, how each action sends purposes, and the GLOBAL_ERASURE response | Phase 7b build | Notifications and wallet | As in `cms-notifications/dto` and `cms-wallet`; wallet body `{action, user_id, purpose_ids \| purpose_id, timestamp_updated}` at `/api/v1/wallet/wallet/sync` |
 | B25 | Auth and directory shapes: OTP request and login bodies (is `fiduciary_id` sent, since there is no credential yet?), which field holds the token, and the fiduciary and persona list fields | Phase 4 build | Principal apps | `user_id`, `fiduciary_id`, `otp`; token from `token` or `access_token`; lists under `fiduciaries` / `personas` or a bare array |
+| B26 | Which CMS and gateway hosts are allowed under DPDP data residency (the doc wants the SDK to refuse other hosts at init) | Phase 8 review | Data residency check | Region "IN" and HTTPS are checked; hosts are not |
 
 ## Product
 
@@ -59,6 +60,7 @@ Sources: *CMP Android SDK — Architecture Design* (7 Dec 2026, "Open questions"
 | P15 | Which flavors get audio consent | Phase 6 build | Phase 6 rollout | `ida` only (`consentClientFlavors` in app/whitelabel.gradle); other flavors keep the old consent text screen |
 | P16 | Dialog texts for age mismatch and re-consent are English only (app `values/strings.xml`) | Phase 6 build | Phase 6 rollout | English; add `values-hi` etc. |
 | P17 | In the FHW app, does a health worker withdraw consent through the SDK (`withdraw_consent`, immediate) or raise a DPR request for the DPO (Consent Withdrawal FRD)? | Phase 7a build | Withdrawal in the app | SDK supports both; no FHW screen yet |
+| P18 | Send a Play Integrity token to the gateway with assisted-app calls (optional in the doc)? Needs Play Console setup and a backend check | Phase 8 review | Not sent |
 
 ## Legal counsel
 

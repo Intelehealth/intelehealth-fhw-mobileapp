@@ -126,7 +126,7 @@ internal class CoreRuntime(
             ) = engine().put(url, headers, body)
         }
     val outbox: Outbox = RoomOutbox(database.outbox(), clock, ids, scheduler)
-    val cache: LocalCache = RoomLocalCache(database.cache(), clock)
+    val cache: LocalCache = RoomLocalCache(database.cache(), clock, settings.pack.retention.maxCacheAgeDays)
     val syncEngine =
         SyncEngine(database.outbox(), client, events, clock, { config.value }) { registry.outboxHandlers }
 

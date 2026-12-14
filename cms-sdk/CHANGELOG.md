@@ -48,6 +48,10 @@ versions follow [Semantic Versioning](https://semver.org/). Every change to a pu
   and `record_consent`, all parked until the OpenMRS ID exists. `ConsentSynced` carries the CMS
   consent id; `confirmLinked` then releases the evidence. `reconsentNeeded` covers a new policy
   version and a minor turning 18.
+- Security review (Phase 8): checked against the doc's security table, see docs/security.md.
+  Cached reads now expire per the pack's RetentionPolicy, and
+  `IntelehealthCms.clearCachedData(principal)` clears a patient's cached reads when a visit
+  closes on a shared phone (queued writes are kept).
 - Sample app (Phase 4): shows both modes: principal sign-in with directory, grievances and
   notifications, and gateway-mode assisted consent with the cms-ui screens. Placeholder URLs.
 - Auth and directory (Phase 4): `cms-auth` (one-time-code sign-in on top of core's token store

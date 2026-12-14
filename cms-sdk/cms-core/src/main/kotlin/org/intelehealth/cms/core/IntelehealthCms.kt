@@ -56,6 +56,15 @@ public class IntelehealthCms internal constructor(
     /** Fetches the remote config now; true when a newer verified config was applied. */
     public suspend fun refreshConfig(): Boolean = runtime.refreshConfig()
 
+    /**
+     * Deletes the cached reads kept for [principal] on this phone; queued writes (consents,
+     * withdrawals) are kept so nothing legally relevant is lost. Health-worker apps call this
+     * when a visit closes, so the next patient on a shared phone never sees the last one's data.
+     */
+    public suspend fun clearCachedData(principal: PrincipalId) {
+        runtime.cache.clearPrincipal(principal)
+    }
+
     internal val syncEngine: SyncEngine get() = runtime.syncEngine
 
     public companion object {

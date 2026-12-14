@@ -451,6 +451,7 @@ public abstract interface class org/intelehealth/cms/core/IdGenerator {
 
 public final class org/intelehealth/cms/core/IntelehealthCms {
 	public static final field Companion Lorg/intelehealth/cms/core/IntelehealthCms$Companion;
+	public final fun clearCachedData-mSyT1R4 (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getAuthState ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getConfig ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getEvents ()Lkotlinx/coroutines/flow/SharedFlow;
