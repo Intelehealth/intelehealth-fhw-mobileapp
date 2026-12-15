@@ -23,6 +23,25 @@ class PhysicalExamImageLabelTest {
     }
 
     @Test
+    fun marathiIsKeptAsTyped() {
+        listOf(
+            "डाव्या हातावर सूज",       // vowel signs
+            "क्षयरोग, जखम.",            // joined letters (half-letter sign)
+            "२ सेमी जखम।",             // Marathi digits and full stop
+            "Left हात 2cm"             // mixed with English
+        ).forEach {
+            assertNull(it, filter(it))
+            assertEquals(it, PhysicalExamImageLabel.removeDisallowedChars(it))
+        }
+    }
+
+    @Test
+    fun marathiWithEmojisKeepsOnlyMarathi() {
+        assertEquals("हात सूज", filter("हात😊 सूज❤️").toString())
+        assertEquals("जखम", filter("जखम@#_").toString())
+    }
+
+    @Test
     fun emojisAreRemoved() {
         assertEquals("", filter("😊").toString())
         assertEquals("", filter("❤️").toString())
@@ -60,5 +79,6 @@ class PhysicalExamImageLabelTest {
         assertEquals("Head - Injury", PhysicalExamImageLabel.buildComment("Head - Injury", "😊❤️"))
         assertEquals("Head - Injury", PhysicalExamImageLabel.buildComment("Head - Injury", null))
         assertEquals("Head - Injury | Left arm, 2cm.", PhysicalExamImageLabel.buildComment("Head - Injury", " Left arm, 2cm. "))
+        assertEquals("Head - Injury | डाव्या हातावर सूज", PhysicalExamImageLabel.buildComment("Head - Injury", "डाव्या हातावर सूज😊"))
     }
 }

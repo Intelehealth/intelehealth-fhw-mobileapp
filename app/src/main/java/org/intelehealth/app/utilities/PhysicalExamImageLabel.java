@@ -33,9 +33,10 @@ public final class PhysicalExamImageLabel {
     private PhysicalExamImageLabel() {
     }
 
-    /** User label allows only A–Z, a–z, 0–9, space, comma and dot. */
+    /** User label allows only A–Z, a–z, 0–9, Marathi (Devanagari), space, comma and dot. */
     public static boolean isAllowedUserLabelChar(char c) {
         return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+                || (c >= 0x0900 && c <= 0x097F) // Devanagari, same range as the registration fields
                 || c == ' ' || c == ',' || c == '.';
     }
 
