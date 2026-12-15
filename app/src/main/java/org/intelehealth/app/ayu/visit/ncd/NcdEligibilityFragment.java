@@ -135,6 +135,7 @@ public class NcdEligibilityFragment extends Fragment {
         mAdapter = new QuestionsListingAdapter(mRecyclerView, getActivity(), false, false, null, 0, infoMap, false, new QuestionSelection());
         mRecyclerView.setAdapter(mAdapter);
         mAdapter.setRootNodeIndex(0);
+        mAdapter.setCameraHint(R.string.ncd_upload_medicine_image);
         // A new known-case answer clears the photos taken for the old one
         mAdapter.setOnAnswerTap((question, index) -> {
             if (KNOWN_CASE.equals(question.getId())) clearPhotosIfNotNeeded(question, index);

@@ -1880,6 +1880,7 @@
     <string name="ncd_view_eligibility">View Result</string>
     <string name="ncd_answer_all_questions">Please answer all the questions</string>
     <string name="ncd_add_medicine_photo">Please upload at least one image</string>
+    <string name="ncd_upload_medicine_image">Upload a Prescription / Medicine image from gallery or take a picture</string>
     <string name="ncd_eligible_title">Eligible for NCD screening</string>
     <string name="ncd_eligible_message">The patient can proceed to the CBAC assessment.</string>
     <string name="ncd_continue_to_cbac">Continue to CBAC</string>

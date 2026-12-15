@@ -1634,6 +1634,7 @@
     <string name="ncd_view_eligibility">निकाल पहा</string>
     <string name="ncd_answer_all_questions">कृपया सर्व प्रश्नांची उत्तरे द्या.</string>
     <string name="ncd_add_medicine_photo">कृपया औषधाचा किमान एक फोटो अपलोड करा</string>
+    <string name="ncd_upload_medicine_image">गॅलरीमधून प्रिस्क्रिप्शन / औषधाची प्रतिमा अपलोड करा किंवा चित्र घ्या</string>
     <string name="ncd_eligible_title">NCD तपासणीसाठी पात्र</string>
     <string name="ncd_eligible_message">रुग्ण CBAC मूल्यांकनासाठी पुढे जाऊ शकतो.</string>
     <string name="ncd_continue_to_cbac">CBAC कडे पुढे जा</string>
