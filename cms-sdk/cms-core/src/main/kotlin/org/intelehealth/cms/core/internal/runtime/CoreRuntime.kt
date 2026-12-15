@@ -191,6 +191,10 @@ internal class CoreRuntime(
             override fun <T : Any> capability(type: KClass<T>): T? = registry.capability(type)
 
             override suspend fun eraseModuleData(principal: PrincipalId) = registry.erasePrincipal(principal)
+
+            override suspend fun sendQueued() {
+                syncEngine.drain()
+            }
         }
 
     val registry = ModuleRegistry(ModuleRegistry.discover() + settings.extraModules, deps) { config.value }

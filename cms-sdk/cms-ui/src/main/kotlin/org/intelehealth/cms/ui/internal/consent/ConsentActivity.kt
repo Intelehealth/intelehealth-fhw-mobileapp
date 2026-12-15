@@ -1,10 +1,13 @@
 package org.intelehealth.cms.ui.internal.consent
 
 import android.Manifest
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -34,7 +37,11 @@ internal class ConsentActivity : ComponentActivity() {
 
     private val microphone =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) flow.startRecording() else flow.show(getString(R.string.cms_consent_mic_denied))
+            if (granted) {
+                flow.startRecording()
+            } else {
+                denied(Manifest.permission.RECORD_AUDIO, R.string.cms_consent_mic_denied)
+            }
         }
 
     // A preview bitmap stays in memory; a full-size photo would be written to shared storage first.
@@ -45,8 +52,29 @@ internal class ConsentActivity : ComponentActivity() {
 
     private val camera =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) photo.launch(null) else flow.show(getString(R.string.cms_consent_camera_denied))
+            if (granted) photo.launch(null) else denied(Manifest.permission.CAMERA, R.string.cms_consent_camera_denied)
         }
+
+    /**
+     * Shows why the permission is needed. Once Android stops asking ("don't ask again"), asking
+     * again does nothing, so the health worker is offered the app's settings page instead.
+     */
+    private fun denied(
+        permission: String,
+        reason: Int,
+    ) {
+        flow.show(getString(reason))
+        if (shouldShowRequestPermissionRationale(permission)) return
+        AlertDialog
+            .Builder(this)
+            .setMessage(reason)
+            .setPositiveButton(R.string.cms_consent_open_settings) { _, _ ->
+                startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)),
+                )
+            }.setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

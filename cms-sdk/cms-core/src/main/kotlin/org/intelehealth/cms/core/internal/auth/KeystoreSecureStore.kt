@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.util.Base64
 import org.intelehealth.cms.core.SecureStore
 import java.security.GeneralSecurityException
+import java.security.ProviderException
 
 /**
  * [SecureStore] backed by an AES-256-GCM key that never leaves the Android Keystore.
@@ -26,6 +27,10 @@ internal class KeystoreSecureStore(
         } catch (_: GeneralSecurityException) {
             null
         } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: ProviderException) {
+            // Some Keystore implementations throw this instead of a GeneralSecurityException; it
+            // runs in Application.onCreate, so it must not crash every launch.
             null
         }
     }

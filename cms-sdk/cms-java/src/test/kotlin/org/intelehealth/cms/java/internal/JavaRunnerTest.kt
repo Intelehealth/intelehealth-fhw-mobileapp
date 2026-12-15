@@ -1,6 +1,8 @@
 package org.intelehealth.cms.java.internal
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -9,6 +11,7 @@ import org.intelehealth.cms.core.CmsError
 import org.intelehealth.cms.core.CmsResult
 import org.intelehealth.cms.java.CmsListener
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -35,6 +38,27 @@ class JavaRunnerTest {
             runner.call<Int>({ result = it }) { error("boom") }
 
             assertTrue((result as CmsResult.Failure).error is CmsError.Other)
+        }
+
+    @Test
+    fun aCancellationFromInsideTheCallStillAnswers() =
+        runTest(dispatcher) {
+            var result: CmsResult<Int>? = null
+
+            runner.call({ result = it }) { throw CancellationException("timed out inside the SDK") }
+
+            assertTrue((result as CmsResult.Failure).error is CmsError.Other)
+        }
+
+    @Test
+    fun aCancelledTaskGetsNoCallback() =
+        runTest(dispatcher) {
+            var result: CmsResult<Int>? = null
+
+            val task = runner.call({ result = it }) { awaitCancellation() }
+            task.cancel()
+
+            assertNull(result)
         }
 
     @Test

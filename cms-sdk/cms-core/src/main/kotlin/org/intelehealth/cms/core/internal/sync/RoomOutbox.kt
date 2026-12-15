@@ -69,9 +69,16 @@ internal class RoomOutbox(
                 createdAt = now,
                 updatedAt = now,
             )
-        seqLock.withLock {
-            val outbox = dao()
-            outbox.insert(item.withSeq(outbox.maxSeq() + 1))
+        try {
+            seqLock.withLock {
+                val outbox = dao()
+                outbox.insert(item.withSeq(outbox.maxSeq() + 1))
+            }
+        } catch (
+            @Suppress("TooGenericExceptionCaught") e: RuntimeException,
+        ) {
+            // The database could not be opened or written (e.g. disk full): the caller keeps its data.
+            return CmsResult.Failure(CmsError.Other(0, LOCAL_STORAGE, e))
         }
         if (state == OutboxState.PENDING) scheduler.scheduleSync(immediate = false)
         return CmsResult.Success(OutboxTicket(item.id, toStatus(item)))
@@ -119,6 +126,7 @@ internal class RoomOutbox(
 
     internal companion object {
         const val FIELD_SEPARATOR = ","
+        const val LOCAL_STORAGE = "local_storage"
 
         fun toStatus(item: OutboxEntity): OutboxStatus =
             when (item.state) {

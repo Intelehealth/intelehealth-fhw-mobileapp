@@ -104,10 +104,15 @@ dependencies {
     abdmClientFlavors.each { flavor ->
         add("${flavor}Implementation", project(':features:ondemand:abdm'))
     }
-    // Consent contract is always present; the CMS SDK implementation is added per flavor.
+    // Consent contract is always present; the CMS SDK implementation is added per flavor, debug
+    // builds only until the CMS gateway exists (B20), so a release APK does not ship the SDK.
     implementation project(':features:consent-api')
     consentClientFlavors.each { flavor ->
-        add("${flavor}Implementation", project(':features:ondemand:consent'))
+        ['Dev', 'Staging', 'Production'].each { server ->
+            def name = "${flavor}${server}DebugImplementation"
+            configurations.maybeCreate(name)
+            add(name, project(':features:ondemand:consent'))
+        }
     }
     api project(':fcm')
     api project(':config')

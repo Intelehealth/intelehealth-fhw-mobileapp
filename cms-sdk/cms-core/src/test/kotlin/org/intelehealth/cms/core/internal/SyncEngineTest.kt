@@ -261,13 +261,71 @@ class SyncEngineTest {
     @Test
     fun erasureDiscardsUnsentAndBlanksSentItems() =
         runTest {
-            val sent = enqueue("a")
+            val sent = enqueue("a", binding = Binding("reg-42", emptyList()))
+            outbox.bind("reg-42", PrincipalId("P1"))
             engine(ScriptedClient(emptyMap())).drain()
             val unsent = enqueue("b")
             outbox.clearPrincipal(PrincipalId("P1"))
             assertEquals(OutboxStatus.Discarded, outbox.observe(unsent).first())
             assertEquals(OutboxStatus.Synced, outbox.observe(sent).first())
+            assertTrue(dao.rows.values.all { it.body == "{}" && it.principal == null && it.bindingKey == null })
+        }
+
+    @Test
+    fun anErasureDuringASyncIsNotUndone() =
+        runTest {
+            val first = enqueue("a")
+            val second = enqueue("b")
+            val client =
+                object : CmsFunctionClient {
+                    val sent = mutableListOf<String>()
+
+                    override suspend fun call(
+                        function: CmsFunction,
+                        body: JsonElement,
+                        idempotencyKey: String?,
+                    ): CmsResult<JsonElement> {
+                        sent += body.jsonObject["n"]!!.jsonPrimitive.content
+                        // The patient is erased while their first item is on the wire.
+                        outbox.clearPrincipal(PrincipalId("P1"))
+                        return CmsResult.Success(JsonNull)
+                    }
+                }
+
+            engine(client).drain()
+
+            assertEquals(listOf("a"), client.sent)
+            assertEquals(OutboxStatus.Discarded, outbox.observe(first).first())
+            assertEquals(OutboxStatus.Discarded, outbox.observe(second).first())
             assertTrue(dao.rows.values.all { it.body == "{}" && it.principal == null })
+            assertTrue(events.emitted.none { it is CmsEvent.OutboxItemSynced })
+        }
+
+    @Test
+    fun aServerThatKeepsFailingEndsTheRetries() =
+        runTest {
+            val id = enqueue("a")
+            val engine = engine(ScriptedClient(mapOf("a" to CmsResult.Failure(CmsError.Server(503)))))
+
+            repeat(19) { engine.drain() }
+            assertEquals(OutboxState.PENDING, dao.rows.getValue(id).state)
+            engine.drain()
+
+            assertEquals(OutboxState.FAILED, dao.rows.getValue(id).state)
+        }
+
+    @Test
+    fun beingOfflineRetriesUntilTheItemIsTooOld() =
+        runTest {
+            val id = enqueue("a")
+            val engine = engine(ScriptedClient(mapOf("a" to CmsResult.Failure(CmsError.Network(null)))))
+
+            repeat(25) { engine.drain() }
+            assertEquals(OutboxState.PENDING, dao.rows.getValue(id).state)
+            clock.now += 31L * 24 * 60 * 60 * 1000
+            engine.drain()
+
+            assertEquals(OutboxState.FAILED, dao.rows.getValue(id).state)
         }
 
     @Test

@@ -53,13 +53,19 @@ internal class FakeServices : ConsentServices {
 
     override suspend fun activePolicy(): CmsResult<ActivePolicy> = policyResult
 
+    /** Choice details every new session offers. */
+    var detailOptions: Map<ConsentDetail, List<String>> = emptyMap()
+
     override fun startSession(
         preScreen: PreScreen,
         policy: ActivePolicy,
         patientUuid: String,
     ): ConsentSession {
         val route = DpdpIndia.consentRouting.route(preScreen)
-        return FakeSession("session-${sessions.size + 1}", route, policy).also { sessions += it }
+        return FakeSession("session-${sessions.size + 1}", route, policy).also {
+            it.options = detailOptions
+            sessions += it
+        }
     }
 
     override fun newRecorder(): ClipRecorder = FakeRecorder(nextClip).also { recorder = it }
@@ -119,6 +125,10 @@ class FakeSession(
         noticeRead = true
         return CmsResult.Success(Unit)
     }
+
+    var options: Map<ConsentDetail, List<String>> = emptyMap()
+
+    override fun detailOptions(detail: ConsentDetail): List<String> = options[detail].orEmpty()
 
     override fun setDetail(
         detail: ConsentDetail,

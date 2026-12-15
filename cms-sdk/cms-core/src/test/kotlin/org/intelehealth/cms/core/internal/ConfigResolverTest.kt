@@ -114,4 +114,16 @@ class ConfigResolverTest {
         assertEquals("Offline", config.texts["error.network.en"])
         assertEquals(1, config.certificatePins["cms.example.org"]?.size)
     }
+
+    @Test
+    fun pinsForAnInvalidHostAreDroppedSoNetworkingStillWorks() {
+        val remote =
+            layer(
+                Layer.REMOTE,
+                """{"security":{"certificatePins":{"bad host":["$PIN"],"*.example.org":["$PIN"]}}}""",
+            )
+        val resolution = resolver.resolve(listOf(remote))
+        assertEquals(setOf("*.example.org"), resolution.config.certificatePins.keys)
+        assertEquals(1, resolution.warnings.size)
+    }
 }

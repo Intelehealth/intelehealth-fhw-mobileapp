@@ -6,6 +6,58 @@ versions follow [Semantic Versioning](https://semver.org/). Every change to a pu
 
 ## [Unreleased]
 
+### Fixed (PR review)
+- The local database is rebuilt only when it can never be opened (SQLCipher reports a wrong key,
+  or the key is missing or unreadable on 3 starts in a row). Disk full, I/O errors, a failed
+  migration or a passing Keystore failure no longer wipe queued consents; `Outbox.enqueue`
+  returns a failure instead.
+- A sync already running can no longer undo an erasure or discard: each item is re-read before
+  it is sent, and its outcome is written only while it is still pending.
+- Policy parsing fails closed: a response without `purposes`, with an empty list, or with a
+  purpose missing `required` is refused, and a policy without purposes cannot be accepted.
+- A witnessed gesture is recorded with `consent_mechanism` `WITNESSED_GESTURE` and the witness's
+  name (`witness_name`), not as a spoken affirmation (provisional values, open question B28).
+  `EvidenceInfo` carries the witness name.
+- Erasure first sends queued withdrawals (`CoreDependencies.sendQueued`, new), so a withdrawal
+  made before an erasure request still reaches the CMS; erasure also reaches every installed module,
+  including ones switched off by config.
+- An age mismatch found after binding discards the consent if it was not yet recorded;
+  `AgeCheck.Mismatch.discarded` (new) says whether that happened.
+- The guardian order's issuing body must be one of the pack's lawful authorities (DPDP: court,
+  RPwD designated authority, Local Level Committee); `ConsentSession.detailOptions` (new) lists
+  them and the consent screen shows them as a choice. A parent or lawful guardian must give an
+  ID type and its last digits whenever the pack requires an identity check.
+- A failing item stops retrying: after 20 server errors, or once older than
+  `sync.maxQueueAgeDays`. Being offline alone never gives up early.
+- Certificate pins for an invalid host name are refused by config validation, and skipped by the
+  HTTP client, so one bad entry cannot stop every call.
+- HW app: the consent SDK is bundled in debug builds only until the CMS gateway exists (B20);
+  tapping Accept before the ABHA flag loads reads it directly instead of skipping ABHA.
+- Signed remote config carries `configVersion`; an older version (or none, after one with a
+  version) is refused, so an old signed copy cannot be replayed.
+- "Sync now" no longer cancels a drain that is running (it would resend the item); it still
+  replaces one waiting out its backoff.
+- A Keystore `ProviderException` reads as an unreadable value instead of crashing at start.
+- Erasure also clears the binding key (it holds the session id) of rows already sent.
+- Queueing evidence again after its upload was discarded (a failed accept) makes a new upload,
+  so the retried consent no longer goes out without its audio.
+- Released evidence keeps only a marker (id, kind, time, state): no witness name, object key or
+  hash. `savePhoto` takes JPEG only and removes EXIF (GPS), XMP and comments before storing.
+- A consent with no purpose granted is refused (it was recorded as PARTIAL).
+- `cms-java`: a cancellation from inside a call still answers the callback; only
+  `CmsTask.cancel()` or `close()` ends a call silently.
+- A sync job left from a build that started the SDK stops itself instead of retrying forever.
+- Room stays at 2.6.1: the 2.8 compiler fails under KSP for Kotlin 2.0.0. The app runs the SDK
+  on Room 2.8.4; smoke-test that, and align with the Kotlin upgrade (B33).
+- Consent screen: after a permanently denied camera or microphone permission, the health worker
+  is offered the app's settings page.
+- CI runs on changes to the app's consent wiring and after merging into `development_master`,
+  and compiles the HW app against the SDK when the `GOOGLE_SERVICES_JSON` secret is set.
+- HW app: when ABHA finds an existing patient, the consent moves to them only after the age
+  check; on a mismatch the consent is taken again.
+- Parked: purposes chosen after the recording (B30), screen translations (B31) and keeping an
+  in-progress consent across process death (B32).
+
 ### Fixed (branch review, 15 Dec 2026)
 - Outbox items go out in the order they were queued (new `seq` column, Room migration 1 to 2);
   items queued in the same millisecond could go in random order.

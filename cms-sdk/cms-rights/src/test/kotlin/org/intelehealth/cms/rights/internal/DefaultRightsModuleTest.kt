@@ -44,6 +44,8 @@ class DefaultRightsModuleTest {
             val request = (rights.requestErasure(principal, "  ") as CmsResult.Success).value
 
             assertEquals("ER-1", request.requestId)
+            // The queued withdrawal was offered to the CMS before the queue was cleared.
+            assertEquals(1, deps.queuedSends)
             assertNull(deps.cache.read("rights.list_corrections", principal))
             assertTrue(deps.outbox.items.isEmpty())
             assertEquals(principal, (deps.events.emitted.single() as CmsEvent.PrincipalDataErased).principal)
@@ -63,6 +65,7 @@ class DefaultRightsModuleTest {
             deps.client.answer(erasure, CmsResult.Failure(CmsError.Forbidden))
 
             assertTrue(rights.requestErasure(principal, null) is CmsResult.Failure)
+            assertEquals(0, deps.queuedSends)
             assertTrue(deps.cache.read("k", principal) != null)
             assertTrue(deps.events.emitted.isEmpty())
         }

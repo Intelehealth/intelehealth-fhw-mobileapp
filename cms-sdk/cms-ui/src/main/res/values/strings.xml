@@ -49,6 +49,7 @@
     <string name="cms_consent_record_too_short">The recording is too short. Record again.</string>
     <string name="cms_consent_record_silent">The recording is mostly silent. Record again closer to the speaker.</string>
     <string name="cms_consent_mic_denied">Microphone permission is needed to record consent.</string>
+    <string name="cms_consent_open_settings">Open settings</string>
     <string name="cms_consent_gesture">Patient cannot speak</string>
     <string name="cms_consent_gesture_hint">Name of the witness to the patient\'s gesture</string>
     <string name="cms_consent_gesture_use">Record witnessed gesture</string>
@@ -66,6 +67,9 @@
     <string name="cms_consent_detail_ID_PROOF_LAST_DIGITS">Last 4 characters of the ID</string>
     <string name="cms_consent_detail_VERIFIED_BY">Verified by (health worker)</string>
     <string name="cms_consent_detail_ORDER_ISSUING_BODY">Order issued by</string>
+    <string name="cms_consent_authority_COURT">Court</string>
+    <string name="cms_consent_authority_RPWD_DESIGNATED_AUTHORITY">Designated authority (RPwD Act, 2016)</string>
+    <string name="cms_consent_authority_LOCAL_LEVEL_COMMITTEE">Local Level Committee (National Trust Act, 1999)</string>
     <string name="cms_consent_detail_ORDER_NUMBER">Order number</string>
     <string name="cms_consent_detail_ORDER_DATE">Order date (yyyy-MM-dd)</string>
     <string name="cms_consent_detail_ORDER_SCOPE">Scope of the order</string>

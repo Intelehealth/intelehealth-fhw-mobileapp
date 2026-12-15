@@ -76,6 +76,7 @@ internal class ConsentFlow(
                 route = session.route,
                 languages = services.languages,
                 detailFields = fields.sortedBy(::detailRank),
+                detailOptions = fields.associateWith(session::detailOptions).filterValues { it.isNotEmpty() },
                 requiredDetails = session.route.requiredDetails,
                 needsOrderPhoto = ConsentDetail.ORDER_PHOTO in session.route.requiredDetails,
                 choices = session.choices,

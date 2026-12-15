@@ -8,13 +8,14 @@ import org.intelehealth.cms.core.PurposeId
 
 /**
  * get_active_policy response. Provisional: the response schema is not published yet
- * (open questions B2, B17); unknown fields are ignored.
+ * (open questions B2, B17); unknown fields are ignored. Parsing fails closed: `purposes` and each
+ * purpose's `required` must be present, so a renamed field is an error, not an empty or optional policy.
  */
 @Serializable
 internal class ActivePolicyDto(
     @SerialName("policy_id") val policyId: String,
     @SerialName("policy_version") val policyVersion: String,
-    val purposes: List<PurposeDto> = emptyList(),
+    val purposes: List<PurposeDto>,
 ) {
     fun toModel(): ActivePolicy = ActivePolicy(policyId, policyVersion, purposes.map(PurposeDto::toModel))
 
@@ -33,7 +34,7 @@ internal class PurposeDto(
     @SerialName("purpose_id") val purposeId: String,
     val name: String,
     val description: String? = null,
-    val required: Boolean = false,
+    val required: Boolean,
     @SerialName("data_point_id") val dataPointId: String? = null,
 ) {
     fun toModel(): Purpose = Purpose(PurposeId(purposeId), name, description, required, dataPointId)

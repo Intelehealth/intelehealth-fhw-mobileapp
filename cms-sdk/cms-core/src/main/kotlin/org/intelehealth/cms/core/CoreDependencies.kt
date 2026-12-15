@@ -37,9 +37,13 @@ public interface CoreDependencies {
     @InternalCmsApi
     public fun <T : Any> capability(type: KClass<T>): T?
 
-    /** Runs every enabled module's [CmsModule.onPrincipalErased]. */
+    /** Runs every installed module's [CmsModule.onPrincipalErased], enabled or not. */
     @InternalCmsApi
     public suspend fun eraseModuleData(principal: PrincipalId) {}
+
+    /** Sends what is queued now, waiting for a sync already running. Used before an erasure. */
+    @InternalCmsApi
+    public suspend fun sendQueued() {}
 
     /** Raw HTTP, for calls outside the CMS such as S3 uploads; adds no credentials. */
     @InternalCmsApi

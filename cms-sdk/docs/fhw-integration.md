@@ -52,6 +52,5 @@ reworked with the real integration, not fixed in the test wiring.
 | `ConsentPluginImpl.reconsentNeeded`, `ConsentLinkStore` | Re-consent data lives only on this phone (lost after reinstall, or for patients from another phone); entries are never removed. |
 | `PatientDetailActivity2.startVisitAfterConsentCheck` | If re-consent is needed but the consent screen can't load offline, the visit cannot start. Needs a product decision. |
 | `ConsentIntegration.noticeTexts` | Notice texts are read once at app start; a config that arrives later is not used until restart. |
-| `PersonalConsentActivity.abhaSectionActive` | The ABHA flag loads asynchronously; after process death the ABHA choice can be skipped. |
 
 SDK findings from the same review are SDK defects, not part of this list.

@@ -2,6 +2,7 @@ public abstract class org/intelehealth/cms/consent/api/AgeCheck {
 }
 
 public final class org/intelehealth/cms/consent/api/AgeCheck$Mismatch : org/intelehealth/cms/consent/api/AgeCheck {
+	public final fun getDiscarded ()Z
 	public final fun getEnteredAge ()I
 	public final fun getRoute ()Lorg/intelehealth/cms/jurisdiction/ConsentRoute;
 }
@@ -38,6 +39,7 @@ public abstract interface class org/intelehealth/cms/consent/api/ConsentSession 
 	public abstract fun attachOrderPhoto (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun bindPatient (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun checkAge (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun detailOptions-F8ULOEo (Ljava/lang/String;)Ljava/util/List;
 	public abstract fun discard (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getChoices ()Ljava/util/Map;
 	public abstract fun getDetails ()Ljava/util/Map;

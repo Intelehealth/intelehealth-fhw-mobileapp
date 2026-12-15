@@ -18,6 +18,7 @@ import org.intelehealth.cms.core.CmsFunction
 import org.intelehealth.cms.core.CmsJson
 import org.intelehealth.cms.core.CmsResult
 import org.intelehealth.cms.core.CoreDependencies
+import org.intelehealth.cms.core.EvidenceInfo
 import org.intelehealth.cms.core.EvidencePort
 import org.intelehealth.cms.core.ModuleId
 import org.intelehealth.cms.core.PrincipalId
@@ -75,8 +76,8 @@ internal class DefaultConsentModule(
                 .firstOrNull { it.id == record.routeId }
                 ?: return refused("unknown route ${record.routeId}")
         if (!deps.pack.consentRouting.isConsistentWithAge(route, enteredAge)) {
-            val discarded = discardSession(sessionId) as? CmsResult.Failure
-            return discarded ?: CmsResult.Success(AgeCheck.Mismatch(enteredAge, route))
+            val discarded = discardSession(sessionId) is CmsResult.Success
+            return CmsResult.Success(AgeCheck.Mismatch(enteredAge, route, discarded))
         }
         store.update(sessionId) { it.ageAtConsent = enteredAge }
         return CmsResult.Success(AgeCheck.Ok)
@@ -166,7 +167,12 @@ internal class DefaultConsentModule(
         val keys = mutableMapOf<String, String>()
         val failure =
             queueEvidence(evidence, patientUuid, bindingKey, keys)
-                ?: deps.queueRecords(payloads, sessionId, bindingKey, deps.acceptedConsent(answers, keys))
+                ?: deps.queueRecords(
+                    payloads,
+                    sessionId,
+                    bindingKey,
+                    deps.acceptedConsent(answers, keys, gesture(answers)),
+                )
         if (failure != null) {
             deps.outbox.discard(bindingKey)
             return failure
@@ -176,6 +182,12 @@ internal class DefaultConsentModule(
         store.save(SessionRecord(sessionId, answers.route.id, policyVersion, evidence, now, ageAtConsent))
         return CmsResult.Success(ConsentReceipt(sessionId, now, keys.toMap()))
     }
+
+    /** The session's evidence when it is a witnessed gesture, with the witness's name. */
+    private suspend fun gesture(answers: Answers): EvidenceInfo? =
+        answers.evidenceId
+            ?.let { port?.describeEvidence(it) }
+            ?.takeIf { it.kind == EvidenceInfo.WITNESSED_GESTURE }
 
     /** Uploads go first, so their object keys can go into the consent records. */
     private suspend fun queueEvidence(
@@ -235,6 +247,7 @@ private suspend fun CoreDependencies.enqueue(
 private fun CoreDependencies.acceptedConsent(
     answers: Answers,
     keys: Map<String, String>,
+    gesture: EvidenceInfo?,
 ) = AcceptedConsent(
     route = answers.route,
     policy = answers.policy,
@@ -246,4 +259,6 @@ private fun CoreDependencies.acceptedConsent(
     audioEvidenceId = answers.evidenceId,
     orderPhotoId = answers.orderPhotoId,
     acceptedAtMillis = clock.nowMillis(),
+    witnessed = gesture != null,
+    witnessName = gesture?.witnessName,
 )

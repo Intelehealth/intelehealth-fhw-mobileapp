@@ -17,6 +17,8 @@ activityCompose = "1.9.0"
 lifecycle = "2.8.3"
 junit = "4.13.2"
 ksp = "2.0.0-1.0.24"
+# The host app resolves Room 2.8.4 at runtime (config/build.gradle). The 2.8 compiler fails under
+# KSP for Kotlin 2.0.0 (needs a newer kotlinx-serialization); align with the Kotlin upgrade (B33).
 room = "2.6.1"
 sqlcipher = "4.6.1"
 androidxSqlite = "2.4.0"

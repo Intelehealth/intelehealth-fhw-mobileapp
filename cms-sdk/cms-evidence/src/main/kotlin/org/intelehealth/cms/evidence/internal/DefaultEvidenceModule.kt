@@ -1,5 +1,6 @@
 package org.intelehealth.cms.evidence.internal
 
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.intelehealth.cms.core.Binding
@@ -11,6 +12,7 @@ import org.intelehealth.cms.core.EvidencePort
 import org.intelehealth.cms.core.EvidenceUploadStep
 import org.intelehealth.cms.core.FieldProblem
 import org.intelehealth.cms.core.ModuleId
+import org.intelehealth.cms.core.OutboxStatus
 import org.intelehealth.cms.core.PrincipalId
 import org.intelehealth.cms.core.map
 import org.intelehealth.cms.evidence.api.AudioRecorder
@@ -63,20 +65,22 @@ internal class DefaultEvidenceModule(
         bytes: ByteArray,
         mimeType: String,
     ): CmsResult<Evidence> {
-        if (!mimeType.startsWith("image/")) return invalid("mimeType", "must be an image type")
+        if (mimeType != JPEG) return invalid("mimeType", "must be $JPEG")
         if (bytes.size > deps.config.value.maxAttachmentBytes) return CmsResult.Failure(CmsError.AttachmentTooLarge)
-        val hash = Sha256(bytes)
+        // A host-supplied photo may carry GPS and camera details; only the picture is kept.
+        val photo = JpegMetadata.strip(bytes) ?: return invalid("bytes", "is not a readable JPEG")
+        val hash = Sha256(photo)
         val meta =
             EvidenceMeta(
                 id = deps.ids.newId(),
                 kind = EvidenceKind.ORDER_PHOTO.value,
-                mimeType = mimeType,
+                mimeType = JPEG,
                 sha256Hex = hash.hex,
                 sha256Base64 = hash.base64,
-                sizeBytes = bytes.size.toLong(),
+                sizeBytes = photo.size.toLong(),
                 createdAtMillis = deps.clock.nowMillis(),
             )
-        store.create(meta, bytes)
+        store.create(meta, photo)
         return CmsResult.Success(meta.toEvidence())
     }
 
@@ -113,9 +117,23 @@ internal class DefaultEvidenceModule(
     ): CmsResult<QueuedUpload> {
         val meta = store.meta(id) ?: return CmsResult.Failure(CmsError.NotFound)
         if (!meta.hasFile) return refused("a witnessed gesture has nothing to upload")
-        val queued = meta.objectKey?.let { key -> meta.ticketId?.let { QueuedUpload(key, it) } }
+        val queued =
+            meta.objectKey?.let { key ->
+                meta.ticketId?.takeIf { stillQueued(it) }?.let { QueuedUpload(key, it) }
+            }
         return queued?.let { CmsResult.Success(it) } ?: enqueue(meta, patientUuid, principal, binding)
     }
+
+    /**
+     * Whether an earlier upload ticket still stands. When accepting failed after the upload was
+     * queued, the consent discarded it; queueing again must make a new one, or the retried consent
+     * goes out and the audio never does.
+     */
+    private suspend fun stillQueued(ticketId: String): Boolean =
+        when (deps.outbox.observe(ticketId).first()) {
+            OutboxStatus.Discarded, is OutboxStatus.Failed -> false
+            else -> true
+        }
 
     override suspend fun confirmLinked(id: String): CmsResult<Unit> =
         if (store.update(id) { it.linked = true } == null) {
@@ -129,7 +147,7 @@ internal class DefaultEvidenceModule(
     }
 
     override suspend fun describeEvidence(id: String): EvidenceInfo? =
-        store.meta(id)?.let { EvidenceInfo(it.id, it.kind, it.hasFile) }
+        store.meta(id)?.let { EvidenceInfo(it.id, it.kind, it.hasFile, it.witnessName) }
 
     override suspend fun queueEvidenceUpload(
         id: String,
@@ -185,6 +203,8 @@ internal class DefaultEvidenceModule(
         }
     }
 }
+
+private const val JPEG = "image/jpeg"
 
 private fun <T> refused(reason: String): CmsResult<T> = CmsResult.Failure(CmsError.PolicyViolation(reason))
 

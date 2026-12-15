@@ -123,7 +123,9 @@ internal class SyncEngine(
         private val blocked = mutableSetOf<String?>()
         private val failedBindings = mutableSetOf<String>()
 
-        suspend fun handle(item: OutboxEntity) {
+        suspend fun handle(snapshot: OutboxEntity) {
+            // Re-read: an erasure or discard since the pass began must not be sent.
+            val item = dao().stillPending(snapshot.id) ?: return
             when {
                 item.principal in blocked -> Unit
                 item.bindingKey != null && item.bindingKey in failedBindings ->
@@ -195,9 +197,9 @@ internal class SyncEngine(
                 markSynced(item, function)
                 Outcome.SENT
             }
-            error.isRetryable || error is CmsError.Unauthenticated || error is CmsError.LockedOut -> {
+            error.waitsAndRetries() && !givesUp(item, error) -> {
                 lastError.value = error
-                dao().update(item.copy(attempts = item.attempts + 1, updatedAt = clock.nowMillis()))
+                dao().finishSend(item.id, OutboxState.PENDING, item.errorKey, item.errorStatus, clock.nowMillis())
                 Outcome.RETRY
             }
             else -> {
@@ -206,21 +208,31 @@ internal class SyncEngine(
             }
         }
 
+    private fun CmsError.waitsAndRetries(): Boolean =
+        isRetryable || this is CmsError.Unauthenticated || this is CmsError.LockedOut
+
+    /**
+     * A retry ends in FAILED, so it stops holding back the principal's later items, once the item
+     * is older than sync.maxQueueAgeDays, or the server answered 5xx on [MAX_SERVER_ATTEMPTS] tries.
+     * Being offline alone never gives up early: a consent may wait days for a connection.
+     */
+    private fun givesUp(
+        item: OutboxEntity,
+        error: CmsError,
+    ): Boolean {
+        val tooOld = clock.nowMillis() - item.createdAt > config().maxQueueAgeDays * MILLIS_PER_DAY
+        val serverKeepsFailing = error is CmsError.Server && item.attempts + 1 >= MAX_SERVER_ATTEMPTS
+        return tooOld || serverKeepsFailing
+    }
+
     private suspend fun markFailed(
         item: OutboxEntity,
         error: CmsError,
     ) {
         lastError.value = error
         val (key, status) = ErrorMapper.toStored(error)
-        dao().update(
-            item.copy(
-                state = OutboxState.FAILED,
-                attempts = item.attempts + 1,
-                errorKey = key,
-                errorStatus = status,
-                updatedAt = clock.nowMillis(),
-            ),
-        )
+        // 0 rows: erased or discarded during the send; it stays that way and nothing is announced.
+        if (dao().finishSend(item.id, OutboxState.FAILED, key, status, clock.nowMillis()) == 0) return
         events.emit(CmsEvent.OutboxItemFailed(item.id, item.function(), error))
     }
 
@@ -229,8 +241,8 @@ internal class SyncEngine(
         function: CmsFunction,
     ) {
         val now = clock.nowMillis()
-        dao().update(item.copy(state = OutboxState.SYNCED, attempts = item.attempts + 1, updatedAt = now))
         lastSuccess.value = now
+        if (dao().finishSend(item.id, OutboxState.SYNCED, null, null, now) == 0) return
         events.emit(CmsEvent.OutboxItemSynced(item.id, function))
     }
 
@@ -241,6 +253,9 @@ internal class SyncEngine(
     private companion object {
         /** Passes per drain; bounds a drain while writes keep arriving. */
         const val MAX_PASSES = 5
+
+        /** Tries the server answered 5xx; WorkManager backs off further between each. */
+        const val MAX_SERVER_ATTEMPTS = 20
         const val DEPENDENT_FAILED = "an earlier item queued with it failed"
         const val UNEXPECTED = "unexpected"
     }

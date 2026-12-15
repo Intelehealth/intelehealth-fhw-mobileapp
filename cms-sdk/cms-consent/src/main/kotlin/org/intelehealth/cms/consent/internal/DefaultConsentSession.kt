@@ -69,13 +69,16 @@ internal class DefaultConsentSession(
             }
         }
 
+    override fun detailOptions(detail: ConsentDetail): List<String> =
+        DetailRules.options(detail, deps.pack.substituteConsent)
+
     override fun setDetail(
         detail: ConsentDetail,
         value: String,
     ): CmsResult<Unit> {
         val trimmed = value.trim()
         val allowed = route.requiredDetails + route.optionalDetails - ConsentDetail.ORDER_PHOTO
-        val problem = DetailRules.problem(detail, trimmed, deps.pack.substituteConsent.idProofDigitsStored)
+        val problem = DetailRules.problem(detail, trimmed, deps.pack.substituteConsent)
         return when {
             !isCollecting -> notCollecting()
             detail !in allowed -> refused("${detail.value} is not asked on route ${route.id}")
@@ -150,11 +153,10 @@ internal class DefaultConsentSession(
         return result
     }
 
-    /** On a mismatch the session is discarded, as the workflow requires. */
+    /** On a mismatch the session is discarded, as the workflow requires, bound or not. */
     override suspend fun checkAge(enteredAge: Int): AgeCheck {
         if (!deps.pack.consentRouting.isConsistentWithAge(route, enteredAge)) {
-            discard()
-            return AgeCheck.Mismatch(enteredAge, route)
+            return AgeCheck.Mismatch(enteredAge, route, discarded = discard() is CmsResult.Success)
         }
         ageAtConsent = enteredAge
         if (state == SessionState.ACCEPTED) module.checkAge(id, enteredAge)
@@ -171,16 +173,18 @@ internal class DefaultConsentSession(
     }
 
     override suspend fun discard(): CmsResult<Unit> {
-        if (state == SessionState.BOUND) return refused("consent was already sent; use withdrawal instead")
         val result =
             when (state) {
-                SessionState.ACCEPTED -> module.discardSession(id)
+                // The module refuses once the CMS has recorded the consent; bound but unsent is fine.
+                SessionState.ACCEPTED, SessionState.BOUND -> module.discardSession(id)
                 SessionState.COLLECTING -> {
                     listOfNotNull(evidenceId, orderPhotoId).forEach { port?.discardEvidence(it) }
                     ok
                 }
                 else -> ok
             }
+        // A refused discard changes nothing, so the session still says what is queued.
+        if (result is CmsResult.Failure) return result
         answers.clear()
         detailValues.clear()
         evidenceId = null

@@ -40,6 +40,13 @@ public class TestCoreDependencies(
     public val capabilities: MutableMap<KClass<*>, Any> = mutableMapOf()
 
     override fun <T : Any> capability(type: KClass<T>): T? = capabilities[type]?.let(type::safeCast)
+
+    /** How often [sendQueued] ran, e.g. before an erasure. */
+    public var queuedSends: Int = 0
+
+    override suspend fun sendQueued() {
+        queuedSends++
+    }
 }
 
 public class TestClock(

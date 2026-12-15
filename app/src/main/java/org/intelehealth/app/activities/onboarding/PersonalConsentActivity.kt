@@ -14,6 +14,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.intelehealth.abdm.api.AbdmFlow
 import org.intelehealth.abdm.api.AbdmFlowResult
 import org.intelehealth.abdm.api.AbdmNavigation
@@ -24,6 +29,7 @@ import org.intelehealth.app.activities.patientDetailActivity.PatientDetailActivi
 import org.intelehealth.app.app.AppConstants
 import org.intelehealth.app.app.IntelehealthApplication
 import org.intelehealth.app.consent.ConsentIntegration
+import org.intelehealth.consent.api.AgeResult
 import org.intelehealth.consent.api.ConsentOutcome
 import org.intelehealth.app.database.dao.ImagesPushDAO
 import org.intelehealth.app.database.dao.SyncDAO
@@ -48,10 +54,11 @@ class PersonalConsentActivity : AppCompatActivity(), WebViewStatus, AbhaChoiceCa
     private var sessionManager: SessionManager? = null
     private var loadingDialog: AlertDialog? = null
 
-    /** Server config flag `abha_section`; ABHA is offered only when this is on AND the module is bundled. */
-    // TEMP: loaded asynchronously; after process death the consent result can arrive
-    // before it loads, so the ABHA choice may be skipped.
-    private var abhaSectionActive = false
+    /**
+     * Server config flag `abha_section`; ABHA is offered only when this is on AND the module is
+     * bundled. Null until Room delivers it; [abhaSection] reads it directly if Accept comes first.
+     */
+    private var abhaSectionActive: Boolean? = null
 
     /** The new patient's UUID when audio consent (CMS SDK) is used; registration uses the same one. */
     private var consentPatientUuid: String? = null
@@ -140,30 +147,60 @@ class PersonalConsentActivity : AppCompatActivity(), WebViewStatus, AbhaChoiceCa
 
             if (result.syncRequired) SyncUtils.syncOnServer()
 
-            when (result.navigation) {
+            val existing = result.patientUuid
+            val next = when (result.navigation) {
                 AbdmNavigation.PATIENT_REGISTRATION -> {
                     val intent = Intent(context, PatientRegistrationActivity::class.java)
                     intent.putExtra(AbdmFlowResult.EXTRA, result)
-                    val existing = result.patientUuid
                     if (existing != null) {
                         intent.putExtra(BundleKeys.PATIENT_UUID, existing)
-                        ConsentIntegration.moveConsent(consentPatientUuid, existing)
                     } else {
                         consentPatientUuid?.let { intent.putExtra(PatientRegistrationActivity.NEW_PATIENT_UUID, it) }
                     }
-                    startActivity(intent)
+                    intent
                 }
 
-                AbdmNavigation.PATIENT_DETAILS -> {
-                    ConsentIntegration.moveConsent(consentPatientUuid, result.patientUuid)
-                    val intent = Intent(context, PatientDetailActivity2::class.java)
-                    intent.putExtra("patientUuid", result.patientUuid)
-                    startActivity(intent)
-                }
+                AbdmNavigation.PATIENT_DETAILS ->
+                    Intent(context, PatientDetailActivity2::class.java).putExtra("patientUuid", existing)
             }
 
-            finish()
+            if (existing == null) {
+                startActivity(next)
+                finish()
+                return@registerForActivityResult
+            }
+            // ABHA found an existing patient: the consent moves to them, after the same age check
+            // registration does. Registration opens in edit mode, which does not check it again.
+            ConsentIntegration.moveConsent(consentPatientUuid, existing) { age ->
+                if (isFinishing || isDestroyed) return@moveConsent
+                if (age == AgeResult.OK) {
+                    startActivity(next)
+                    finish()
+                } else {
+                    showAgeMismatch()
+                }
+            }
         }
+
+    /**
+     * The consent was discarded because the existing patient's age does not fit its route. It is
+     * taken again from the start; ABHA then finds the same patient and the age is checked again.
+     */
+    private fun showAgeMismatch() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.consent_age_mismatch_title)
+            .setMessage(R.string.consent_age_mismatch_message)
+            .setCancelable(false)
+            .setPositiveButton(R.string.consent_take_again) { _, _ -> takeConsentAgain() }
+            .show()
+    }
+
+    private fun takeConsentAgain() {
+        val launcher = consentLauncher ?: return finish()
+        val uuid = ConsentIntegration.newPatientUuid()
+        consentPatientUuid = uuid
+        launcher.launch(uuid)
+    }
 
     fun declineCon(view: View?) {
         setResult(AppConstants.PERSONAL_CONSENT_DECLINE)
@@ -171,13 +208,24 @@ class PersonalConsentActivity : AppCompatActivity(), WebViewStatus, AbhaChoiceCa
     }
 
     fun acceptCon(view: View?) {
-        val plugin = AbdmPlugins.plugin
-        if (plugin != null && AbdmPlugins.isEnabled(abhaSectionActive)) {
-            plugin.showAbhaChoice(this, this)
-        } else {
-            onContinueWithoutAbha()
+        lifecycleScope.launch {
+            val plugin = AbdmPlugins.plugin
+            if (plugin != null && AbdmPlugins.isEnabled(abhaSection())) {
+                plugin.showAbhaChoice(this@PersonalConsentActivity, this@PersonalConsentActivity)
+            } else {
+                onContinueWithoutAbha()
+            }
         }
     }
+
+    /** The `abha_section` flag, read now if the live value has not arrived yet (e.g. a fast tap). */
+    private suspend fun abhaSection(): Boolean =
+        abhaSectionActive ?: withContext(Dispatchers.IO) {
+            runCatching {
+                ConfigDatabase.getInstance(this@PersonalConsentActivity).featureActiveStatusDao()
+                    .getRecord().activeStatusAbha == true
+            }.getOrDefault(false)
+        }.also { abhaSectionActive = it }
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(setLocale(newBase))

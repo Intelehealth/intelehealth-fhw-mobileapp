@@ -28,6 +28,9 @@ internal class KeySpec(
 
 internal object ConfigKeys {
     const val SCHEMA_VERSION = "schemaVersion"
+
+    /** Signed remote config only: a number that must not go down, so an old signed copy cannot be replayed. */
+    const val CONFIG_VERSION = "configVersion"
     const val MODULES_ENABLED = "modules.enabled"
     const val LANGUAGES_ALLOWED = "languages.allowed"
     const val LANGUAGES_DEFAULT = "languages.default"
@@ -51,6 +54,10 @@ internal object ConfigKeys {
     private val PACK_AND_CONFIG = setOf(Layer.PACK, Layer.BUNDLED, Layer.REMOTE)
     private val UI_LAYERS = setOf(Layer.BUNDLED, Layer.REMOTE, Layer.HOST)
     private val PIN = Regex("^sha256/[A-Za-z0-9+/]{43}=$")
+
+    /** A host name as OkHttp's CertificatePinner takes it, optionally with a * or ** wildcard label. */
+    private val HOST =
+        Regex("^(\\*\\*?\\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", RegexOption.IGNORE_CASE)
 
     private val exact: Map<String, KeySpec> =
         mapOf(
@@ -111,17 +118,23 @@ internal object ConfigKeys {
             LOCKOUT_FALLBACK_SECONDS to KeySpec(ValueType.INT, DEFAULT_AND_CONFIG, ::positive),
         )
 
-    private val pinSpec =
+    /** Pins for one host; a bad host name would make OkHttp refuse every connection. */
+    private fun pinSpec(host: String) =
         KeySpec(ValueType.STRING_LIST, CONFIG_LAYERS) { value, _ ->
-            "pins must look like sha256/<base64>".takeIf { value.strings().any { !PIN.matches(it) } }
+            when {
+                !HOST.matches(host) -> "\"$host\" is not a host name (e.g. api.example.org or *.example.org)"
+                value.strings().any { !PIN.matches(it) } -> "pins must look like sha256/<base64>"
+                else -> null
+            }
         }
+
     private val textSpec = KeySpec(ValueType.STRING, CONFIG_LAYERS)
     private val uiSpec = KeySpec(ValueType.STRING, UI_LAYERS)
 
     fun specFor(key: String): KeySpec? =
         exact[key]
             ?: when {
-                key.startsWith(PIN_PREFIX) -> pinSpec
+                key.startsWith(PIN_PREFIX) -> pinSpec(key.removePrefix(PIN_PREFIX))
                 TEXT_PREFIXES.any(key::startsWith) -> textSpec
                 key.startsWith(UI_PREFIX) -> uiSpec
                 else -> null

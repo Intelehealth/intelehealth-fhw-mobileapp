@@ -43,6 +43,8 @@ internal class OutboxEntity(
     fun copy(
         body: String = this.body,
         principal: String? = this.principal,
+        bindingKey: String? = this.bindingKey,
+        bindingFields: String? = this.bindingFields,
         state: String = this.state,
         attempts: Int = this.attempts,
         errorKey: String? = this.errorKey,

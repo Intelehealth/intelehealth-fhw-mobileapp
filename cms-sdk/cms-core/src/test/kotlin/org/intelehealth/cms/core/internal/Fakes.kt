@@ -124,6 +124,28 @@ internal class MemoryOutboxDao : OutboxDao {
             .filter { it.state == OutboxState.PENDING }
             .sortedWith(compareBy({ it.seq }, { it.createdAt }, { it.id }))
 
+    override suspend fun stillPending(id: String): OutboxEntity? = rows[id]?.takeIf { it.state == OutboxState.PENDING }
+
+    override suspend fun finishSend(
+        id: String,
+        state: String,
+        errorKey: String?,
+        errorStatus: Int?,
+        now: Long,
+    ): Int {
+        val row = rows[id]?.takeIf { it.state == OutboxState.PENDING } ?: return 0
+        rows[id] =
+            row.copy(
+                state = state,
+                attempts = row.attempts + 1,
+                errorKey = errorKey,
+                errorStatus = errorStatus,
+                updatedAt = now,
+            )
+        tick.value++
+        return 1
+    }
+
     override suspend fun parked(key: String): List<OutboxEntity> =
         rows.values.filter { it.bindingKey == key && it.state == OutboxState.PARKED }
 
@@ -148,7 +170,7 @@ internal class MemoryOutboxDao : OutboxDao {
         discard(now) { it.principal == principal }
         rows.values
             .filter { it.principal == principal }
-            .forEach { rows[it.id] = it.copy(body = "{}", principal = null) }
+            .forEach { rows[it.id] = it.copy(body = "{}", principal = null, bindingKey = null, bindingFields = null) }
         tick.value++
     }
 

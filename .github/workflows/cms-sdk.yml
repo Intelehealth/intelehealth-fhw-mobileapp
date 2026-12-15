@@ -1,15 +1,28 @@
 name: CMS SDK
 
-# Runs only when the SDK (or this workflow) changes.
+# Runs when the SDK, the app's consent wiring or this workflow changes: on pull requests, and
+# after merging into the branches pull requests target. Keep the two path lists the same.
 on:
   pull_request:
     paths:
       - "cms-sdk/**"
+      - "features/consent-api/**"
+      - "features/ondemand/consent/**"
+      - "app/src/main/java/org/intelehealth/app/consent/**"
+      - "app/src/main/java/org/intelehealth/app/activities/onboarding/PersonalConsentActivity.kt"
+      - "app/build.gradle"
+      - "app/whitelabel.gradle"
       - ".github/workflows/cms-sdk.yml"
   push:
-    branches: [master-2.0]
+    branches: [master-2.0, development_master]
     paths:
       - "cms-sdk/**"
+      - "features/consent-api/**"
+      - "features/ondemand/consent/**"
+      - "app/src/main/java/org/intelehealth/app/consent/**"
+      - "app/src/main/java/org/intelehealth/app/activities/onboarding/PersonalConsentActivity.kt"
+      - "app/build.gradle"
+      - "app/whitelabel.gradle"
       - ".github/workflows/cms-sdk.yml"
 
 concurrency:
@@ -76,3 +89,38 @@ jobs:
           path: |
             cms-sdk/**/build/reports/
           retention-days: 7
+
+  # The SDK's own checks never build the app, so this compiles the HW app (ida, debug: the build
+  # that bundles the consent SDK) against it. The app needs google-services.json, which is not in
+  # the repository: add it as the GOOGLE_SERVICES_JSON secret, or this job only warns.
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: google-services.json from secrets
+        id: firebase
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::warning::The GOOGLE_SERVICES_JSON secret is not set, so the app was not compiled."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Compile the HW app with the consent SDK
+        if: steps.firebase.outputs.ready == 'true'
+        run: ./gradlew :app:compileIdaDevDebugKotlin --console=plain

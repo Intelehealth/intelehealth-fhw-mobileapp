@@ -24,13 +24,18 @@ internal abstract class CmsDatabase : RoomDatabase() {
         private const val NAME = "org.intelehealth.cms.db"
         private const val KEY_DB = "store.dbKey"
         private const val TAG = "IntelehealthCms"
+        private const val STATE_PREFS = "org.intelehealth.cms.db.state"
+        private const val KEY_FAILURES = "keyFailures"
+        private const val MAX_KEY_FAILURES = 3
 
         /**
          * Room on SQLCipher; the database key is random and kept in the [SecureStore].
          *
-         * A database that cannot be opened with the stored key (the key was lost, e.g. after a
-         * restore to another phone) is replaced by an empty one instead of failing on every
-         * launch. Its queued writes are lost; evidence files in the vault are not.
+         * The database is replaced by an empty one only when it can never be opened again: SQLCipher
+         * says the key is wrong, or the key is gone (missing, or unreadable on [MAX_KEY_FAILURES]
+         * starts in a row, e.g. after a restore to another phone). Its queued writes are then lost;
+         * evidence files in the vault are not. Any other error (disk full, I/O, a failed
+         * migration) is thrown and the data kept, so the next start can try again.
          */
         fun open(
             context: Context,
@@ -42,14 +47,12 @@ internal abstract class CmsDatabase : RoomDatabase() {
                 // SQLCipher checks the key only on first access; do it now, not in a sync later.
                 db.openHelper.writableDatabase
                 db
-            } catch (e: IllegalStateException) {
-                // Room's own errors (e.g. a missing migration): a bug, never a reason to wipe data.
-                throw e
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: RuntimeException,
             ) {
                 db.close()
-                Log.w(TAG, "Local CMS database could not be opened (${e::class.java.simpleName}); starting a new one")
+                if (!e.isWrongKey()) throw e
+                Log.w(TAG, "Local CMS database key does not match; starting a new database")
                 context.deleteDatabase(NAME)
                 build(context, newKey(secureStore))
             }
@@ -67,20 +70,38 @@ internal abstract class CmsDatabase : RoomDatabase() {
 
         /**
          * The stored key, read twice in case the Keystore is briefly unavailable. Never replaced
-         * while it is still readable: a new key would make the existing database unreadable.
+         * while it may still come back: an unreadable key fails this start and keeps the data,
+         * up to [MAX_KEY_FAILURES] starts in a row.
          */
         private fun databaseKey(
             context: Context,
             store: SecureStore,
         ): ByteArray {
-            (store.get(KEY_DB) ?: store.get(KEY_DB))?.let { return Base64.decode(it, Base64.NO_WRAP) }
-            if (store.contains(KEY_DB) || context.getDatabasePath(NAME).exists()) {
-                // The key is gone, so the database can never be opened again.
-                Log.w(TAG, "Local CMS database key unavailable; starting a new database")
+            val failures = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+            (store.get(KEY_DB) ?: store.get(KEY_DB))?.let {
+                failures.edit().remove(KEY_FAILURES).apply()
+                return Base64.decode(it, Base64.NO_WRAP)
+            }
+            val exists = context.getDatabasePath(NAME).exists()
+            val count = failures.getInt(KEY_FAILURES, 0) + 1
+            if (exists && store.contains(KEY_DB) && count < MAX_KEY_FAILURES) {
+                failures.edit().putInt(KEY_FAILURES, count).apply()
+                error("Local CMS database key unreadable ($count); kept for the next start")
+            }
+            if (exists) {
+                Log.w(TAG, "Local CMS database key lost; starting a new database")
                 context.deleteDatabase(NAME)
             }
+            failures.edit().remove(KEY_FAILURES).apply()
             return newKey(store)
         }
+
+        /** SQLCipher's "file is not a database" (SQLITE_NOTADB): the key does not match. */
+        private fun Throwable.isWrongKey(): Boolean =
+            generateSequence(this) { it.cause }.any {
+                it.javaClass.simpleName == "SQLiteNotADatabaseException" ||
+                    it.message?.contains("file is not a database", ignoreCase = true) == true
+            }
 
         private fun newKey(store: SecureStore): ByteArray {
             val key = ByteArray(DB_KEY_BYTES).also(SecureRandom()::nextBytes)

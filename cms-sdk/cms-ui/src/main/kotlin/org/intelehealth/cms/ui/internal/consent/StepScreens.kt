@@ -4,11 +4,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -59,12 +63,46 @@ internal fun DetailsStep(
     }
 }
 
+/** A detail with a fixed set of values, e.g. who issued the guardianship order. */
+@Composable
+private fun OptionField(
+    state: FlowState,
+    detail: ConsentDetail,
+    options: List<String>,
+    flow: ConsentFlow,
+) {
+    val value = state.details[detail].orEmpty()
+    val required = detail in state.requiredDetails
+    Column(Modifier.fillMaxWidth().selectableGroup()) {
+        Text(detailLabel(detail) + if (required) " *" else "", style = MaterialTheme.typography.bodyLarge)
+        options.forEach { option ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .selectable(selected = option == value, role = Role.RadioButton) {
+                            flow.editDetail(detail, option)
+                        },
+            ) {
+                RadioButton(selected = option == value, onClick = null)
+                Text(optionLabel(option))
+            }
+        }
+        if (detail in state.detailErrors) {
+            Text(stringResource(R.string.cms_consent_required), color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
 @Composable
 private fun DetailField(
     state: FlowState,
     detail: ConsentDetail,
     flow: ConsentFlow,
 ) {
+    val options = state.detailOptions[detail]
+    if (options != null) return OptionField(state, detail, options, flow)
     val value = state.details[detail].orEmpty()
     val error = detail in state.detailErrors
     val required = detail in state.requiredDetails

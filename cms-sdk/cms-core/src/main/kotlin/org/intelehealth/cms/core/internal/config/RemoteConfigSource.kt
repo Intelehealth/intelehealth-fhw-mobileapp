@@ -4,6 +4,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import okio.ByteString.Companion.decodeBase64
 import org.intelehealth.cms.core.Clock
 import org.intelehealth.cms.core.HttpEngine
@@ -22,6 +24,10 @@ private val SUCCESS = 200..299
  * The signature (SHA256withECDSA) covers the exact bytes of "config", so no JSON
  * canonicalisation is needed. The last good copy is kept on disk and used until a
  * newer one verifies. Open question B6: who hosts and signs it.
+ *
+ * Replay: the signed config carries "configVersion" (a whole number). A fetched config whose
+ * version is below the one already accepted is refused, so an older, validly signed copy served
+ * again (e.g. by a proxy) cannot roll back pins or limits. A config without it counts as 0.
  */
 internal class RemoteConfigSource(
     private val remote: RemoteConfig,
@@ -43,7 +49,7 @@ internal class RemoteConfigSource(
     /** Fetches and verifies; returns true when a new config was accepted. */
     suspend fun refresh(): Boolean {
         val body = fetch() ?: return false
-        val layer = verifiedLayer(body) ?: return false
+        val layer = verifiedLayer(body)?.takeIf { version(it) >= (current?.let(::version) ?: 0L) } ?: return false
         writeCache(body)
         fetchedAt = clock.nowMillis()
         current = layer
@@ -101,6 +107,9 @@ internal class RemoteConfigSource(
         } catch (_: ClassCastException) {
             null
         }
+
+    private fun version(layer: ConfigLayer): Long =
+        (layer.values[ConfigKeys.CONFIG_VERSION] as? JsonPrimitive)?.longOrNull ?: 0L
 
     @Serializable
     private class Envelope(

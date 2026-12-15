@@ -149,6 +149,19 @@ class ConsentFlowTest {
         }
 
     @Test
+    fun theGuardianOrderIssuerIsOfferedAsAChoice() =
+        test { flow ->
+            services.detailOptions = mapOf(ConsentDetail.ORDER_ISSUING_BODY to listOf("COURT"))
+            flow.answer(Question.UNDER_18, false)
+            flow.answer(Question.NEEDS_SUPPORT, true)
+            flow.answer(Question.CAN_DECIDE_WITH_SUPPORT, false)
+            flow.answer(Question.HAS_LAWFUL_GUARDIAN, true)
+            flow.confirmPreScreen()
+
+            assertEquals(mapOf(ConsentDetail.ORDER_ISSUING_BODY to listOf("COURT")), flow.state.value.detailOptions)
+        }
+
+    @Test
     fun backOnNoValidConsentReportsNoValidConsent() =
         test { flow ->
             flow.answer(Question.UNDER_18, false)

@@ -8,6 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.intelehealth.cms.core.CmsError
@@ -48,7 +49,9 @@ internal class JavaRunner(
                     try {
                         block()
                     } catch (e: CancellationException) {
-                        throw e
+                        // Only CmsTask.cancel() or close() ends the call silently. A cancellation from
+                        // inside the call (e.g. a timeout) still answers, or the Java caller waits forever.
+                        if (isActive) CmsResult.Failure(CmsError.Other(0, null, e)) else throw e
                     } catch (
                         @Suppress("TooGenericExceptionCaught") e: Exception,
                     ) {

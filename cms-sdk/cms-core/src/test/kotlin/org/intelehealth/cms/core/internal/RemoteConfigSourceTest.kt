@@ -48,6 +48,23 @@ class RemoteConfigSourceTest {
         )
 
     @Test
+    fun anOlderSignedConfigCannotBeReplayed() =
+        runTest {
+            val source = source()
+            http.reply(200, envelope("""{"configVersion":5,"evidence":{"minClipSeconds":20}}"""))
+            assertTrue(source.refresh())
+
+            http.reply(200, envelope("""{"configVersion":4,"evidence":{"minClipSeconds":5}}"""))
+            assertFalse(source.refresh())
+            http.reply(200, envelope("""{"evidence":{"minClipSeconds":5}}"""))
+            assertFalse(source.refresh())
+            assertEquals("20", source.current!!.values["evidence.minClipSeconds"].toString())
+
+            http.reply(200, envelope("""{"configVersion":6,"evidence":{"minClipSeconds":25}}"""))
+            assertTrue(source.refresh())
+        }
+
+    @Test
     fun acceptsSignedConfigAndCachesIt() =
         runTest {
             val config = """{"evidence":{"minClipSeconds":20}}"""

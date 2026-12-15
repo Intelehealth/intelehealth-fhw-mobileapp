@@ -78,7 +78,7 @@ internal class ConfigResolver(
             return
         }
         layer.values.forEach { (key, value) ->
-            if (key == ConfigKeys.SCHEMA_VERSION) return@forEach
+            if (key == ConfigKeys.SCHEMA_VERSION || key == ConfigKeys.CONFIG_VERSION) return@forEach
             val reason = refusal(layer.layer, key, value)
             if (reason == null) merged[key] = value else warnings += "${layer.layer}: $key $reason; ignored"
         }

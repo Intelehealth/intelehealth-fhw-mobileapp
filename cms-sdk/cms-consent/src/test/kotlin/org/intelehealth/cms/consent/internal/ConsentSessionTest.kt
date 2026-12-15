@@ -10,10 +10,12 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.intelehealth.cms.consent.api.AgeCheck
 import org.intelehealth.cms.consent.api.ConsentSession
 import org.intelehealth.cms.consent.api.SessionState
+import org.intelehealth.cms.core.ActivePolicy
 import org.intelehealth.cms.core.CmsError
 import org.intelehealth.cms.core.CmsResult
 import org.intelehealth.cms.core.EvidenceInfo
 import org.intelehealth.cms.core.EvidencePort
+import org.intelehealth.cms.core.Purpose
 import org.intelehealth.cms.jurisdiction.ConsentDetail
 import org.intelehealth.cms.jurisdiction.LanguageCode
 import org.intelehealth.cms.jurisdiction.PreScreen
@@ -58,6 +60,36 @@ class ConsentSessionTest {
         assertEquals(mapOf(TREATMENT to false, RESEARCH to false), session.choices)
         assertEquals(SessionState.COLLECTING, session.state)
     }
+
+    @Test
+    fun aConsentWithNothingGrantedIsNotRecorded() =
+        runTest {
+            val optional = Purpose(RESEARCH, "Research", null, required = false, dataPointId = null)
+            val policy = ActivePolicy(policyId = "policy-1", version = "3", purposes = listOf(optional))
+            val session = module.startAssistedSession(PreScreen(under18 = false), policy, "uuid-1")
+            session.selectLanguage(LanguageCode("te"))
+            session.markNoticeRead()
+            session.attachEvidence(port.add("clip-1"))
+            session.setChoice(RESEARCH, granted = false)
+
+            assertTrue((session.accept() as CmsResult.Failure).error is CmsError.PolicyViolation)
+            assertTrue(deps.outbox.items.isEmpty())
+        }
+
+    @Test
+    fun aPolicyWithoutPurposesCannotBeAccepted() =
+        runTest {
+            val empty = ActivePolicy(policyId = "policy-1", version = "3", purposes = emptyList())
+            val session = module.startAssistedSession(PreScreen(under18 = false), empty, "uuid-1")
+            session.selectLanguage(LanguageCode("te"))
+            session.markNoticeRead()
+            session.attachEvidence(port.add("clip-1"))
+
+            val result = session.accept()
+
+            assertTrue((result as CmsResult.Failure).error is CmsError.PolicyViolation)
+            assertTrue(deps.outbox.items.isEmpty())
+        }
 
     @Test
     fun refusesWhenARequiredPurposeIsOffAndQueuesNothing() =
@@ -173,6 +205,21 @@ class ConsentSessionTest {
         }
 
     @Test
+    fun onlyALawfulAuthorityCanHaveIssuedTheGuardianshipOrder() {
+        val guardian =
+            PreScreen(under18 = false, needsSupport = true, canDecideWithSupport = false, hasLawfulGuardian = true)
+        val session = module.startAssistedSession(guardian, policy(), "uuid-4")
+
+        assertEquals(
+            listOf("COURT", "RPWD_DESIGNATED_AUTHORITY", "LOCAL_LEVEL_COMMITTEE"),
+            session.detailOptions(ConsentDetail.ORDER_ISSUING_BODY),
+        )
+        assertTrue(session.detailOptions(ConsentDetail.NAME).isEmpty())
+        assertTrue(session.setDetail(ConsentDetail.ORDER_ISSUING_BODY, "Village panchayat") is CmsResult.Failure)
+        assertTrue(session.setDetail(ConsentDetail.ORDER_ISSUING_BODY, "COURT") is CmsResult.Success)
+    }
+
+    @Test
     fun bindingFillsTheOpenmrsIdIntoEveryParkedRecord() =
         runTest {
             val session = minor()
@@ -193,7 +240,8 @@ class ConsentSessionTest {
                     .body
                     .text("user_id"),
             )
-            assertTrue(session.discard() is CmsResult.Failure)
+            // Bound but not yet recorded by the CMS: it can still be discarded.
+            assertTrue(session.discard() is CmsResult.Success)
         }
 
     @Test
@@ -209,6 +257,35 @@ class ConsentSessionTest {
             assertEquals(listOf("clip-1"), port.discarded)
             assertEquals(SessionState.DISCARDED, session.state)
             assertTrue(deps.vault.files.isEmpty())
+        }
+
+    @Test
+    fun anAgeMismatchAfterBindingDiscardsTheUnsentConsent() =
+        runTest {
+            val session = adult().readyToAccept()
+            session.accept()
+            session.bindPatient("10045-6")
+
+            val check = session.checkAge(12)
+
+            assertTrue((check as AgeCheck.Mismatch).discarded)
+            assertTrue(deps.outbox.items.isEmpty())
+            assertEquals(SessionState.DISCARDED, session.state)
+        }
+
+    @Test
+    fun anAgeMismatchOnARecordedConsentSaysItWasNotDiscarded() =
+        runTest {
+            val session = adult().readyToAccept()
+            session.accept()
+            session.bindPatient("10045-6")
+            SessionStore(deps.vault).update(session.id) { it.consentId = "CN-1" }
+
+            val check = session.checkAge(12)
+
+            assertFalse((check as AgeCheck.Mismatch).discarded)
+            assertEquals(SessionState.BOUND, session.state)
+            assertTrue(session.discard() is CmsResult.Failure)
         }
 
     @Test

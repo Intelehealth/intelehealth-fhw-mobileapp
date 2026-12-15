@@ -31,6 +31,8 @@ public class EvidenceInfo(
     public val id: String,
     public val kind: String,
     public val hasFile: Boolean,
+    /** Who saw a [WITNESSED_GESTURE]; null for other kinds. */
+    public val witnessName: String? = null,
 ) {
     public companion object {
         public const val AUDIO: String = "consent-audio"

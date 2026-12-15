@@ -1,6 +1,7 @@
 package org.intelehealth.cms.consent.internal
 
 import org.intelehealth.cms.jurisdiction.ConsentDetail
+import org.intelehealth.cms.jurisdiction.SubstituteConsentPolicy
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -14,7 +15,31 @@ internal object DetailRules {
     private val ID_DIGITS = Regex("^[A-Za-z0-9]+$")
     private val DATE = Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
+    /** The only values [detail] may take; empty when it is free text. */
+    fun options(
+        detail: ConsentDetail,
+        policy: SubstituteConsentPolicy,
+    ): List<String> =
+        when (detail) {
+            // DPDP Rule 11: only these bodies can appoint a lawful guardian of an adult.
+            ConsentDetail.ORDER_ISSUING_BODY -> policy.lawfulGuardianAuthorities.map { it.value }
+            else -> emptyList()
+        }
+
     fun problem(
+        detail: ConsentDetail,
+        value: String,
+        policy: SubstituteConsentPolicy,
+    ): String? {
+        val idDigitsStored = policy.idProofDigitsStored
+        val options = options(detail, policy)
+        return when {
+            options.isNotEmpty() -> "must be one of ${options.joinToString()}".takeUnless { value in options }
+            else -> textProblem(detail, value, idDigitsStored)
+        }
+    }
+
+    private fun textProblem(
         detail: ConsentDetail,
         value: String,
         idDigitsStored: Int,

@@ -2,6 +2,7 @@ package org.intelehealth.cms.core.internal
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import org.intelehealth.cms.core.AuthManager
@@ -15,6 +16,7 @@ import org.intelehealth.cms.core.HttpEngine
 import org.intelehealth.cms.core.LocalCache
 import org.intelehealth.cms.core.ModuleId
 import org.intelehealth.cms.core.Outbox
+import org.intelehealth.cms.core.PrincipalId
 import org.intelehealth.cms.core.ResolvedConfig
 import org.intelehealth.cms.core.internal.config.ConfigLayer
 import org.intelehealth.cms.core.internal.config.ConfigResolver
@@ -113,6 +115,28 @@ class ModuleRegistryTest {
     fun refusesDuplicateIds() {
         ModuleRegistry(listOf(alpha, alpha), noDeps) { config(null) }
     }
+
+    @Test
+    fun erasureReachesModulesConfigSwitchedOff() =
+        runTest {
+            val erased = mutableListOf<PrincipalId>()
+            val holder =
+                Factory(ModuleId("beta"), Beta::class) {
+                    object : Beta {
+                        override val id = ModuleId("beta")
+
+                        override suspend fun onPrincipalErased(principal: PrincipalId) {
+                            erased += principal
+                        }
+                    }
+                }
+            val registry = ModuleRegistry(listOf(alpha, holder), noDeps) { config(listOf("alpha")) }
+
+            registry.erasePrincipal(PrincipalId("10045-6"))
+
+            assertEquals(listOf(PrincipalId("10045-6")), erased)
+            assertNull(registry.get(Beta::class))
+        }
 
     @Test
     fun threadsAskingAtOnceGetOneInstance() {

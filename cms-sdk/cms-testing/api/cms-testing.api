@@ -160,8 +160,11 @@ public final class org/intelehealth/cms/testing/TestCoreDependencies : org/intel
 	public synthetic fun getOutbox ()Lorg/intelehealth/cms/core/Outbox;
 	public fun getOutbox ()Lorg/intelehealth/cms/testing/RecordingOutbox;
 	public fun getPack ()Lorg/intelehealth/cms/jurisdiction/JurisdictionPack;
+	public final fun getQueuedSends ()I
 	public final fun getTestClock ()Lorg/intelehealth/cms/testing/TestClock;
 	public synthetic fun getVault ()Lorg/intelehealth/cms/core/FileVault;
 	public fun getVault ()Lorg/intelehealth/cms/testing/MemoryFileVault;
+	public fun sendQueued (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun setQueuedSends (I)V
 }
 

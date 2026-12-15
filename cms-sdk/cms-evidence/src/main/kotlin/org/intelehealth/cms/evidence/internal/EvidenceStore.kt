@@ -39,6 +39,16 @@ internal class EvidenceMeta(
                 else -> EvidenceState.STORED
             }
 
+    /** What is kept once the evidence is uploaded and linked. */
+    fun released(): EvidenceMeta =
+        EvidenceMeta(
+            id = id,
+            kind = kind,
+            createdAtMillis = createdAtMillis,
+            uploaded = uploaded,
+            linked = linked,
+        )
+
     fun toEvidence(): Evidence =
         Evidence(
             id = id,
@@ -82,7 +92,11 @@ internal class EvidenceStore(
 
     suspend fun data(id: String): ByteArray? = vault.read(dataName(id))
 
-    /** Applies [change] to the stored metadata; deletes the file once it is no longer needed. */
+    /**
+     * Applies [change] to the stored metadata. Once released, the file is deleted and only a
+     * marker is kept (id, kind, time, state): no witness name, object key (it holds the patient
+     * UUID) or hash stays on the phone.
+     */
     suspend fun update(
         id: String,
         change: (EvidenceMeta) -> Unit,
@@ -90,9 +104,10 @@ internal class EvidenceStore(
         lock.withLock {
             val meta = readMeta(id) ?: return@withLock null
             change(meta)
-            if (meta.state == EvidenceState.RELEASED) vault.delete(dataName(id))
-            writeMeta(meta)
-            meta
+            val kept = if (meta.state == EvidenceState.RELEASED) meta.released() else meta
+            if (kept !== meta) vault.delete(dataName(id))
+            writeMeta(kept)
+            kept
         }
 
     suspend fun delete(id: String) =

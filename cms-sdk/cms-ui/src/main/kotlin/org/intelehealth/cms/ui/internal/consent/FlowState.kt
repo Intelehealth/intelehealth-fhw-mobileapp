@@ -102,6 +102,8 @@ internal data class FlowState(
     val detailFields: List<ConsentDetail> = emptyList(),
     val requiredDetails: Set<ConsentDetail> = emptySet(),
     val details: Map<ConsentDetail, String> = emptyMap(),
+    /** Details that are a choice, with their allowed values (e.g. the guardian order's issuing body). */
+    val detailOptions: Map<ConsentDetail, List<String>> = emptyMap(),
     val detailErrors: Set<ConsentDetail> = emptySet(),
     val needsOrderPhoto: Boolean = false,
     val orderPhotoTaken: Boolean = false,

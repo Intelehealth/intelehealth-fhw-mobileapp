@@ -25,6 +25,8 @@ fun policy(): ActivePolicy =
     )
 
 /** Stands in for cms-evidence: keeps evidence in memory and records what consent asked of it. */
+const val WITNESS = "Asha Devi"
+
 class FakeEvidencePort : EvidencePort {
     val evidence = mutableMapOf<String, String>()
     val queued = mutableListOf<Pair<String, Binding?>>()
@@ -40,7 +42,10 @@ class FakeEvidencePort : EvidencePort {
     }
 
     override suspend fun describeEvidence(id: String): EvidenceInfo? =
-        evidence[id]?.let { EvidenceInfo(id, it, hasFile = it != EvidenceInfo.WITNESSED_GESTURE) }
+        evidence[id]?.let {
+            val gesture = it == EvidenceInfo.WITNESSED_GESTURE
+            EvidenceInfo(id, it, hasFile = !gesture, witnessName = if (gesture) WITNESS else null)
+        }
 
     override suspend fun queueEvidenceUpload(
         id: String,

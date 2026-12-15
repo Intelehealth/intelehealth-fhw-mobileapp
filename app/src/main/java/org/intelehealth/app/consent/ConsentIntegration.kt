@@ -20,6 +20,8 @@ import org.intelehealth.consent.api.ConsentOutcome
 import org.intelehealth.consent.api.ConsentPlugin
 import org.intelehealth.consent.api.ConsentPlugins
 import org.intelehealth.consent.api.ReconsentResult
+import org.joda.time.LocalDate
+import org.joda.time.Years
 import java.util.UUID
 
 /**
@@ -35,6 +37,7 @@ import java.util.UUID
  */
 object ConsentIntegration {
     private const val TAG = "ConsentIntegration"
+    private const val DATE_LENGTH = 10 // yyyy-MM-dd
 
     /** Languages the app has a personal data consent text for in config.json. */
     private val NOTICE_LANGUAGES = listOf("en", "hi")
@@ -116,16 +119,43 @@ object ConsentIntegration {
 
     /**
      * Consent was taken under [fromUuid] but the patient record is [toUuid] (ABHA found an
-     * existing patient). If that patient already has an OpenMRS ID, the consent is released now.
+     * existing patient). The route was chosen before the age was known, so the existing patient's
+     * age is checked first, as registration does. On a match, a patient that already has an
+     * OpenMRS ID gets the consent released now. On a mismatch the consent is discarded and the
+     * caller must take it again.
      */
     @JvmStatic
-    fun moveConsent(fromUuid: String?, toUuid: String?) {
-        val plugin = plugin ?: return
-        if (fromUuid.isNullOrBlank() || toUuid.isNullOrBlank()) return
+    fun moveConsent(fromUuid: String?, toUuid: String?, callback: ConsentCallback<AgeResult>) {
+        val plugin = plugin
+        if (plugin == null || fromUuid.isNullOrBlank() || toUuid.isNullOrBlank()) {
+            callback.onResult(AgeResult.OK)
+            return
+        }
         plugin.moveConsent(fromUuid, toUuid)
-        val openmrsId = runCatching { PatientsDAO().getOpenmrsId(toUuid) }.getOrNull()
-        onOpenmrsIdAssigned(toUuid, openmrsId)
+        val age = ageYears(toUuid)
+        if (age == null) {
+            Log.w(TAG, "Moved consent not age-checked: no date of birth")
+            callback.onResult(AgeResult.OK)
+            return
+        }
+        plugin.checkAge(toUuid, age) { result ->
+            if (result == AgeResult.OK) {
+                val openmrsId = runCatching { PatientsDAO().getOpenmrsId(toUuid) }.getOrNull()
+                onOpenmrsIdAssigned(toUuid, openmrsId)
+            }
+            callback.onResult(result)
+        }
     }
+
+    /** Whole years from the patient's stored date of birth (yyyy-MM-dd), or null if unknown. */
+    private fun ageYears(patientUuid: String): Int? =
+        runCatching {
+            val db = IntelehealthApplication.inteleHealthDatabaseHelper.readableDatabase
+            db.rawQuery("SELECT date_of_birth FROM tbl_patient WHERE uuid = ? COLLATE NOCASE", arrayOf(patientUuid))
+                .use { if (it.moveToFirst()) it.getString(0) else null }
+                ?.take(DATE_LENGTH)
+                ?.let { Years.yearsBetween(LocalDate.parse(it), LocalDate.now()).years }
+        }.getOrNull()
 
     // TEMP: read once at app start; a config that arrives later (e.g. first login) is not
     // picked up until the app restarts.

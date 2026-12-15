@@ -22,6 +22,26 @@ internal interface OutboxDao {
     @Query("SELECT * FROM outbox WHERE state = 'PENDING' ORDER BY seq, created_at, id")
     suspend fun pending(): List<OutboxEntity>
 
+    /** The row as it is now, if it is still waiting to be sent (not discarded or erased meanwhile). */
+    @Query("SELECT * FROM outbox WHERE id = :id AND state = 'PENDING'")
+    suspend fun stillPending(id: String): OutboxEntity?
+
+    /**
+     * Records a send's outcome, only if the row is still pending: an erasure or discard made
+     * during the send wins. Returns 0 when it did.
+     */
+    @Query(
+        "UPDATE outbox SET state = :state, attempts = attempts + 1, error_key = :errorKey, " +
+            "error_status = :errorStatus, updated_at = :now WHERE id = :id AND state = 'PENDING'",
+    )
+    suspend fun finishSend(
+        id: String,
+        state: String,
+        errorKey: String?,
+        errorStatus: Int?,
+        now: Long,
+    ): Int
+
     @Query("SELECT * FROM outbox WHERE binding_key = :key AND state = 'PARKED'")
     suspend fun parked(key: String): List<OutboxEntity>
 
@@ -49,7 +69,7 @@ internal interface OutboxDao {
         "UPDATE outbox SET " +
             "updated_at = CASE WHEN state IN ('PARKED', 'PENDING', 'FAILED') THEN :now ELSE updated_at END, " +
             "state = CASE WHEN state IN ('PARKED', 'PENDING', 'FAILED') THEN 'DISCARDED' ELSE state END, " +
-            "body = '{}', binding_fields = NULL, principal = NULL " +
+            "body = '{}', binding_fields = NULL, binding_key = NULL, principal = NULL " +
             "WHERE principal = :principal",
     )
     suspend fun eraseForPrincipal(

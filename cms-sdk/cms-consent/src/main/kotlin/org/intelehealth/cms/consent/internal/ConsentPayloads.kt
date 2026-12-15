@@ -34,6 +34,9 @@ internal class AcceptedConsent(
     val audioEvidenceId: String?,
     val orderPhotoId: String?,
     val acceptedAtMillis: Long,
+    /** The evidence is a witnessed gesture, not a recording; [witnessName] saw it. */
+    val witnessed: Boolean = false,
+    val witnessName: String? = null,
 )
 
 /** Builds the record_consent and record_parent_consent bodies (field mapping, arch doc p.15). */
@@ -55,8 +58,10 @@ internal class ConsentPayloads(
                     timestampUpdated = iso(choice?.atMillis ?: consent.acceptedAtMillis),
                 )
             }
+        // A gesture is not a spoken affirmation, whatever the route's usual mechanism is.
+        val mechanism = if (consent.witnessed) WITNESSED_GESTURE else consent.route.consentMechanism
         return RecordConsentRequest(
-            consentMechanism = requireNotNull(consent.route.consentMechanism),
+            consentMechanism = requireNotNull(mechanism),
             consentStatusGeneral = if (entries.all { it.consentGranted }) GRANTED else PARTIAL,
             dataPointConsents = entries,
             jurisdiction = consent.jurisdiction,
@@ -64,6 +69,7 @@ internal class ConsentPayloads(
             policyId = consent.policy.policyId,
             policyVersion = consent.policy.version,
             timestamp = iso(consent.acceptedAtMillis),
+            witnessName = consent.witnessName,
         )
     }
 
@@ -76,6 +82,7 @@ internal class ConsentPayloads(
                     .forEach { (detail, value) -> put(detail.value.lowercase(), JsonPrimitive(value)) }
                 consent.evidenceKeys[consent.audioEvidenceId]?.let { put("audio_object_key", JsonPrimitive(it)) }
                 consent.evidenceKeys[consent.orderPhotoId]?.let { put("order_photo_object_key", JsonPrimitive(it)) }
+                consent.witnessName?.let { put("witness_name", JsonPrimitive(it)) }
             }
         return RecordParentConsentRequest(
             guardianPrincipalId = consent.details.getValue(ConsentDetail.NAME),
@@ -90,6 +97,9 @@ internal class ConsentPayloads(
         const val DENIED = "DENIED"
         const val PARTIAL = "PARTIAL"
         const val KYC_PROVIDER = "KYC_PROVIDER"
+
+        /** Provisional (open question B28): the CMS value for a witnessed gesture. */
+        const val WITNESSED_GESTURE = "WITNESSED_GESTURE"
 
         /** Sent in their own fields, or as an object key instead of an evidence id. */
         val NOT_IN_PROOF = setOf(ConsentDetail.NAME, ConsentDetail.VERIFIED_BY, ConsentDetail.ORDER_PHOTO)

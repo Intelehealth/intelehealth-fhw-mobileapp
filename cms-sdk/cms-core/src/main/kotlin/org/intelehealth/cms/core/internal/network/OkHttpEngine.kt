@@ -1,5 +1,6 @@
 package org.intelehealth.cms.core.internal.network
 
+import android.util.Log
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -113,13 +114,24 @@ internal class OkHttpEngine(
         }
 
     private companion object {
+        const val TAG = "IntelehealthCms"
         val JSON = "application/json; charset=utf-8".toMediaType()
 
+        /**
+         * One bad entry (config validation should already have dropped it) is skipped and logged,
+         * so it cannot make every connection fail until an app update.
+         */
         @Suppress("SpreadOperator") // runs once per engine, on a handful of pins
-        fun pinner(pins: Map<String, Set<String>>): CertificatePinner =
-            CertificatePinner
-                .Builder()
-                .apply { pins.forEach { (host, hostPins) -> add(host, *hostPins.toTypedArray()) } }
-                .build()
+        fun pinner(pins: Map<String, Set<String>>): CertificatePinner {
+            val builder = CertificatePinner.Builder()
+            pins.forEach { (host, hostPins) ->
+                try {
+                    builder.add(host, *hostPins.toTypedArray())
+                } catch (_: IllegalArgumentException) {
+                    Log.w(TAG, "Certificate pins for an invalid host were skipped")
+                }
+            }
+            return builder.build()
+        }
     }
 }

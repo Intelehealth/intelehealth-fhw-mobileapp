@@ -6,6 +6,7 @@ import org.intelehealth.cms.core.PurposeId
 import org.intelehealth.cms.jurisdiction.ConsentDetail
 import org.intelehealth.cms.jurisdiction.ConsentRoute
 import org.intelehealth.cms.jurisdiction.JurisdictionPack
+import org.intelehealth.cms.jurisdiction.Speaker
 
 /** What a session holds when [DefaultConsentSession.accept] is called. */
 internal class Answers(
@@ -21,6 +22,9 @@ internal class Answers(
 
 /** Every rule [DefaultConsentSession.accept] checks, in the order the health worker meets them. */
 internal object AcceptRules {
+    private val SUBSTITUTES = setOf(Speaker.PARENT_OR_GUARDIAN, Speaker.LAWFUL_GUARDIAN)
+    private val ID_CHECK = listOf(ConsentDetail.ID_PROOF_TYPE, ConsentDetail.ID_PROOF_LAST_DIGITS)
+
     fun check(
         answers: Answers,
         pack: JurisdictionPack,
@@ -28,10 +32,13 @@ internal object AcceptRules {
     ): CmsResult.Failure? =
         when {
             !answers.route.canConsent -> refused("route ${answers.route.id} cannot give consent")
+            // Fail closed: a policy without purposes would be recorded as GRANTED with nothing in it.
+            answers.policy.purposes.isEmpty() -> refused("the policy has no purposes")
             answers.language == null -> invalid("language", "select the notice language")
             pack.consentCapture.noticeBeforeCapture && !answers.noticeRead -> refused("the notice was not read")
             else ->
                 missingDetail(answers)
+                    ?: missingIdentityCheck(answers, pack)
                     ?: orderDates(answers, today)
                     ?: missingEvidence(answers, pack)
                     ?: missingPurpose(answers)
@@ -49,6 +56,19 @@ internal object AcceptRules {
             else -> null
         }
     }
+
+    /**
+     * When the pack requires it (DPDP: yes), whoever consents for someone else must show an ID,
+     * even on a route that forgot to ask for one.
+     */
+    private fun missingIdentityCheck(
+        answers: Answers,
+        pack: JurisdictionPack,
+    ): CmsResult.Failure? =
+        ID_CHECK
+            .firstOrNull { answers.details[it].isNullOrBlank() }
+            ?.takeIf { answers.route.speaker in SUBSTITUTES && pack.substituteConsent.identityCheckRequired }
+            ?.let { invalid(it.value, "the substitute's ID must be checked") }
 
     /** Dates are yyyy-MM-dd ([DetailRules.isDate]), so they compare correctly as text. */
     private fun orderDates(
@@ -76,9 +96,17 @@ internal object AcceptRules {
             null
         }
 
+    /**
+     * Required purposes must be granted, and at least one purpose must be: with nothing granted
+     * there is no consent to record (it would go out as PARTIAL); the health worker records a
+     * refusal instead.
+     */
     private fun missingPurpose(answers: Answers): CmsResult.Failure? {
         val off = answers.policy.purposes.filter { it.required && answers.choices[it.id]?.granted != true }
-        if (off.isEmpty()) return null
-        return refused("required purposes not granted: ${off.joinToString { it.id.value }}")
+        return when {
+            off.isNotEmpty() -> refused("required purposes not granted: ${off.joinToString { it.id.value }}")
+            answers.choices.values.none { it.granted } -> refused("no purpose was granted; record a refusal instead")
+            else -> null
+        }
     }
 }

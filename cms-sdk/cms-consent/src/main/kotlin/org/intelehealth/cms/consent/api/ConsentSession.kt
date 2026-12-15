@@ -12,6 +12,7 @@ import org.intelehealth.cms.jurisdiction.LanguageCode
  * memory and [discard] leaves no record. Check [ConsentRoute.canConsent] first: on the
  * no-valid-consent route the health worker guides the patient to a facility.
  */
+@Suppress("TooManyFunctions") // one step of the consent flow per function; splitting would break the API
 public interface ConsentSession {
     public val id: String
     public val route: ConsentRoute
@@ -29,6 +30,12 @@ public interface ConsentSession {
 
     /** The notice was read in full in the selected language. Recording starts after this. */
     public fun markNoticeRead(): CmsResult<Unit>
+
+    /**
+     * The values [detail] may take, e.g. the authorities that can appoint a lawful guardian;
+     * empty when it is free text. Show these as a choice; [setDetail] refuses anything else.
+     */
+    public fun detailOptions(detail: ConsentDetail): List<String>
 
     /**
      * A detail the route asks for, e.g. the parent's name or the ID's last four characters. A blank
@@ -61,7 +68,10 @@ public interface ConsentSession {
 
     public suspend fun bindPatient(openmrsId: String): CmsResult<Int>
 
-    /** Wipes the answers and evidence (and queued items, if accepted but not bound). */
+    /**
+     * Wipes the answers, evidence and queued items. Refused (and nothing changes) once the CMS has
+     * recorded the consent: withdraw it instead.
+     */
     public suspend fun discard(): CmsResult<Unit>
 }
 
@@ -88,10 +98,14 @@ public class ConsentReceipt internal constructor(
 public sealed class AgeCheck {
     public object Ok : AgeCheck()
 
-    /** The entered age contradicts the pre-screen: block the save and restart consent. */
+    /**
+     * The entered age contradicts the pre-screen: block the save and restart consent. [discarded]
+     * is false when the CMS has already recorded this consent: it can then only be withdrawn.
+     */
     public class Mismatch internal constructor(
         public val enteredAge: Int,
         public val route: ConsentRoute,
+        public val discarded: Boolean = true,
     ) : AgeCheck()
 }
 

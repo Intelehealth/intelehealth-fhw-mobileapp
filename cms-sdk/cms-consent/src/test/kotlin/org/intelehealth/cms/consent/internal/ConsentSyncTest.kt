@@ -4,6 +4,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonPrimitive
 import org.intelehealth.cms.consent.api.AgeCheck
 import org.intelehealth.cms.consent.api.ConsentSynced
 import org.intelehealth.cms.consent.api.ReconsentReason
@@ -144,12 +145,20 @@ class ConsentSyncTest {
 
             assertTrue(receipt is CmsResult.Success)
             assertTrue(port.queued.isEmpty())
-            assertEquals(
-                ConsentSteps.RECORD,
-                deps.outbox.items
-                    .single()
-                    .function,
-            )
+            val item = deps.outbox.items.single()
+            assertEquals(ConsentSteps.RECORD, item.function)
+            // Recorded as what happened, with who saw it, not as a spoken affirmation.
+            assertEquals("WITNESSED_GESTURE", item.body["consent_mechanism"]!!.jsonPrimitive.content)
+            assertEquals(WITNESS, item.body["witness_name"]!!.jsonPrimitive.content)
+        }
+
+    @Test
+    fun aRecordedClipKeepsTheRoutesMechanismAndHasNoWitness() =
+        runTest {
+            val body = boundConsent()
+
+            assertEquals("VOICE_AFFIRMATION", body["consent_mechanism"]!!.jsonPrimitive.content)
+            assertFalse("witness_name" in body)
         }
 
     @Test

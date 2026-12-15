@@ -76,8 +76,12 @@ class DefaultEvidenceModuleTest {
             val tooBig = ByteArray((deps.config.value.maxAttachmentBytes + 1).toInt())
             val big = module.savePhoto(tooBig, "image/jpeg")
             assertTrue((big as CmsResult.Failure).error is CmsError.AttachmentTooLarge)
-            val photo = (module.savePhoto(ByteArray(10) { 7 }, "image/jpeg") as CmsResult.Success).value
+            assertTrue(module.savePhoto(ByteArray(10) { 7 }, "image/jpeg") is CmsResult.Failure)
+            assertTrue(module.savePhoto(JpegMetadataTest.withGps(), "image/png") is CmsResult.Failure)
+            val photo = (module.savePhoto(JpegMetadataTest.withGps(), "image/jpeg") as CmsResult.Success).value
             assertEquals(EvidenceKind.ORDER_PHOTO, photo.kind)
+            val stored = EvidenceStore(deps.vault).data(photo.id)!!
+            assertFalse(stored.decodeToString(throwOnInvalidSequence = false).contains("GPS"))
         }
 
     @Test
@@ -122,6 +126,36 @@ class DefaultEvidenceModuleTest {
             store.update(evidence.id) { it.uploaded = true }
             assertFalse("evidence/${evidence.id}.bin" in deps.vault.files)
             assertEquals(EvidenceState.RELEASED, module.get(evidence.id)?.state)
+        }
+
+    @Test
+    fun aReleasedItemKeepsNoObjectKeyHashOrWitness() =
+        runTest {
+            val evidence = saved()
+            module.queueUpload(evidence.id, "p-1", PrincipalId("P1"), null)
+            module.confirmLinked(evidence.id)
+            EvidenceStore(deps.vault).update(evidence.id) { it.uploaded = true }
+            val released = module.get(evidence.id)!!
+            assertEquals(EvidenceState.RELEASED, released.state)
+            assertNull(released.objectKey)
+            assertNull(released.sha256)
+
+            val gesture = (module.recordWitnessedGesture("Asha Devi") as CmsResult.Success).value
+            module.confirmLinked(gesture.id)
+            assertNull(module.get(gesture.id)!!.witnessName)
+        }
+
+    @Test
+    fun queueingAgainAfterTheUploadWasDiscardedMakesANewOne() =
+        runTest {
+            val evidence = saved()
+            val binding = Binding("reg-7", emptyList())
+            val first = (module.queueUpload(evidence.id, "p-1", null, binding) as CmsResult.Success).value
+            deps.outbox.discard("reg-7")
+
+            val again = (module.queueUpload(evidence.id, "p-1", null, binding) as CmsResult.Success).value
+            assertTrue(first.ticketId != again.ticketId)
+            assertEquals(1, deps.outbox.items.size)
         }
 
     @Test

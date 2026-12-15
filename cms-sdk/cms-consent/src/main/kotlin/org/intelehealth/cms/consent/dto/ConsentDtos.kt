@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonObject
  * OpenAPI schema is published (open questions B10, B17). fiduciary_id is left out: the
  * server takes it from the credential. user_id is filled when the patient is bound.
  */
+@Suppress("LongParameterList") // one parameter per field of the record_consent request
 @Serializable
 internal class RecordConsentRequest(
     @SerialName("consent_mechanism") val consentMechanism: String,
@@ -20,6 +21,8 @@ internal class RecordConsentRequest(
     @SerialName("policy_version") val policyVersion: String,
     val timestamp: String,
     @SerialName("user_id") val userId: String? = null,
+    /** Provisional (open question B28): who witnessed a gesture consent. Left out when null. */
+    @SerialName("witness_name") val witnessName: String? = null,
 )
 
 @Serializable

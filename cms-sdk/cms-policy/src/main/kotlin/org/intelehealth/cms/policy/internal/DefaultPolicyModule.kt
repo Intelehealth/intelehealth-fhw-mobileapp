@@ -41,9 +41,10 @@ internal class DefaultPolicyModule(
         return CmsResult.Success(dto.toModel())
     }
 
+    /** Null when unreadable or without purposes: such a policy can never be consented to. */
     private fun decode(json: JsonElement): ActivePolicyDto? =
         try {
-            CmsJson.json.decodeFromJsonElement(ActivePolicyDto.serializer(), json)
+            CmsJson.json.decodeFromJsonElement(ActivePolicyDto.serializer(), json).takeIf { it.purposes.isNotEmpty() }
         } catch (_: SerializationException) {
             null
         } catch (_: IllegalArgumentException) {

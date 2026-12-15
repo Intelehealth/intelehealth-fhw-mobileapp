@@ -10,6 +10,7 @@ import org.intelehealth.cms.core.PrincipalId
 import org.intelehealth.cms.core.ResolvedConfig
 import java.util.ServiceLoader
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.reflect.KClass
 import kotlin.reflect.safeCast
 
@@ -24,6 +25,7 @@ internal class ModuleRegistry(
 ) {
     private val byType: Map<KClass<*>, CmsModuleFactory<*>>
     private val instances = ConcurrentHashMap<ModuleId, CmsModule>()
+    private val erasures = AtomicInteger()
 
     init {
         val duplicates = factories.groupBy { it.id }.filterValues { it.size > 1 }.keys
@@ -50,9 +52,11 @@ internal class ModuleRegistry(
         handlers.associateBy { it.function }
     }
 
-    /** The enabled module that provides [type], created if needed. */
+    /** The enabled module that provides [type] (any installed one during an erasure), created if needed. */
     fun <T : Any> capability(type: KClass<T>): T? {
-        val factory = byType.values.firstOrNull { type in it.provides && isEnabled(it.id) } ?: return null
+        // During an erasure a module config switched off still serves its data, so it can be deleted.
+        val erasing = erasures.get() > 0
+        val factory = byType.values.firstOrNull { type in it.provides && (erasing || isEnabled(it.id)) } ?: return null
         return type.safeCast(instance(factory))
     }
 
@@ -61,9 +65,17 @@ internal class ModuleRegistry(
         enabledModules().forEach { it.cleanUp() }
     }
 
-    /** Every installed, enabled module erases its data for [principal]. */
+    /**
+     * Every installed module erases its data for [principal], enabled or not: a module config
+     * switched off may still hold files from before.
+     */
     suspend fun erasePrincipal(principal: PrincipalId) {
-        enabledModules().forEach { it.onPrincipalErased(principal) }
+        erasures.incrementAndGet()
+        try {
+            byType.values.map(::instance).forEach { it.onPrincipalErased(principal) }
+        } finally {
+            erasures.decrementAndGet()
+        }
     }
 
     private fun enabledModules(): List<CmsModule> =

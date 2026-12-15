@@ -20,7 +20,10 @@ public interface EvidenceModule : CmsModule {
     /** Encrypts and keeps a clip that passed the quality check; refuses one that did not. */
     public suspend fun saveClip(clip: RecordedClip): CmsResult<Evidence>
 
-    /** Encrypts and keeps a photo, e.g. the lawful guardian's order. */
+    /**
+     * Encrypts and keeps a JPEG photo, e.g. the lawful guardian's order. EXIF (GPS, camera),
+     * XMP and comments are removed first; another image type or an unreadable JPEG is refused.
+     */
     public suspend fun savePhoto(
         bytes: ByteArray,
         mimeType: String,

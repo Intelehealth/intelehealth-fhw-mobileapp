@@ -27,7 +27,7 @@ class DefaultPolicyModuleTest {
                 {"policy_id": "policy-1", "policy_version": "$version", "extra": true,
                  "purposes": [
                    {"purpose_id": "treatment", "name": "Treatment", "required": true, "data_point_id": "dp-1"},
-                   {"purpose_id": "research", "name": "Research"}
+                   {"purpose_id": "research", "name": "Research", "required": false}
                  ]}
                 """.trimIndent(),
             ),
@@ -44,6 +44,23 @@ class DefaultPolicyModuleTest {
             assertTrue(policy.purpose(PurposeId("treatment"))!!.required)
             assertEquals(false, policy.purpose(PurposeId("research"))!!.required)
             assertEquals("dp-1", policy.purpose(PurposeId("treatment"))!!.dataPointId)
+        }
+
+    @Test
+    fun aPolicyWithMissingOrEmptyPurposesIsRefused() =
+        runTest {
+            val shapes =
+                listOf(
+                    """{"policy_id": "p", "policy_version": "3", "purpose_list": []}""",
+                    """{"policy_id": "p", "policy_version": "3", "purposes": []}""",
+                    """{"policy_id": "p", "policy_version": "3", "purposes": [{"purpose_id": "t", "name": "T"}]}""",
+                )
+            shapes.forEach { shape ->
+                deps.client.answer(getActivePolicy, CmsResult.Success(CmsJson.json.parseToJsonElement(shape)))
+
+                assertTrue(shape, module.activePolicy(refresh = true) is CmsResult.Failure)
+            }
+            assertNull(module.cachedPolicy())
         }
 
     @Test

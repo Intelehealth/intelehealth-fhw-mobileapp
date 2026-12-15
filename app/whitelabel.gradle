@@ -7,7 +7,8 @@ import java.text.SimpleDateFormat
 ext.abdmClientFlavors = ['ida']
 
 // Client flavors that bundle DPDP audio consent (CMS SDK, see cms-sdk/). Flavors not listed
-// keep the old consent screen (the consent text with Accept and Decline).
+// keep the old consent screen (the consent text with Accept and Decline). Debug builds only
+// until the CMS gateway exists (B20); see app/build.gradle.
 ext.consentClientFlavors = ['ida']
 
 android {

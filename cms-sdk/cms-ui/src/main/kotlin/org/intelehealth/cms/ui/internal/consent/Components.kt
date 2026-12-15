@@ -123,3 +123,13 @@ internal fun detailLabel(detail: ConsentDetail): String =
             else -> R.string.cms_consent_details_title
         },
     )
+
+/** A detail option's label: known guardian authorities are translated, others shown readably. */
+@Composable
+internal fun optionLabel(option: String): String =
+    when (option) {
+        "COURT" -> stringResource(R.string.cms_consent_authority_COURT)
+        "RPWD_DESIGNATED_AUTHORITY" -> stringResource(R.string.cms_consent_authority_RPWD_DESIGNATED_AUTHORITY)
+        "LOCAL_LEVEL_COMMITTEE" -> stringResource(R.string.cms_consent_authority_LOCAL_LEVEL_COMMITTEE)
+        else -> option.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }
+    }
