@@ -43,11 +43,19 @@ object ConsentIntegration {
     /**
      * False while CMS_GATEWAY_URL uses the reserved `.invalid` domain (app/build.gradle), i.e.
      * no backend yet. Setting the real URL switches audio consent on with no other change.
+     * Debug builds can also switch it on with the demo gateway (-PcmsDemoGateway=true), which
+     * answers the SDK's calls on the phone; see cms-sdk/docs/testing.md.
      */
     private val gatewayConfigured: Boolean =
         BuildConfig.CMS_GATEWAY_URL.isNotBlank() && !BuildConfig.CMS_GATEWAY_URL.contains(".invalid")
 
-    private val plugin: ConsentPlugin? get() = ConsentPlugins.plugin?.takeIf { gatewayConfigured }
+    private val available: ConsentPlugin? get() = ConsentPlugins.plugin?.takeIf { gatewayConfigured || BuildConfig.CMS_DEMO_GATEWAY }
+
+    /** Set once the SDK has started; if it fails to start, the old consent screen is used instead. */
+    @Volatile
+    private var started = false
+
+    private val plugin: ConsentPlugin? get() = available?.takeIf { started }
 
     @JvmStatic
     val isEnabled: Boolean get() = plugin != null
@@ -55,7 +63,7 @@ object ConsentIntegration {
     /** Call from Application.onCreate, after the session manager is set up. */
     @JvmStatic
     fun initialize(application: Application) {
-        val plugin = plugin ?: return
+        val plugin = available ?: return
         val session = SessionManager(application)
         val notices = noticeTexts(application)
         runCatching {
@@ -69,8 +77,10 @@ object ConsentIntegration {
                     defaultLanguage = session.appLanguage?.takeIf { it in notices } ?: "en",
                     sessionHeaders = { sessionHeaders(session) },
                     linkWriter = ::storeLink,
+                    demoGateway = BuildConfig.CMS_DEMO_GATEWAY,
                 ),
             )
+            started = true
         }.onFailure { Log.e(TAG, "Consent SDK not started", it) }
     }
 

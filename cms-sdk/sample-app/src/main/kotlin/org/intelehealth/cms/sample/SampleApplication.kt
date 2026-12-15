@@ -28,7 +28,7 @@ class SampleApplication : Application() {
                     SampleMode.PRINCIPAL -> AuthMode.Principal
                     SampleMode.GATEWAY -> AuthMode.Gateway(GATEWAY_URL, SessionProvider { emptyMap() })
                 }
-            config { bundled = BUNDLED_CONFIG }
+            config { bundledJson = BUNDLED_CONFIG }
         }
     }
 

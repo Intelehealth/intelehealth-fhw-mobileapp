@@ -48,6 +48,14 @@ versions follow [Semantic Versioning](https://semver.org/). Every change to a pu
   and `record_consent`, all parked until the OpenMRS ID exists. `ConsentSynced` carries the CMS
   consent id; `confirmLinked` then releases the evidence. `reconsentNeeded` covers a new policy
   version and a minor turning 18.
+- Fix: the SDK failed to start in the FHW app and the sample app, because both passed the config
+  text to `config { bundled }`, which takes an asset file name. New `config { bundledJson }` takes
+  the text; both callers use it. `IntelehealthCms.isInitialized` added; the consent screen now
+  returns Cancelled instead of crashing when the SDK is not started, and the FHW app falls back
+  to the old consent screen if the SDK fails to start.
+- Demo gateway for phone testing: debug builds of the FHW app (switched on with
+  `cmsDemoGateway=true` in gradle.properties) answer the SDK's calls on the phone, so the consent screens can be
+  tested before the backend exists. Release builds never include it. See docs/testing.md.
 - Security review (Phase 8): checked against the doc's security table, see docs/security.md.
   Cached reads now expire per the pack's RetentionPolicy, and
   `IntelehealthCms.clearCachedData(principal)` clears a patient's cached reads when a visit

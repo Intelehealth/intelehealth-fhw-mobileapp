@@ -57,7 +57,9 @@ class ConsentPluginImpl : ConsentPlugin {
                 AuthMode.Gateway(config.gatewayUrl) {
                     withContext(Dispatchers.IO) { config.sessionHeaders.headers() }
                 }
-            this.config { bundled = json }
+            this.config { bundledJson = json }
+            // Debug builds with the demo gateway switched on answer calls on the phone.
+            if (config.demoGateway) demoHttpEngine()?.let { engine -> services { http = engine } }
         }
         // Subscribed before returning, so no ConsentSynced from this process is missed.
         scope.launch(start = CoroutineStart.UNDISPATCHED) {

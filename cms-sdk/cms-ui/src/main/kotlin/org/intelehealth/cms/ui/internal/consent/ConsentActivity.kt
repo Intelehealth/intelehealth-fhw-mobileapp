@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import org.intelehealth.cms.core.IntelehealthCms
 import org.intelehealth.cms.ui.R
 import org.intelehealth.cms.ui.consent.ConsentFlowContract
 import org.intelehealth.cms.ui.consent.ConsentFlowResult
@@ -49,6 +50,11 @@ internal class ConsentActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Without a started SDK there is nothing to record against: return Cancelled, don't crash.
+        if (!IntelehealthCms.isInitialized) {
+            finish()
+            return
+        }
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {

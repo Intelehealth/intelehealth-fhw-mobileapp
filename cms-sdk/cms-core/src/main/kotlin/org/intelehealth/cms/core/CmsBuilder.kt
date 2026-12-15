@@ -51,6 +51,12 @@ public class CmsBuilder internal constructor() {
     public class ConfigSources internal constructor() {
         /** Asset file shipped by the host app, e.g. "cms-config.json". */
         public var bundled: String? = null
+
+        /**
+         * The bundled config as JSON text, for hosts that build it in code (e.g. from their own
+         * settings). Used instead of [bundled] when both are set.
+         */
+        public var bundledJson: String? = null
         public var remote: RemoteConfig? = null
     }
 
@@ -82,6 +88,7 @@ public class CmsBuilder internal constructor() {
             pack = pack,
             authMode = auth,
             bundledConfig = configSources.bundled,
+            bundledConfigJson = configSources.bundledJson,
             remoteConfig = configSources.remote,
             hostOverrides = overrides.toMap(),
             interceptors = interceptors.toList(),

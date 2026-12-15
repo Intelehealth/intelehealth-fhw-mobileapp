@@ -128,8 +128,10 @@ public final class org/intelehealth/cms/core/CmsBuilder {
 
 public final class org/intelehealth/cms/core/CmsBuilder$ConfigSources {
 	public final fun getBundled ()Ljava/lang/String;
+	public final fun getBundledJson ()Ljava/lang/String;
 	public final fun getRemote ()Lorg/intelehealth/cms/core/RemoteConfig;
 	public final fun setBundled (Ljava/lang/String;)V
+	public final fun setBundledJson (Ljava/lang/String;)V
 	public final fun setRemote (Lorg/intelehealth/cms/core/RemoteConfig;)V
 }
 
@@ -467,6 +469,7 @@ public final class org/intelehealth/cms/core/IntelehealthCms {
 public final class org/intelehealth/cms/core/IntelehealthCms$Companion {
 	public final fun get ()Lorg/intelehealth/cms/core/IntelehealthCms;
 	public final fun initialize (Landroid/content/Context;Lkotlin/jvm/functions/Function1;)Lorg/intelehealth/cms/core/IntelehealthCms;
+	public final fun isInitialized ()Z
 }
 
 public abstract interface annotation class org/intelehealth/cms/core/InternalCmsApi : java/lang/annotation/Annotation {

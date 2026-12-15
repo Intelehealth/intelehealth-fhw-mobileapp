@@ -30,5 +30,7 @@ ids, route, policy version and age at consent only.
   app/build.gradle uses the reserved `.invalid` domain, `ConsentIntegration` treats the plugin as
   absent: the old consent text screen is shown, the age check passes and no re-consent is asked.
   Putting in the real URL switches audio consent on; nothing else changes.
+  Until then, debug builds can switch it on against a demo gateway on the phone (`cmsDemoGateway`
+  in the project's gradle.properties; docs/testing.md).
 - The audio is deleted only after the link is stored in OpenMRS, which needs the attribute types (B21).
 - Refused and "no valid consent" return to the screen before, like Decline did; the patient is not registered.

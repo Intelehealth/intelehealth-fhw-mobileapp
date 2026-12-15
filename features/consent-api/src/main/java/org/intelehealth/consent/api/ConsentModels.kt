@@ -20,6 +20,8 @@ class ConsentConfig(
     val defaultLanguage: String,
     val sessionHeaders: SessionHeaders,
     val linkWriter: ConsentLinkWriter,
+    /** Debug only: answer the SDK's calls on the phone instead of the gateway (no backend yet). */
+    val demoGateway: Boolean = false,
 )
 
 fun interface SessionHeaders {

@@ -87,6 +87,9 @@ public class IntelehealthCms internal constructor(
 
         internal fun currentOrNull(): IntelehealthCms? = current
 
+        /** True once [initialize] has succeeded in this process. */
+        public val isInitialized: Boolean get() = current != null
+
         /**
          * The instance [initialize] created, for SDK screens and other code that cannot be
          * handed it. Fails when the host app has not initialised the SDK.

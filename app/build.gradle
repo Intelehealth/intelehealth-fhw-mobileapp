@@ -37,6 +37,9 @@ android {
         buildConfigField "String", "CMS_BASE_URL", '"https://cms.example.invalid"'
         buildConfigField "String", "CMS_GATEWAY_URL", '"https://gateway.example.invalid/cms"'
         buildConfigField "String", "CMS_FIDUCIARY_ID", '"intelehealth"'
+        // Demo gateway: the consent screens answered on the phone, for testing without a backend.
+        // Debug only; set by cmsDemoGateway in gradle.properties (see cms-sdk/docs/testing.md).
+        buildConfigField "boolean", "CMS_DEMO_GATEWAY", 'false'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -44,6 +47,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField "boolean", "CMS_DEMO_GATEWAY", (project.findProperty('cmsDemoGateway') == 'true').toString()
+        }
         release {
             lintOptions {
                 disable 'MissingTranslation'

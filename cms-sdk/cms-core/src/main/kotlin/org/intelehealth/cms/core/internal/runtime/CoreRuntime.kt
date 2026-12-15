@@ -63,7 +63,8 @@ internal class CoreRuntime(
     val scheduler = settings.services.scheduler ?: defaultScheduler!!
 
     private val resolver = ConfigResolver(settings.pack)
-    private val bundledLayer = settings.bundledConfig?.let(::readBundled)
+    private val bundledLayer =
+        settings.bundledConfigJson?.let(::parseBundled) ?: settings.bundledConfig?.let(::readBundled)
     private val hostLayer = ConfigLayer(Layer.HOST, settings.hostOverrides.mapValues { JsonPrimitive(it.value) })
 
     // Fields used by engine(); declared first because engine() may run once construction ends.
@@ -194,12 +195,15 @@ internal class CoreRuntime(
         return resolution.config
     }
 
-    private fun readBundled(assetName: String): ConfigLayer {
-        val text =
+    private fun readBundled(assetName: String): ConfigLayer =
+        parseBundled(
             appContext.assets
                 .open(assetName)
                 .bufferedReader()
-                .use { it.readText() }
+                .use { it.readText() },
+        )
+
+    private fun parseBundled(text: String): ConfigLayer {
         val json = CmsJson.json.parseToJsonElement(text) as JsonObject
         return ConfigLayer(Layer.BUNDLED, json.flatten())
     }

@@ -21,6 +21,7 @@ internal class Settings(
     val pack: JurisdictionPack,
     val authMode: AuthMode,
     val bundledConfig: String?,
+    val bundledConfigJson: String?,
     val remoteConfig: RemoteConfig?,
     val hostOverrides: Map<String, String>,
     val interceptors: List<CallInterceptor>,
