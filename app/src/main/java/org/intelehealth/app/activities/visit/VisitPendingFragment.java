@@ -552,7 +552,8 @@ public class VisitPendingFragment extends Fragment {
         String searchQ = "";
         String middleName = "CASE WHEN p.middle_name IS NOT NULL THEN ' ' || p.middle_name || ' ' ELSE ' ' END";
         if (!searchQuery.isEmpty()) {
-            searchQ = "and (patient_name_new LIKE " + "'%" + searchQuery + "%') ";
+            // name or OpenMRS ID
+            searchQ = "and ((patient_name_new LIKE '%" + searchQuery + "%') OR (p.openmrs_id LIKE '%" + searchQuery + "%')) ";
         }
 
         db.beginTransaction();
@@ -882,7 +883,8 @@ public class VisitPendingFragment extends Fragment {
         String searchQ = "";
         String middleName = "CASE WHEN p.middle_name IS NOT NULL THEN ' ' || p.middle_name || ' ' ELSE ' ' END";
         if (!searchQuery.isEmpty()) {
-            searchQ = "and (patient_name_new LIKE " + "'%" + searchQuery + "%') ";
+            // name or OpenMRS ID
+            searchQ = "and ((patient_name_new LIKE '%" + searchQuery + "%') OR (p.openmrs_id LIKE '%" + searchQuery + "%')) ";
         }
 
         db.beginTransaction();
