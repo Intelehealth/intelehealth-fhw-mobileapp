@@ -37,14 +37,14 @@ internal class SessionStore(
 ) {
     suspend fun save(record: SessionRecord) = lock.withLock { write(record) }
 
-    suspend fun get(sessionId: String): SessionRecord? = lock.withLock { read(sessionId) }
+    suspend fun get(sessionId: String): SessionRecord? = lock.withLock { readFile(recordName(sessionId)) }
 
     suspend fun update(
         sessionId: String,
         change: (SessionRecord) -> Unit,
     ): SessionRecord? =
         lock.withLock {
-            val record = read(sessionId) ?: return@withLock null
+            val record = readFile(recordName(sessionId)) ?: return@withLock null
             change(record)
             write(record)
             record.consentId?.let { vault.write(indexName(it), sessionId.encodeToByteArray()) }
@@ -60,6 +60,9 @@ internal class SessionStore(
                 .mapNotNull { name -> readFile(name) }
         }
 
+    /** True while the record file exists, even if it cannot be read (unlike [get]). */
+    suspend fun exists(sessionId: String): Boolean = lock.withLock { vault.exists(recordName(sessionId)) }
+
     suspend fun sessionFor(consentId: String): String? = vault.read(indexName(consentId))?.decodeToString()
 
     suspend fun delete(record: SessionRecord) =
@@ -68,7 +71,12 @@ internal class SessionStore(
             record.consentId?.let { vault.delete(indexName(it)) }
         }
 
-    private suspend fun read(sessionId: String): SessionRecord? = readFile(recordName(sessionId))
+    /**
+     * Sending a consent and discarding a session never overlap: a discard waits for a send
+     * in flight and then sees its consent id, and a send waiting for a discard finds the
+     * session gone. Not the file lock: a send calls [update] while it holds this one.
+     */
+    suspend fun <T> exclusive(block: suspend () -> T): T = sendLock.withLock { block() }
 
     private suspend fun readFile(name: String): SessionRecord? {
         val bytes = vault.read(name) ?: return null
@@ -86,6 +94,7 @@ internal class SessionStore(
 
     private companion object {
         val lock = Mutex()
+        val sendLock = Mutex()
 
         /** Ids are SDK-generated UUIDs or CMS ids; keep only safe file-name characters. */
         fun safe(id: String) = id.replace(Regex("[^A-Za-z0-9_-]"), "_")

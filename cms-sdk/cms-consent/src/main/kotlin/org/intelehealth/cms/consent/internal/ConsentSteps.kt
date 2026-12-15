@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.intelehealth.cms.consent.api.ConsentSynced
+import org.intelehealth.cms.core.CmsError
 import org.intelehealth.cms.core.CmsFunction
 import org.intelehealth.cms.core.CmsResult
 import org.intelehealth.cms.core.CoreDependencies
@@ -41,6 +42,22 @@ internal class RecordConsentHandler(
         idempotencyKey: String,
     ): CmsResult<JsonElement> {
         val sessionId = body.text(ConsentSteps.SESSION_ID)
+        return store.exclusive {
+            // Discarded while this send waited: the CMS must not get a consent the phone forgot. Only a
+            // deleted record counts; one that cannot be read still sends, as before.
+            if (sessionId != null && !store.exists(sessionId)) {
+                CmsResult.Failure(CmsError.PolicyViolation("consent session $sessionId was discarded"))
+            } else {
+                send(body, sessionId, idempotencyKey)
+            }
+        }
+    }
+
+    private suspend fun send(
+        body: JsonObject,
+        sessionId: String?,
+        idempotencyKey: String,
+    ): CmsResult<JsonElement> {
         val request = JsonObject(body - ConsentSteps.SESSION_ID)
         val target = if (parent) ConsentSteps.RECORD_PARENT_CONSENT else ConsentSteps.RECORD_CONSENT
         val result = deps.client.call(target, request, idempotencyKey)

@@ -36,16 +36,22 @@ internal class WorkManagerScheduler(
             workManager.enqueueUniqueWork(ONE_TIME, ExistingWorkPolicy.KEEP, request)
             return
         }
-        // One unique job, never a growing chain. "Now" replaces a drain waiting out its backoff, but
-        // never one that is running: cancelling it mid-send would send the item again, and server
-        // idempotency is still open (ADR 0006). A running drain picks up items queued meanwhile
-        // (SyncEngine.drain); the hourly drain covers the moment between its last read and its end.
+        // "Now" replaces a drain waiting out its backoff, but never one that is running: cancelling it
+        // mid-send would send the item again, and server idempotency is still open (ADR 0006). While
+        // one runs, a single follow-up drain is queued after it, so an item queued after its last read
+        // still goes at once; at most one waits, so the chain never grows.
         val infos = workManager.getWorkInfosForUniqueWork(ONE_TIME)
         infos.addListener(
             {
                 val current = runCatching { infos.get() }.getOrNull().orEmpty()
                 val running = current.any { it.state == WorkInfo.State.RUNNING }
-                val policy = if (running) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE
+                val followUpQueued = current.any { it.state in WAITING }
+                val policy =
+                    when {
+                        !running -> ExistingWorkPolicy.REPLACE
+                        followUpQueued -> ExistingWorkPolicy.KEEP
+                        else -> ExistingWorkPolicy.APPEND_OR_REPLACE
+                    }
                 workManager.enqueueUniqueWork(ONE_TIME, policy, request)
             },
             Runnable::run,
@@ -69,6 +75,7 @@ internal class WorkManagerScheduler(
     private companion object {
         const val ONE_TIME = "org.intelehealth.cms.sync"
         const val PERIODIC = "org.intelehealth.cms.sync.periodic"
+        val WAITING = setOf(WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED)
     }
 }
 

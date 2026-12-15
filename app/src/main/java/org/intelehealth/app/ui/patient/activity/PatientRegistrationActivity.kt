@@ -22,6 +22,7 @@ import com.github.ajalt.timberkt.Timber
 import com.google.gson.Gson
 import org.intelehealth.abdm.api.AbdmFlowResult
 import org.intelehealth.app.R
+import org.intelehealth.app.consent.ConsentIntegration
 import org.intelehealth.app.databinding.ActivityPatientRegistrationBinding
 import org.intelehealth.app.models.dto.PatientDTO
 import org.intelehealth.app.shared.BaseActivity
@@ -269,6 +270,17 @@ class PatientRegistrationActivity : BaseActivity() {
     override fun onPause() {
         super.onPause()
         networkUtil.unregisterNetworkReceiver()
+    }
+
+    override fun onDestroy() {
+        // ABHA opened an existing patient here with a consent moved to them; it is released on save.
+        // Left without saving, it is released against the stored age instead of staying parked.
+        if (isFinishing && patientViewModel.isEditMode && patientViewModel.abdmResult != null &&
+            !patientViewModel.consentSettled
+        ) {
+            ConsentIntegration.releaseIfStoredAgeFits(intent?.getStringExtra(PATIENT_UUID))
+        }
+        super.onDestroy()
     }
 
     private val networkStatusListener = InternetCheckUpdateInterface {

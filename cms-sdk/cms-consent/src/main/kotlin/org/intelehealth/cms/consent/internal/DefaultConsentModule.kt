@@ -56,7 +56,9 @@ internal class DefaultConsentModule(
         return CmsResult.Success(deps.outbox.bind(record.bindingKey, PrincipalId(openmrsId)))
     }
 
-    override suspend fun discardSession(sessionId: String): CmsResult<Unit> {
+    override suspend fun discardSession(sessionId: String): CmsResult<Unit> = store.exclusive { discardNow(sessionId) }
+
+    private suspend fun discardNow(sessionId: String): CmsResult<Unit> {
         val record = store.get(sessionId) ?: return ok
         // Bound but unrecorded is allowed: e.g. its audio upload failed and the consent can never go out.
         if (record.consentId != null) return refused("consent was already recorded; use withdrawal instead")
@@ -114,7 +116,8 @@ internal class DefaultConsentModule(
     /** Erasure: drops the patient's session records and deletes their evidence from the phone. */
     override suspend fun onPrincipalErased(principal: PrincipalId) {
         store.all().filter { it.openmrsId == principal.value }.forEach { record ->
-            record.evidenceIds.forEach { port?.discardEvidence(it) }
+            // Evidence may be switched off by config now and still hold this patient's files.
+            record.evidenceIds.forEach { deps.installedCapability(EvidencePort::class)?.discardEvidence(it) }
             store.delete(record)
         }
     }

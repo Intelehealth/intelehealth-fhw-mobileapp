@@ -212,18 +212,15 @@ internal class SyncEngine(
         isRetryable || this is CmsError.Unauthenticated || this is CmsError.LockedOut
 
     /**
-     * A retry ends in FAILED, so it stops holding back the principal's later items, once the item
-     * is older than sync.maxQueueAgeDays, or the server answered 5xx on [MAX_SERVER_ATTEMPTS] tries.
-     * Being offline alone never gives up early: a consent may wait days for a connection.
+     * A retry ends in FAILED, so it stops holding back the principal's later items, once the server
+     * answered 5xx on [MAX_SERVER_ATTEMPTS] tries. No age limit: being offline, waiting for sign-in
+     * or a lockout is the phone's state, not the item's, and a consent may wait weeks (parked for an
+     * OpenMRS ID, then offline) before it can go.
      */
     private fun givesUp(
         item: OutboxEntity,
         error: CmsError,
-    ): Boolean {
-        val tooOld = clock.nowMillis() - item.createdAt > config().maxQueueAgeDays * MILLIS_PER_DAY
-        val serverKeepsFailing = error is CmsError.Server && item.attempts + 1 >= MAX_SERVER_ATTEMPTS
-        return tooOld || serverKeepsFailing
-    }
+    ): Boolean = error is CmsError.Server && item.attempts + 1 >= MAX_SERVER_ATTEMPTS
 
     private suspend fun markFailed(
         item: OutboxEntity,

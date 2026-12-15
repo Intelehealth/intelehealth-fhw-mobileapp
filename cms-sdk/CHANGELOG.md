@@ -27,16 +27,16 @@ versions follow [Semantic Versioning](https://semver.org/). Every change to a pu
   RPwD designated authority, Local Level Committee); `ConsentSession.detailOptions` (new) lists
   them and the consent screen shows them as a choice. A parent or lawful guardian must give an
   ID type and its last digits whenever the pack requires an identity check.
-- A failing item stops retrying: after 20 server errors, or once older than
-  `sync.maxQueueAgeDays`. Being offline alone never gives up early.
+- A failing item stops retrying after 20 server (5xx) errors. Being offline, signed out or locked
+  out never gives up: that is the phone's state, and a consent may wait weeks to go.
 - Certificate pins for an invalid host name are refused by config validation, and skipped by the
   HTTP client, so one bad entry cannot stop every call.
 - HW app: the consent SDK is bundled in debug builds only until the CMS gateway exists (B20);
   tapping Accept before the ABHA flag loads reads it directly instead of skipping ABHA.
 - Signed remote config carries `configVersion`; an older version (or none, after one with a
   version) is refused, so an old signed copy cannot be replayed.
-- "Sync now" no longer cancels a drain that is running (it would resend the item); it still
-  replaces one waiting out its backoff.
+- "Sync now" no longer cancels a drain that is running (it would resend the item): one follow-up
+  drain is queued after it. It still replaces a drain waiting out its backoff.
 - A Keystore `ProviderException` reads as an unreadable value instead of crashing at start.
 - Erasure also clears the binding key (it holds the session id) of rows already sent.
 - Queueing evidence again after its upload was discarded (a failed accept) makes a new upload,
@@ -53,8 +53,24 @@ versions follow [Semantic Versioning](https://semver.org/). Every change to a pu
   is offered the app's settings page.
 - CI runs on changes to the app's consent wiring and after merging into `development_master`,
   and compiles the HW app against the SDK when the `GOOGLE_SERVICES_JSON` secret is set.
-- HW app: when ABHA finds an existing patient, the consent moves to them only after the age
-  check; on a mismatch the consent is taken again.
+- HW app: when ABHA finds an existing patient, the consent moves to them and is released only
+  after the age check: at once against the stored age when going to the patient's details, or on
+  save when registration opens (the age may be edited there). On a mismatch it is taken again.
+- Erasure reaches a module config switched off through `CoreDependencies.installedCapability`
+  (new); other callers never get a switched-off module, even while an erasure runs.
+- Released evidence cannot be queued for upload again.
+- Discarding a consent session waits for a `record_consent` send in progress (and is then refused,
+  as the consent is recorded); a send that waited for a discard sends nothing.
+- An `upload_url` answer that is missing or not JSON is retried instead of failing the audio and
+  the consent queued behind it; a plain-http URL is still refused.
+- HW app: editing a patient whose age no longer fits their consent keeps the screen and the edits
+  if the new consent is cancelled; Save asks for consent again. Re-consent at visit start is
+  checked against the patient's age before it is released.
+- A consent whose session record exists but cannot be read is still sent; only a deleted (discarded)
+  record stops the send.
+- HW app: a re-consent that fails the age check gives the patient back their earlier consent, so the
+  next visit still asks for re-consent. Leaving ABHA registration without saving releases the moved
+  consent against the stored age (it is discarded on a mismatch) instead of leaving it parked.
 - Parked: purposes chosen after the recording (B30), screen translations (B31) and keeping an
   in-progress consent across process death (B32).
 

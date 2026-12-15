@@ -37,6 +37,13 @@ public interface CoreDependencies {
     @InternalCmsApi
     public fun <T : Any> capability(type: KClass<T>): T?
 
+    /**
+     * Like [capability], but also from a module config switches off. Only for erasure: a module
+     * switched off may still hold the principal's files from before.
+     */
+    @InternalCmsApi
+    public fun <T : Any> installedCapability(type: KClass<T>): T? = capability(type)
+
     /** Runs every installed module's [CmsModule.onPrincipalErased], enabled or not. */
     @InternalCmsApi
     public suspend fun eraseModuleData(principal: PrincipalId) {}

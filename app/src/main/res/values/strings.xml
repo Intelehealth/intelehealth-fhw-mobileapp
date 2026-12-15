@@ -1747,6 +1747,7 @@
     <string name="consent_reconsent_policy_changed">The privacy policy has changed since this patient gave consent. Take consent again before starting the visit.</string>
     <string name="consent_reconsent_reached_majority">This patient has turned 18. Their parent gave consent earlier; take consent from the patient now.</string>
     <string name="consent_take_again">Take consent</string>
+    <string name="consent_needed_to_save">Consent was not taken. Your changes are kept; tap Save to take consent and save them.</string>
 
 
 </resources>

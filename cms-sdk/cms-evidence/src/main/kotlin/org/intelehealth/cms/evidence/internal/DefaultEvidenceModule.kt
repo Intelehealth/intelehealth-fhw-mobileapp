@@ -117,6 +117,8 @@ internal class DefaultEvidenceModule(
     ): CmsResult<QueuedUpload> {
         val meta = store.meta(id) ?: return CmsResult.Failure(CmsError.NotFound)
         if (!meta.hasFile) return refused("a witnessed gesture has nothing to upload")
+        // Released: uploaded, linked and the local copy deleted; there is nothing left to send.
+        if (meta.state == EvidenceState.RELEASED) return refused("already uploaded and linked")
         val queued =
             meta.objectKey?.let { key ->
                 meta.ticketId?.takeIf { stillQueued(it) }?.let { QueuedUpload(key, it) }

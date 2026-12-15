@@ -119,32 +119,64 @@ object ConsentIntegration {
 
     /**
      * Consent was taken under [fromUuid] but the patient record is [toUuid] (ABHA found an
-     * existing patient). The route was chosen before the age was known, so the existing patient's
-     * age is checked first, as registration does. On a match, a patient that already has an
-     * OpenMRS ID gets the consent released now. On a mismatch the consent is discarded and the
-     * caller must take it again.
+     * existing patient). The route was chosen before the age was known, so with [checkNow] the
+     * existing patient's stored age is checked first and, on a match, the consent is released if
+     * the patient already has an OpenMRS ID. Without it (registration opens next, where the age may
+     * still change), the consent only moves: registration checks the age and calls [releaseConsent].
+     * On a mismatch the consent is discarded and the caller must take it again.
      */
     @JvmStatic
-    fun moveConsent(fromUuid: String?, toUuid: String?, callback: ConsentCallback<AgeResult>) {
+    fun moveConsent(fromUuid: String?, toUuid: String?, checkNow: Boolean, callback: ConsentCallback<AgeResult>) {
         val plugin = plugin
         if (plugin == null || fromUuid.isNullOrBlank() || toUuid.isNullOrBlank()) {
             callback.onResult(AgeResult.OK)
             return
         }
         plugin.moveConsent(fromUuid, toUuid)
-        val age = ageYears(toUuid)
+        if (checkNow) checkStoredAgeAndRelease(plugin, toUuid, callback) else callback.onResult(AgeResult.OK)
+    }
+
+    /**
+     * Registration opened for an ABHA-moved consent was left without saving: the consent is checked
+     * against the stored age and released, so it does not stay parked for ever (the patient already
+     * has an OpenMRS ID, so sync never releases it). On a mismatch it is discarded, as there is no
+     * screen left to take it again; the next visit asks for consent. Does nothing without a consent.
+     */
+    @JvmStatic
+    fun releaseIfStoredAgeFits(patientUuid: String?) {
+        val plugin = plugin
+        if (plugin == null || patientUuid.isNullOrBlank()) return
+        checkStoredAgeAndRelease(plugin, patientUuid) { result ->
+            if (result != AgeResult.OK) Log.w(TAG, "Moved consent discarded on leaving registration: age mismatch")
+        }
+    }
+
+    private fun checkStoredAgeAndRelease(
+        plugin: ConsentPlugin,
+        patientUuid: String,
+        callback: ConsentCallback<AgeResult>,
+    ) {
+        val age = ageYears(patientUuid)
         if (age == null) {
             Log.w(TAG, "Moved consent not age-checked: no date of birth")
             callback.onResult(AgeResult.OK)
             return
         }
-        plugin.checkAge(toUuid, age) { result ->
-            if (result == AgeResult.OK) {
-                val openmrsId = runCatching { PatientsDAO().getOpenmrsId(toUuid) }.getOrNull()
-                onOpenmrsIdAssigned(toUuid, openmrsId)
-            }
+        plugin.checkAge(patientUuid, age) { result ->
+            if (result == AgeResult.OK) releaseConsent(patientUuid)
             callback.onResult(result)
         }
+    }
+
+    /**
+     * Releases a consent waiting for [patientUuid] when that patient already has an OpenMRS ID (an
+     * existing patient). Call it only after the age check passed; it does nothing otherwise.
+     */
+    @JvmStatic
+    fun releaseConsent(patientUuid: String?) {
+        if (patientUuid.isNullOrBlank() || plugin == null) return
+        val openmrsId = runCatching { PatientsDAO().getOpenmrsId(patientUuid) }.getOrNull()
+        onOpenmrsIdAssigned(patientUuid, openmrsId)
     }
 
     /** Whole years from the patient's stored date of birth (yyyy-MM-dd), or null if unknown. */

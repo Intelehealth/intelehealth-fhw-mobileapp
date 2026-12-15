@@ -8,6 +8,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.intelehealth.cms.core.AuthState
 import org.intelehealth.cms.core.CmsError
 import org.intelehealth.cms.core.CmsFunction
+import org.intelehealth.cms.core.CmsJson
 import org.intelehealth.cms.core.CmsResult
 import org.intelehealth.cms.core.EvidenceUploadStep
 import org.intelehealth.cms.evidence.api.EvidenceState
@@ -113,6 +114,18 @@ class EvidenceUploadHandlerTest {
             deps.client.answer(uploadUrl, signedUrl())
             deps.http.reply(403)
             assertTrue((handler.handle(step(), "t1") as CmsResult.Failure).error.isRetryable)
+        }
+
+    @Test
+    fun aMissingOrGarbledUploadUrlIsRetried() =
+        runTest {
+            stored()
+            deps.client.answer(uploadUrl, CmsResult.Success(JsonObject(emptyMap())))
+            assertTrue((handler.handle(step(), "t1") as CmsResult.Failure).error.isRetryable)
+
+            deps.client.answer(uploadUrl, CmsResult.Failure(CmsError.Other(200, CmsJson.UNPARSEABLE_RESPONSE)))
+            assertTrue((handler.handle(step(), "t1") as CmsResult.Failure).error.isRetryable)
+            assertTrue(deps.http.requests.isEmpty())
         }
 
     @Test

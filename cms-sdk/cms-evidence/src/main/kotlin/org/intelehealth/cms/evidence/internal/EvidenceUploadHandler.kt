@@ -9,6 +9,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import org.intelehealth.cms.core.CmsError
 import org.intelehealth.cms.core.CmsFunction
+import org.intelehealth.cms.core.CmsJson
 import org.intelehealth.cms.core.CmsResult
 import org.intelehealth.cms.core.CoreDependencies
 import org.intelehealth.cms.core.EvidenceUploadStep
@@ -58,7 +59,9 @@ internal class EvidenceUploadHandler(
                 put("checksum_sha256", meta.sha256Base64)
             }
         return when (val result = deps.client.call(UPLOAD_URL, request, idempotencyKey = null)) {
-            is CmsResult.Failure -> result
+            // A 2xx that is not JSON (e.g. a proxy page): retried like a missing upload_url.
+            is CmsResult.Failure ->
+                if ((result.error as? CmsError.Other)?.code == CmsJson.UNPARSEABLE_RESPONSE) garbled() else result
             is CmsResult.Success -> UploadTarget.parse(result.value)
         }
     }
@@ -107,10 +110,13 @@ internal class EvidenceUploadHandler(
                         ?.mapNotNull { (name, value) -> (value as? JsonPrimitive)?.contentOrNull?.let { name to it } }
                         ?.toMap()
                         .orEmpty()
-                return if (url != null && url.startsWith("https://")) {
-                    CmsResult.Success(UploadTarget(url, headers))
-                } else {
-                    CmsResult.Failure(CmsError.Other(HTTP_OK, "UPLOAD_URL_MISSING"))
+                return when {
+                    // A garbled answer (e.g. a proxy page) may be fixed next time: retry, so the
+                    // consent queued behind this upload is not failed with it (B7).
+                    url == null -> garbled()
+                    // A plain-http URL would send the audio unencrypted: never retried into.
+                    !url.startsWith("https://") -> CmsResult.Failure(CmsError.Other(HTTP_OK, "UPLOAD_URL_INSECURE"))
+                    else -> CmsResult.Success(UploadTarget(url, headers))
                 }
             }
         }
@@ -118,9 +124,12 @@ internal class EvidenceUploadHandler(
 
     private companion object {
         const val HTTP_OK = 200
+        const val HTTP_BAD_GATEWAY = 502
 
         /** Served by the Intelehealth server behind the gateway (architecture doc p.6). */
         val UPLOAD_URL = CmsFunction("evidence", "uploads", "upload_url")
+
+        fun <T> garbled(): CmsResult<T> = CmsResult.Failure(CmsError.Server(HTTP_BAD_GATEWAY))
     }
 }
 

@@ -122,6 +122,39 @@ class ConsentSyncTest {
         }
 
     @Test
+    fun aSendThatWaitedForADiscardSendsNothing() =
+        runTest {
+            val body = boundConsent()
+            module.discardSession(body.sessionId())
+
+            val result = handler.handle(body, idempotencyKey = "ticket-1")
+
+            assertTrue((result as CmsResult.Failure).error is CmsError.PolicyViolation)
+            assertTrue(deps.client.calls.isEmpty())
+            assertTrue(deps.events.emitted.isEmpty())
+        }
+
+    @Test
+    fun anUnreadableSessionRecordStillSendsTheConsent() =
+        runTest {
+            val body = boundConsent()
+            val record =
+                deps.vault.files.keys
+                    .single { it.startsWith("consent/sessions/") }
+            deps.vault.files[record] = "not json".encodeToByteArray()
+
+            val result = handler.handle(body, idempotencyKey = "ticket-1")
+
+            assertTrue(result is CmsResult.Success)
+            assertEquals(
+                ConsentSteps.RECORD_CONSENT,
+                deps.client.calls
+                    .single()
+                    .function,
+            )
+        }
+
+    @Test
     fun aRecordedConsentCannotBeDiscarded() =
         runTest {
             val body = boundConsent()

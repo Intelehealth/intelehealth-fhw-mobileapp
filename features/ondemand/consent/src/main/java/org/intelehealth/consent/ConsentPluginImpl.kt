@@ -103,7 +103,8 @@ class ConsentPluginImpl : ConsentPlugin {
                 when (val checked = consent.checkAge(entry.sessionId, ageYears)) {
                     is CmsResult.Success ->
                         if (checked.value is AgeCheck.Mismatch) {
-                            store.remove(patientUuid)
+                            // The patient keeps any consent they had before this one.
+                            store.discardLatest(patientUuid)
                             AgeResult.MISMATCH
                         } else {
                             store.update(patientUuid) { it.copyWith(ageAtConsent = ageYears) }
@@ -122,7 +123,7 @@ class ConsentPluginImpl : ConsentPlugin {
         scope.launch {
             when (val bound = consent.bindPatient(entry.sessionId, openmrsId)) {
                 is CmsResult.Success -> {
-                    store.update(patientUuid) { it.copyWith(bound = true) }
+                    store.released(patientUuid)
                     cms.syncNow()
                 }
                 is CmsResult.Failure -> Log.w(TAG, "Consent not released for sync: ${bound.error}")

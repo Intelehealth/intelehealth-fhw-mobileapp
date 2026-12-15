@@ -190,6 +190,9 @@ internal class CoreRuntime(
 
             override fun <T : Any> capability(type: KClass<T>): T? = registry.capability(type)
 
+            override fun <T : Any> installedCapability(type: KClass<T>): T? =
+                registry.capability(type, includeDisabled = true)
+
             override suspend fun eraseModuleData(principal: PrincipalId) = registry.erasePrincipal(principal)
 
             override suspend fun sendQueued() {

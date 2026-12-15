@@ -147,6 +147,7 @@ import org.intelehealth.app.syncModule.SyncUtils;
 import org.intelehealth.app.ui.patient.activity.PatientRegistrationActivity;
 import org.intelehealth.app.utilities.AgeUtils;
 import org.intelehealth.app.consent.ConsentIntegration;
+import org.intelehealth.consent.api.AgeResult;
 import org.intelehealth.consent.api.ConsentOutcome;
 import org.intelehealth.consent.api.ReconsentResult;
 import org.intelehealth.app.utilities.DateAndTimeUtils;
@@ -599,15 +600,31 @@ public class PatientDetailActivity2 extends BaseActivity implements NetworkUtils
 
     /**
      * DPDP audio consent taken again (policy change, minor turned 18); null without the consent module.
-     * TEMP: the new consent is released without checking the age against the chosen route,
-     * e.g. the minor route can be picked again for a patient who is now 18.
+     * The new consent is checked against the patient's age before it is released, so e.g. the
+     * minor route cannot be picked again for a patient who is now 18.
      */
     private final ActivityResultLauncher<String> reconsentLauncher = ConsentIntegration.register(this, outcome -> {
-        if (outcome == ConsentOutcome.ACCEPTED) {
-            ConsentIntegration.onOpenmrsIdAssigned(patientDTO.getUuid(), patientDTO.getOpenmrsId());
-            openTeleconsultationConsent();
-        }
+        if (outcome != ConsentOutcome.ACCEPTED) return;
+        ConsentIntegration.checkAge(patientDTO.getUuid(), patientAgeInYears(), result -> {
+            if (isFinishing()) return;
+            if (result == AgeResult.OK) {
+                ConsentIntegration.onOpenmrsIdAssigned(patientDTO.getUuid(), patientDTO.getOpenmrsId());
+                openTeleconsultationConsent();
+                return;
+            }
+            // The new consent was discarded; the visit waits for one that fits the patient's age.
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.consent_age_mismatch_title)
+                    .setMessage(R.string.consent_age_mismatch_message)
+                    .setPositiveButton(R.string.consent_take_again, (dialog, which) -> launchReconsent())
+                    .setNegativeButton(R.string.cancel, null)
+                    .show();
+        });
     });
+
+    private void launchReconsent() {
+        if (reconsentLauncher != null) reconsentLauncher.launch(patientDTO.getUuid());
+    }
 
     /**
      * Before a visit: takes audio consent again when the policy changed or a minor has turned 18.

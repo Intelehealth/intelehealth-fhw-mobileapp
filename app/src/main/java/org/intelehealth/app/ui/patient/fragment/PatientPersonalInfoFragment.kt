@@ -9,6 +9,7 @@ import android.os.LocaleList
 import android.text.InputFilter.LengthFilter
 import android.view.View
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.isVisible
@@ -71,6 +72,12 @@ class PatientPersonalInfoFragment :
         super.onViewCreated(view, savedInstanceState)
         binding = FragmentPatientPersonalInfoOldDesignBinding.bind(view)
         patientViewModel.updatePatientStage(PatientRegStage.PERSONAL)
+        savedInstanceState?.let { consentNeeded = it.getBoolean(KEY_CONSENT_NEEDED) }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_CONSENT_NEEDED, consentNeeded)
     }
 
     private fun setupAge() {
@@ -228,8 +235,14 @@ class PatientPersonalInfoFragment :
 
             patientViewModel.updatedPatient(this)
             if (patientViewModel.isEditMode) {
-                saveAndNavigateToDetails()
-                downloadAbhaCard()
+                // ABHA can bring an existing patient here with a consent moved to them: it is checked
+                // against the age as saved now, then released (both do nothing for a plain edit).
+                checkConsentAge {
+                    patientViewModel.consentSettled = true
+                    ConsentIntegration.releaseConsent(patient.uuid)
+                    saveAndNavigateToDetails()
+                    downloadAbhaCard()
+                }
             } else {
                 checkConsentAge { continueToNextStage() }
             }
@@ -248,9 +261,24 @@ class PatientPersonalInfoFragment :
         } else saveAndNavigateToDetails()
     }
 
+    /**
+     * Set when an age mismatch discarded this patient's consent. Until a new one is accepted,
+     * Save opens the consent screen again, so an edit is never saved without consent.
+     */
+    private var consentNeeded = false
+
     /** Re-opens the consent screen for this patient after an age mismatch. */
     private val consentLauncher = ConsentIntegration.register(this) { outcome ->
-        if (outcome == ConsentOutcome.ACCEPTED) savePatient() else requireActivity().finish()
+        when {
+            outcome == ConsentOutcome.ACCEPTED -> {
+                consentNeeded = false
+                savePatient()
+            }
+            // An edit keeps the screen and its changes: the patient is already registered.
+            patientViewModel.isEditMode ->
+                Toast.makeText(requireContext(), R.string.consent_needed_to_save, Toast.LENGTH_LONG).show()
+            else -> requireActivity().finish()
+        }
     }
 
     /**
@@ -258,9 +286,11 @@ class PatientPersonalInfoFragment :
      * age entered does not fit that route, the consent is discarded and must be taken again.
      */
     private fun checkConsentAge(onOk: () -> Unit) {
+        if (consentNeeded) return run { consentLauncher?.launch(patient.uuid) }
         ConsentIntegration.checkAge(patient.uuid, getAgePeriod().years) { result ->
             if (!isAdded) return@checkAge
             if (result == AgeResult.OK) return@checkAge onOk()
+            consentNeeded = true
             MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.consent_age_mismatch_title)
                 .setMessage(R.string.consent_age_mismatch_message)
@@ -647,5 +677,9 @@ class PatientPersonalInfoFragment :
                     .and(bEmName).and(bEmPhone).and(bEmContactType).and(bEPhone)
             ) block.invoke()
         }
+    }
+
+    private companion object {
+        const val KEY_CONSENT_NEEDED = "consent_needed"
     }
 }

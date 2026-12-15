@@ -169,9 +169,10 @@ class PersonalConsentActivity : AppCompatActivity(), WebViewStatus, AbhaChoiceCa
                 finish()
                 return@registerForActivityResult
             }
-            // ABHA found an existing patient: the consent moves to them, after the same age check
-            // registration does. Registration opens in edit mode, which does not check it again.
-            ConsentIntegration.moveConsent(consentPatientUuid, existing) { age ->
+            // ABHA found an existing patient: the consent moves to them. Going to details, their stored
+            // age is checked now; going to registration (edit mode), it is checked there on save.
+            val checkNow = result.navigation == AbdmNavigation.PATIENT_DETAILS
+            ConsentIntegration.moveConsent(consentPatientUuid, existing, checkNow) { age ->
                 if (isFinishing || isDestroyed) return@moveConsent
                 if (age == AgeResult.OK) {
                     startActivity(next)

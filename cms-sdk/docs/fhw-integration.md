@@ -19,7 +19,7 @@ The FHW app uses the SDK through a plugin, the same way as ABDM:
 | App start | `IntelehealthApplication.onCreate` | `IntelehealthCms.initialize` (gateway mode, DPDP pack, notice texts from `config.json`) |
 | Add patient | `PersonalConsentActivity` opens the consent screen instead of the consent text, under a new patient UUID | `ConsentFlowContract` |
 | Accepted | Same ABHA choice as before, then registration with that UUID (`PatientRegistrationActivity.NEW_PATIENT_UUID`) | — |
-| ABHA finds an existing patient | Consent moves to that patient | `bindPatient` if it already has an OpenMRS ID |
+| ABHA finds an existing patient | Consent moves to that patient; age checked (stored age for details, on save for registration) | `bindPatient` after the age check, if it already has an OpenMRS ID |
 | Personal details saved | `PatientPersonalInfoFragment` checks the age; on mismatch, consent is taken again | `ConsentModule.checkAge(sessionId, age)` |
 | Sync returns the OpenMRS ID | `SyncDAO` push response | `ConsentModule.bindPatient` then `syncNow` |
 | CMS recorded the consent | Link saved as patient attributes, patient marked for sync | `ConsentSynced`, then `confirmLinked` (deletes the audio) |
@@ -48,7 +48,6 @@ reworked with the real integration, not fixed in the test wiring.
 |---|---|
 | `ConsentPluginImpl.onSynced` | The consent link is never retried. If storing it fails (today always, B21) or the synced event fires while nothing listens, the link is never written and the audio never deleted. |
 | `PersonalConsentActivity.onCreate` | The old consent layout stays visible and tappable behind the new flow; tapping Accept before the flow opens skips audio consent. |
-| `PatientDetailActivity2.reconsentLauncher` | Re-consent at visit start is released without checking the age against the chosen route. |
 | `ConsentPluginImpl.reconsentNeeded`, `ConsentLinkStore` | Re-consent data lives only on this phone (lost after reinstall, or for patients from another phone); entries are never removed. |
 | `PatientDetailActivity2.startVisitAfterConsentCheck` | If re-consent is needed but the consent screen can't load offline, the visit cannot start. Needs a product decision. |
 | `ConsentIntegration.noticeTexts` | Notice texts are read once at app start; a config that arrives later is not used until restart. |

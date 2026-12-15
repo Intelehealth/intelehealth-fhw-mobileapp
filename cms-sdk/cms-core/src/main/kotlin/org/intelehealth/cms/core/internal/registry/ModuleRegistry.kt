@@ -10,7 +10,6 @@ import org.intelehealth.cms.core.PrincipalId
 import org.intelehealth.cms.core.ResolvedConfig
 import java.util.ServiceLoader
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.reflect.KClass
 import kotlin.reflect.safeCast
 
@@ -25,7 +24,6 @@ internal class ModuleRegistry(
 ) {
     private val byType: Map<KClass<*>, CmsModuleFactory<*>>
     private val instances = ConcurrentHashMap<ModuleId, CmsModule>()
-    private val erasures = AtomicInteger()
 
     init {
         val duplicates = factories.groupBy { it.id }.filterValues { it.size > 1 }.keys
@@ -52,11 +50,16 @@ internal class ModuleRegistry(
         handlers.associateBy { it.function }
     }
 
-    /** The enabled module that provides [type] (any installed one during an erasure), created if needed. */
-    fun <T : Any> capability(type: KClass<T>): T? {
-        // During an erasure a module config switched off still serves its data, so it can be deleted.
-        val erasing = erasures.get() > 0
-        val factory = byType.values.firstOrNull { type in it.provides && (erasing || isEnabled(it.id)) } ?: return null
+    /**
+     * The enabled module that provides [type], created if needed. [includeDisabled] is for erasure
+     * only ([CoreDependencies.installedCapability]): it reaches a module config switches off.
+     */
+    fun <T : Any> capability(
+        type: KClass<T>,
+        includeDisabled: Boolean = false,
+    ): T? {
+        val factory =
+            byType.values.firstOrNull { type in it.provides && (includeDisabled || isEnabled(it.id)) } ?: return null
         return type.safeCast(instance(factory))
     }
 
@@ -70,12 +73,7 @@ internal class ModuleRegistry(
      * switched off may still hold files from before.
      */
     suspend fun erasePrincipal(principal: PrincipalId) {
-        erasures.incrementAndGet()
-        try {
-            byType.values.map(::instance).forEach { it.onPrincipalErased(principal) }
-        } finally {
-            erasures.decrementAndGet()
-        }
+        byType.values.map(::instance).forEach { it.onPrincipalErased(principal) }
     }
 
     private fun enabledModules(): List<CmsModule> =

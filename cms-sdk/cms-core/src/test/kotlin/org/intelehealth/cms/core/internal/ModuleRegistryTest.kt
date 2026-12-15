@@ -26,6 +26,7 @@ import org.intelehealth.cms.jurisdiction.india.DpdpIndia
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -44,6 +45,8 @@ class ModuleRegistryTest {
         val make: () -> T,
     ) : CmsModuleFactory<T> {
         var created = 0
+
+        override val provides: Set<KClass<*>> = setOf(type)
 
         override fun create(deps: CoreDependencies): T = make().also { created++ }
     }
@@ -136,6 +139,9 @@ class ModuleRegistryTest {
 
             assertEquals(listOf(PrincipalId("10045-6")), erased)
             assertNull(registry.get(Beta::class))
+            // Outside erasure, a module config switched off stays unavailable.
+            assertNull(registry.capability(Beta::class))
+            assertTrue(registry.capability(Beta::class, includeDisabled = true) != null)
         }
 
     @Test

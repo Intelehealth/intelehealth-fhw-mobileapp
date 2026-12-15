@@ -37,6 +37,9 @@ class PatientViewModel(
     /** Result of the ABHA verify/create flow that led to this registration, if any. */
     var abdmResult: AbdmFlowResult? = null
 
+    /** Set once registration has age-checked and released a consent ABHA moved to this patient. */
+    var consentSettled: Boolean = false
+
     fun loadPatientDetails(
         patientId: String,
     ) = executeLocalQuery {

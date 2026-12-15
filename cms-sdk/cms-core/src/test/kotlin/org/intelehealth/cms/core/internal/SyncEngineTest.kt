@@ -315,17 +315,16 @@ class SyncEngineTest {
         }
 
     @Test
-    fun beingOfflineRetriesUntilTheItemIsTooOld() =
+    fun beingOfflineNeverGivesUpEvenOnAnOldItem() =
         runTest {
             val id = enqueue("a")
             val engine = engine(ScriptedClient(mapOf("a" to CmsResult.Failure(CmsError.Network(null)))))
 
             repeat(25) { engine.drain() }
-            assertEquals(OutboxState.PENDING, dao.rows.getValue(id).state)
-            clock.now += 31L * 24 * 60 * 60 * 1000
+            clock.now += 60L * 24 * 60 * 60 * 1000
             engine.drain()
 
-            assertEquals(OutboxState.FAILED, dao.rows.getValue(id).state)
+            assertEquals(OutboxState.PENDING, dao.rows.getValue(id).state)
         }
 
     @Test

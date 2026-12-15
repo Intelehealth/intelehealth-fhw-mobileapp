@@ -139,6 +139,8 @@ class DefaultEvidenceModuleTest {
             assertEquals(EvidenceState.RELEASED, released.state)
             assertNull(released.objectKey)
             assertNull(released.sha256)
+            assertTrue(module.queueUpload(evidence.id, "p-1", PrincipalId("P1"), null) is CmsResult.Failure)
+            assertEquals(1, deps.outbox.items.size)
 
             val gesture = (module.recordWitnessedGesture("Asha Devi") as CmsResult.Success).value
             module.confirmLinked(gesture.id)

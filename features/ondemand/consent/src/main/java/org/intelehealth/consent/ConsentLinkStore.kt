@@ -34,24 +34,53 @@ internal class ConsentLinkStore(context: Context) {
             .mapNotNull { (key, value) -> (value as? String)?.let { read(key.removePrefix(KEY_PREFIX), it) } }
             .firstOrNull { it.sessionId == sessionId }
 
-    /** A new consent for this patient; replaces any earlier one. */
+    /**
+     * A new consent for this patient. An earlier one is kept aside until the new one is released
+     * ([released]), so a new consent discarded by the age check ([discardLatest]) leaves the patient
+     * with what they had, e.g. the re-consent check at their next visit still asks.
+     */
     @Synchronized
-    fun accepted(patientUuid: String, sessionId: String, routeId: String, policyVersion: String) =
+    fun accepted(patientUuid: String, sessionId: String, routeId: String, policyVersion: String) {
+        keepAside(patientUuid, prefs.getString(KEY_PREFIX + patientUuid, null))
         put(Entry(patientUuid, sessionId, routeId, policyVersion, null, false, null, false))
+    }
+
+    /** The new consent was released: the one kept aside is replaced for good. */
+    @Synchronized
+    fun released(patientUuid: String) {
+        update(patientUuid) { it.copyWith(bound = true) }
+        prefs.edit().remove(PREVIOUS_PREFIX + patientUuid).apply()
+    }
+
+    /** The new consent was discarded: the one kept aside, if any, is the patient's again. */
+    @Synchronized
+    fun discardLatest(patientUuid: String) {
+        val previous = prefs.getString(PREVIOUS_PREFIX + patientUuid, null)
+        val edit = prefs.edit().remove(PREVIOUS_PREFIX + patientUuid)
+        val key = KEY_PREFIX + patientUuid
+        if (previous != null) edit.putString(key, previous) else edit.remove(key)
+        edit.apply()
+    }
 
     @Synchronized
     fun update(patientUuid: String, change: (Entry) -> Entry) {
         get(patientUuid)?.let { put(change(it)) }
     }
 
-    @Synchronized
-    fun remove(patientUuid: String) = prefs.edit().remove(KEY_PREFIX + patientUuid).apply()
-
+    /** Moves an unreleased consent to another patient (ABHA found them); their own one is kept aside. */
     @Synchronized
     fun move(from: String, to: String) {
         val entry = get(from) ?: return
-        remove(from)
+        prefs.edit().remove(KEY_PREFIX + from).remove(PREVIOUS_PREFIX + from).apply()
+        keepAside(to, prefs.getString(KEY_PREFIX + to, null))
         put(entry.copyWith(patientUuid = to))
+    }
+
+    private fun keepAside(patientUuid: String, raw: String?) {
+        // Only a released consent is worth restoring. An unreleased one is replaced outright, and
+        // a released one already kept aside behind it stays.
+        val released = raw?.let { runCatching { JSONObject(it).optBoolean("bound") }.getOrDefault(false) } == true
+        if (released) prefs.edit().putString(PREVIOUS_PREFIX + patientUuid, raw).apply()
     }
 
     /** The patient whose consent screen is open, so the result survives process death. */
@@ -90,6 +119,7 @@ internal class ConsentLinkStore(context: Context) {
     private companion object {
         const val KEY_PREFIX = "patient:"
         const val KEY_PENDING = "pending_patient"
+        const val PREVIOUS_PREFIX = "previous:"
     }
 }
 
