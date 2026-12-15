@@ -128,6 +128,7 @@ import org.intelehealth.app.app.IntelehealthApplication;
 import org.intelehealth.app.ayu.visit.VisitCreationActivity;
 import org.intelehealth.app.ayu.visit.common.VisitUtils;
 import org.intelehealth.app.ayu.visit.model.CommonVisitData;
+import org.intelehealth.app.ayu.visit.ncd.NcdEligibilityRules;
 import org.intelehealth.app.database.InteleHealthDatabaseHelper;
 import org.intelehealth.app.database.dao.EncounterDAO;
 import org.intelehealth.app.database.dao.ImagesDAO;
@@ -361,8 +362,8 @@ public class PatientDetailActivity2 extends BaseActivity implements NetworkUtils
                         @Override
                         public void onDialogActionDone(int action) {
                             if (action == DialogUtils.CustomDialogListener.POSITIVE_CLICK) {
-                                // NAS with NCD on: the HW picks Normal or NCD visit before the consent screens
-                                if (BuildConfig.FLAVOR_client == FlavorKeys.NAS && mNcdEnabled) {
+                                // NAS with NCD on and a patient aged 30+: the HW picks Normal or NCD visit; under 30 it's always a Normal visit
+                                if (BuildConfig.FLAVOR_client == FlavorKeys.NAS && mNcdEnabled && isNcdScreeningAge()) {
                                     if (mVisitTypeDialog == null || !mVisitTypeDialog.isShowing())
                                         mVisitTypeDialog = VisitTypeDialog.show(PatientDetailActivity2.this,
                                                 isNcdVisit -> openTeleconsultationConsent(isNcdVisit));
@@ -3028,6 +3029,12 @@ public class PatientDetailActivity2 extends BaseActivity implements NetworkUtils
             binding.setRosterQuestionnaireActiveStatus(activeStatus.getActiveStatusRosterQuestionnaireSection());
             mNcdEnabled = activeStatus.getActiveStatusNcd();
         }
+    }
+
+    // Same age rule as the NCD consent: 30+ only; no date of birth means not eligible
+    private boolean isNcdScreeningAge() {
+        String dob = patientDTO.getDateofbirth();
+        return !TextUtils.isEmpty(dob) && NcdEligibilityRules.isScreeningAge(DateAndTimeUtils.getFloat_Age_Year_Month(dob));
     }
 
     // isNcdVisit: the HW chose NCD visit; only then can the NCD consent follow the Teleconsultation consent
