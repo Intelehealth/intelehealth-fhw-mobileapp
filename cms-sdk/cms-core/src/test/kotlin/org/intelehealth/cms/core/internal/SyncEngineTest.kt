@@ -1,5 +1,6 @@
 package org.intelehealth.cms.core.internal
 
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -14,7 +15,9 @@ import org.intelehealth.cms.core.CmsFunction
 import org.intelehealth.cms.core.CmsFunctionClient
 import org.intelehealth.cms.core.CmsJson
 import org.intelehealth.cms.core.CmsResult
+import org.intelehealth.cms.core.IdGenerator
 import org.intelehealth.cms.core.OutboxHandler
+import org.intelehealth.cms.core.OutboxStatus
 import org.intelehealth.cms.core.PrincipalId
 import org.intelehealth.cms.core.internal.config.ConfigLayer
 import org.intelehealth.cms.core.internal.config.ConfigResolver
@@ -25,6 +28,7 @@ import org.intelehealth.cms.core.internal.sync.RoomOutbox
 import org.intelehealth.cms.core.internal.sync.SyncEngine
 import org.intelehealth.cms.jurisdiction.india.DpdpIndia
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -56,14 +60,26 @@ class SyncEngineTest {
 
     private var handlers: Map<CmsFunction, OutboxHandler> = emptyMap()
 
-    private fun engine(client: CmsFunctionClient) =
-        SyncEngine(dao, client, events, clock, handlers = { handlers }, config = {
-            val layers =
+    private fun engine(
+        client: CmsFunctionClient,
+        signedIn: (() -> String?)? = null,
+    ) = SyncEngine(
+        dao = dao,
+        client = client,
+        events = events,
+        clock = clock,
+        config = { config() },
+        signedInPrincipal = signedIn,
+        handlers = { handlers },
+    )
+
+    private fun config() =
+        ConfigResolver(DpdpIndia)
+            .resolve(
                 listOf(
                     ConfigLayer(Layer.BUNDLED, mapOf("sync.treatConflictAsSynced" to JsonPrimitive(conflictIsSynced))),
-                )
-            ConfigResolver(DpdpIndia).resolve(layers).config
-        })
+                ),
+            ).config
 
     private suspend fun enqueue(
         n: String,
@@ -157,13 +173,117 @@ class SyncEngineTest {
         }
 
     @Test
-    fun discardDropsParkedItemsAndNeedsPrincipalOrBinding() =
+    fun discardBlanksUnsentItemsAndNeedsPrincipalOrBinding() =
         runTest {
-            enqueue("a", principal = null, binding = Binding("reg-1", listOf("user_id")))
+            val id = enqueue("a", principal = null, binding = Binding("reg-1", listOf("user_id")))
             assertEquals(1, outbox.discard("reg-1"))
-            assertTrue(dao.rows.isEmpty())
+            val row = dao.rows.getValue(id)
+            assertEquals(OutboxState.DISCARDED, row.state)
+            assertEquals("{}", row.body)
+            assertEquals(OutboxStatus.Discarded, outbox.observe(id).first())
             val refused = outbox.enqueue(record, JsonObject(emptyMap()), null, null)
             assertTrue(refused is CmsResult.Failure)
+        }
+
+    @Test
+    fun itemsQueuedInTheSameMillisecondKeepTheirOrder() =
+        runTest {
+            val body = { n: String -> JsonObject(mapOf("n" to JsonPrimitive(n))) }
+            // Same clock reading; ids that sort the wrong way round.
+            val ids =
+                object : IdGenerator {
+                    private val next = ArrayDeque(listOf("z", "m", "a"))
+
+                    override fun newId() = next.removeFirst()
+                }
+            val sameTime = RoomOutbox(dao, clock, ids, scheduler)
+            listOf("first", "second", "third").forEach { sameTime.enqueue(record, body(it), PrincipalId("P1")) }
+            val client = ScriptedClient(emptyMap())
+            engine(client).drain()
+            assertEquals(listOf("first", "second", "third"), client.sent.map { it.first })
+        }
+
+    @Test
+    fun permanentFailureFailsLaterItemsOfTheSameBinding() =
+        runTest {
+            val binding = Binding("consent-1", emptyList())
+            enqueue("upload", principal = null, binding = binding)
+            enqueue("record", principal = null, binding = binding)
+            enqueue("other", principal = null, binding = Binding("consent-2", emptyList()))
+            outbox.bind("consent-1", PrincipalId("P1"))
+            outbox.bind("consent-2", PrincipalId("P1"))
+            val client = ScriptedClient(mapOf("upload" to CmsResult.Failure(CmsError.Forbidden)))
+            engine(client).drain()
+            assertEquals(listOf("upload", "other"), client.sent.map { it.first })
+            assertEquals(2, dao.rows.values.count { it.state == OutboxState.FAILED })
+        }
+
+    @Test
+    fun anExceptionFailsThatItemOnly() =
+        runTest {
+            enqueue("bad")
+            enqueue("good")
+            val client =
+                object : CmsFunctionClient {
+                    val sent = mutableListOf<String>()
+
+                    override suspend fun call(
+                        function: CmsFunction,
+                        body: JsonElement,
+                        idempotencyKey: String?,
+                    ): CmsResult<JsonElement> {
+                        val n = body.jsonObject["n"]!!.jsonPrimitive.content
+                        if (n == "bad") error("boom")
+                        sent += n
+                        return CmsResult.Success(JsonNull)
+                    }
+                }
+            assertEquals(DrainResult.DONE, engine(client).drain())
+            assertEquals(listOf("good"), client.sent)
+            assertEquals(1, dao.rows.values.count { it.state == OutboxState.FAILED && it.errorKey == "other" })
+        }
+
+    @Test
+    fun principalModeSendsOnlyTheSignedInPrincipalsItems() =
+        runTest {
+            enqueue("a1", "P1")
+            enqueue("b1", "P2")
+            val client = ScriptedClient(emptyMap())
+            assertEquals(DrainResult.DONE, engine(client) { "P2" }.drain())
+            assertEquals(listOf("b1"), client.sent.map { it.first })
+
+            engine(client) { null }.drain()
+            assertEquals(1, client.sent.size)
+            engine(client) { "P1" }.drain()
+            assertEquals(listOf("b1", "a1"), client.sent.map { it.first })
+        }
+
+    @Test
+    fun erasureDiscardsUnsentAndBlanksSentItems() =
+        runTest {
+            val sent = enqueue("a")
+            engine(ScriptedClient(emptyMap())).drain()
+            val unsent = enqueue("b")
+            outbox.clearPrincipal(PrincipalId("P1"))
+            assertEquals(OutboxStatus.Discarded, outbox.observe(unsent).first())
+            assertEquals(OutboxStatus.Synced, outbox.observe(sent).first())
+            assertTrue(dao.rows.values.all { it.body == "{}" && it.principal == null })
+        }
+
+    @Test
+    fun aCleanDrainClearsTheLastError() =
+        runTest {
+            enqueue("a")
+            val answers = mutableMapOf<String, CmsResult<JsonElement>>("a" to CmsResult.Failure(CmsError.Network(null)))
+            val engine = engine(ScriptedClient(answers))
+
+            engine.drain()
+            assertTrue(engine.status.value.lastError is CmsError.Network)
+
+            answers.clear()
+            engine.drain()
+            assertNull(engine.status.value.lastError)
+            assertTrue(engine.status.value.lastSuccessMillis != null)
         }
 
     @Test

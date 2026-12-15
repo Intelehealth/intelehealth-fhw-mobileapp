@@ -31,7 +31,11 @@ internal class WorkManagerScheduler(
                 .setConstraints(constraints)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
                 .build()
-        workManager.enqueueUniqueWork(ONE_TIME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+        // One unique job, never a growing chain. REPLACE drops a retry wait (a drain it interrupts
+        // only resends with the same Idempotency-Key); KEEP leaves a queued or running drain alone,
+        // and a running drain picks up items queued meanwhile (SyncEngine.drain).
+        val policy = if (immediate) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
+        workManager.enqueueUniqueWork(ONE_TIME, policy, request)
     }
 
     /** Safety net: drain once an hour even if no write triggered a sync. */

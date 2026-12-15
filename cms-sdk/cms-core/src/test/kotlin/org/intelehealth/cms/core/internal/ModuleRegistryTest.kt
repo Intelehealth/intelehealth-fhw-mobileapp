@@ -25,6 +25,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 import kotlin.reflect.KClass
 
 class ModuleRegistryTest {
@@ -111,7 +115,41 @@ class ModuleRegistryTest {
     }
 
     @Test
+    fun threadsAskingAtOnceGetOneInstance() {
+        val creates = AtomicInteger()
+        val slow =
+            Factory(ModuleId("alpha"), Alpha::class) {
+                creates.incrementAndGet()
+                Thread.sleep(SLOW_CREATE_MILLIS)
+                object : Alpha {
+                    override val id = ModuleId("alpha")
+                }
+            }
+        val registry = ModuleRegistry(listOf(slow), noDeps) { config(null) }
+        val start = CountDownLatch(1)
+        val found = ConcurrentHashMap.newKeySet<Alpha>()
+        val threads =
+            List(THREADS) {
+                thread {
+                    start.await()
+                    registry.get(Alpha::class)?.let(found::add)
+                }
+            }
+
+        start.countDown()
+        threads.forEach { it.join() }
+
+        assertEquals(1, creates.get())
+        assertEquals(1, found.size)
+    }
+
+    @Test
     fun unknownModuleIsNull() {
         assertNull(ModuleRegistry(listOf(alpha), noDeps) { config(null) }.get(Beta::class))
+    }
+
+    private companion object {
+        const val THREADS = 8
+        const val SLOW_CREATE_MILLIS = 50L
     }
 }

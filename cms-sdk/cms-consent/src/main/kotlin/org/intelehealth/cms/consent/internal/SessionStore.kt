@@ -51,6 +51,15 @@ internal class SessionStore(
             record
         }
 
+    /** Every stored record; skips any that cannot be read. */
+    suspend fun all(): List<SessionRecord> =
+        lock.withLock {
+            vault
+                .list(SESSIONS)
+                .filter { it.endsWith(".json") }
+                .mapNotNull { name -> readFile(name) }
+        }
+
     suspend fun sessionFor(consentId: String): String? = vault.read(indexName(consentId))?.decodeToString()
 
     suspend fun delete(record: SessionRecord) =
@@ -59,8 +68,10 @@ internal class SessionStore(
             record.consentId?.let { vault.delete(indexName(it)) }
         }
 
-    private suspend fun read(sessionId: String): SessionRecord? {
-        val bytes = vault.read(recordName(sessionId)) ?: return null
+    private suspend fun read(sessionId: String): SessionRecord? = readFile(recordName(sessionId))
+
+    private suspend fun readFile(name: String): SessionRecord? {
+        val bytes = vault.read(name) ?: return null
         return try {
             CmsJson.json.decodeFromString(SessionRecord.serializer(), bytes.decodeToString())
         } catch (_: SerializationException) {
@@ -79,7 +90,9 @@ internal class SessionStore(
         /** Ids are SDK-generated UUIDs or CMS ids; keep only safe file-name characters. */
         fun safe(id: String) = id.replace(Regex("[^A-Za-z0-9_-]"), "_")
 
-        fun recordName(sessionId: String) = "consent/sessions/${safe(sessionId)}.json"
+        const val SESSIONS = "consent/sessions"
+
+        fun recordName(sessionId: String) = "$SESSIONS/${safe(sessionId)}.json"
 
         fun indexName(consentId: String) = "consent/index/${safe(consentId)}"
     }

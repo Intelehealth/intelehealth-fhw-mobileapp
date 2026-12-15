@@ -149,6 +149,20 @@ class ConsentFlowTest {
         }
 
     @Test
+    fun backOnNoValidConsentReportsNoValidConsent() =
+        test { flow ->
+            flow.answer(Question.UNDER_18, false)
+            flow.answer(Question.NEEDS_SUPPORT, true)
+            flow.answer(Question.CAN_DECIDE_WITH_SUPPORT, false)
+            flow.answer(Question.HAS_LAWFUL_GUARDIAN, false)
+            flow.confirmPreScreen()
+
+            flow.back()
+
+            assertSame(ConsentFlowResult.NoValidConsent, flow.state.value.result)
+        }
+
+    @Test
     fun aShortClipIsNotKeptAndAskedAgain() =
         test { flow ->
             flow.adultToRecord()

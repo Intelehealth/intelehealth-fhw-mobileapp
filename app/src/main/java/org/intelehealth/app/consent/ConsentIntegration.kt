@@ -28,6 +28,10 @@ import java.util.UUID
  * pass-through result) in flavors that do not bundle the plugin, and while the CMS gateway
  * URL is still a placeholder: then the old consent text screen is used, so registration
  * keeps working until the backend exists (open question B20).
+ *
+ * TEMPORARY: this HW app integration exists only to test the CMS SDK on a device. It will be
+ * reworked when the SDK is integrated for real; the known gaps are marked "TEMP" in
+ * the code and listed in cms-sdk/docs/fhw-integration.md ("Known gaps of the test integration").
  */
 object ConsentIntegration {
     private const val TAG = "ConsentIntegration"
@@ -123,6 +127,8 @@ object ConsentIntegration {
         onOpenmrsIdAssigned(toUuid, openmrsId)
     }
 
+    // TEMP: read once at app start; a config that arrives later (e.g. first login) is not
+    // picked up until the app restarts.
     private fun noticeTexts(application: Application): Map<String, String> {
         val config = ConfigUtils(application)
         return NOTICE_LANGUAGES

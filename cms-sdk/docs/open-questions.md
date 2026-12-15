@@ -38,6 +38,7 @@ Sources: *CMP Android SDK — Architecture Design* (7 Dec 2026, "Open questions"
 | B24 | Notification, alert and wallet shapes: field names (`is_read`, `alert_type`, ...), the wallet `sync` path, how each action sends purposes, and the GLOBAL_ERASURE response | Phase 7b build | Notifications and wallet | As in `cms-notifications/dto` and `cms-wallet`; wallet body `{action, user_id, purpose_ids \| purpose_id, timestamp_updated}` at `/api/v1/wallet/wallet/sync` |
 | B25 | Auth and directory shapes: OTP request and login bodies (is `fiduciary_id` sent, since there is no credential yet?), which field holds the token, and the fiduciary and persona list fields | Phase 4 build | Principal apps | `user_id`, `fiduciary_id`, `otp`; token from `token` or `access_token`; lists under `fiduciaries` / `personas` or a bare array |
 | B26 | Which CMS and gateway hosts are allowed under DPDP data residency (the doc wants the SDK to refuse other hosts at init) | Phase 8 review | Data residency check | Region "IN" and HTTPS are checked; hosts are not |
+| B27 | Is the CMS 429 OTP lockout per user_id, or per device or IP? | Branch review | Shared phones | The SDK stores one lockout for the whole phone and blocks every call until it ends, so one patient's lockout blocks the others on a shared phone. If the CMS locks per user, the SDK should keep one lockout per user_id |
 
 ## Product
 

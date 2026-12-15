@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+@Suppress("TooManyFunctions") // one function per query
 @Dao
 internal interface OutboxDao {
     @Insert
@@ -15,19 +16,48 @@ internal interface OutboxDao {
     @Update
     suspend fun update(item: OutboxEntity)
 
-    @Query("SELECT * FROM outbox WHERE state = 'PENDING' ORDER BY created_at, id")
+    @Query("SELECT IFNULL(MAX(seq), 0) FROM outbox")
+    suspend fun maxSeq(): Long
+
+    @Query("SELECT * FROM outbox WHERE state = 'PENDING' ORDER BY seq, created_at, id")
     suspend fun pending(): List<OutboxEntity>
 
     @Query("SELECT * FROM outbox WHERE binding_key = :key AND state = 'PARKED'")
     suspend fun parked(key: String): List<OutboxEntity>
 
-    @Query("DELETE FROM outbox WHERE binding_key = :key AND state = 'PARKED'")
-    suspend fun deleteParked(key: String): Int
+    @Query(
+        "SELECT DISTINCT binding_key FROM outbox WHERE state = 'PARKED' " +
+            "AND binding_key LIKE :prefix || '%' AND created_at < :before",
+    )
+    suspend fun parkedKeys(
+        prefix: String,
+        before: Long,
+    ): List<String>
 
-    @Query("DELETE FROM outbox WHERE principal = :principal")
-    suspend fun deleteForPrincipal(principal: String)
+    // Discarded rows are kept (blanked) so observers see Discarded, not Synced.
+    @Query(
+        "UPDATE outbox SET state = 'DISCARDED', body = '{}', binding_fields = NULL, updated_at = :now " +
+            "WHERE binding_key = :key AND state IN ('PARKED', 'PENDING', 'FAILED')",
+    )
+    suspend fun discardUnsent(
+        key: String,
+        now: Long,
+    ): Int
 
-    @Query("DELETE FROM outbox WHERE state = 'SYNCED' AND updated_at < :before")
+    /** Erasure: discards [principal]'s unsent rows and blanks the content of all their rows. */
+    @Query(
+        "UPDATE outbox SET " +
+            "updated_at = CASE WHEN state IN ('PARKED', 'PENDING', 'FAILED') THEN :now ELSE updated_at END, " +
+            "state = CASE WHEN state IN ('PARKED', 'PENDING', 'FAILED') THEN 'DISCARDED' ELSE state END, " +
+            "body = '{}', binding_fields = NULL, principal = NULL " +
+            "WHERE principal = :principal",
+    )
+    suspend fun eraseForPrincipal(
+        principal: String,
+        now: Long,
+    )
+
+    @Query("DELETE FROM outbox WHERE state IN ('SYNCED', 'DISCARDED') AND updated_at < :before")
     suspend fun pruneSynced(before: Long): Int
 
     @Query("SELECT * FROM outbox WHERE id = :id")

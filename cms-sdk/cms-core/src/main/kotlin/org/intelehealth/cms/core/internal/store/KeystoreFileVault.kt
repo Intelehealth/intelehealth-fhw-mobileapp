@@ -50,6 +50,14 @@ internal class KeystoreFileVault(
 
     override suspend fun exists(name: String): Boolean = withContext(Dispatchers.IO) { fileFor(name).exists() }
 
+    override suspend fun list(folder: String): List<String> =
+        withContext(Dispatchers.IO) {
+            fileFor(folder)
+                .listFiles { file -> file.isFile && !file.name.endsWith(".tmp") }
+                .orEmpty()
+                .map { "$folder/${it.name}" }
+        }
+
     private fun fileFor(name: String): File {
         require(SAFE_NAME.matches(name) && ".." !in name) { "Invalid vault name: $name" }
         return File(root, name)

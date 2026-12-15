@@ -20,6 +20,9 @@ public interface EvidencePort {
     public suspend fun confirmEvidenceLinked(id: String): CmsResult<Unit>
 
     public suspend fun discardEvidence(id: String)
+
+    /** Evidence saved before [createdBefore] and never queued for upload: a candidate leftover. */
+    public suspend fun unqueuedEvidence(createdBefore: Long): List<String> = emptyList()
 }
 
 /** Kind values match cms-evidence's EvidenceKind. */

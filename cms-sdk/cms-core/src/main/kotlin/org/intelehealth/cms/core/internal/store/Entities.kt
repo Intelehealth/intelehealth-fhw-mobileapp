@@ -10,9 +10,13 @@ internal object OutboxState {
     const val PENDING = "PENDING"
     const val SYNCED = "SYNCED"
     const val FAILED = "FAILED"
+
+    /** Removed before it was sent (erasure or a discarded consent); the body is blanked. */
+    const val DISCARDED = "DISCARDED"
 }
 
-/** A queued write. [id] doubles as the Idempotency-Key header. */
+/** A queued write. [id] doubles as the Idempotency-Key header. Items go out in [seq] order:
+ * a counter, because several items are often queued in the same millisecond. */
 @Entity(
     tableName = "outbox",
     indices = [Index("principal"), Index("binding_key"), Index("state", "created_at")],
@@ -33,6 +37,7 @@ internal class OutboxEntity(
     @ColumnInfo(name = "error_status") val errorStatus: Int?,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(defaultValue = "0") val seq: Long = 0,
 ) {
     @Suppress("LongParameterList")
     fun copy(
@@ -59,6 +64,7 @@ internal class OutboxEntity(
             errorStatus,
             createdAt,
             updatedAt,
+            seq,
         )
 }
 

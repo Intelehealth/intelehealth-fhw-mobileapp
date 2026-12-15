@@ -114,6 +114,30 @@ class DefaultGrievanceModuleTest {
         }
 
     @Test
+    fun aDownloadOverTheLimitIsRefusedBeforeDecoding() =
+        runTest {
+            val tooBig = ByteArray((deps.config.value.maxAttachmentBytes + 3).toInt()).toBase64()
+            val response = """{"file_name": "a.pdf", "content_type": "application/pdf", "content_base64": "$tooBig"}"""
+            deps.client.answer(download, json(response))
+
+            val result = grievances.attachment(principal, "G-7", "A-1")
+
+            assertSame(CmsError.AttachmentTooLarge, (result as CmsResult.Failure).error)
+        }
+
+    @Test
+    fun aDownloadOfATypeThePackDoesNotAllowIsRefused() =
+        runTest {
+            val response =
+                """{"file_name": "a.exe", "content_type": "application/x-msdownload", "content_base64": "AQ=="}"""
+            deps.client.answer(download, json(response))
+
+            val result = grievances.attachment(principal, "G-7", "A-1")
+
+            assertTrue(result is CmsResult.Failure)
+        }
+
+    @Test
     fun feedbackRatingMustBeOneToFive() =
         runTest {
             assertTrue(grievances.feedback(principal, "G-7", 6, null) is CmsResult.Failure)

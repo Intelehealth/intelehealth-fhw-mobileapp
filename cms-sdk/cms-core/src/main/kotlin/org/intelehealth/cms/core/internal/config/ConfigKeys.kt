@@ -10,6 +10,9 @@ import kotlinx.serialization.json.longOrNull
 import org.intelehealth.cms.jurisdiction.JurisdictionPack
 import org.intelehealth.cms.jurisdiction.LanguageCode
 
+/** Highest grievance.maxAttachmentBytes any config may set: 10 MB. */
+internal const val MAX_ATTACHMENT_CEILING = 10L * 1024 * 1024
+
 internal enum class ValueType { BOOL, INT, LONG, DOUBLE, STRING, STRING_LIST }
 
 /**
@@ -74,7 +77,14 @@ internal object ConfigKeys {
                         pack.consentCapture.reconsentOnPolicyChange && !value.bool()
                     }
                 },
-            MAX_ATTACHMENT_BYTES to KeySpec(ValueType.LONG, DEFAULT_AND_CONFIG, ::positive),
+            // Attachments are held whole in memory and base64-encoded; remote config cannot raise
+            // the limit past what a low-end phone can hold.
+            MAX_ATTACHMENT_BYTES to
+                KeySpec(ValueType.LONG, DEFAULT_AND_CONFIG) { value, pack ->
+                    positive(value, pack) ?: "above the SDK ceiling of $MAX_ATTACHMENT_CEILING bytes".takeIf {
+                        value.long() > MAX_ATTACHMENT_CEILING
+                    }
+                },
             MAX_QUEUE_AGE_DAYS to
                 KeySpec(ValueType.INT, DEFAULT_AND_CONFIG + Layer.PACK) { value, pack ->
                     val ceiling = pack.retention.maxOutboxAgeDays

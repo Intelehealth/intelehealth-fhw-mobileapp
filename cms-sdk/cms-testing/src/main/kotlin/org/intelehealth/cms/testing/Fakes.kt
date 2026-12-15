@@ -69,6 +69,7 @@ public class QueuedItem(
 /** Keeps queued writes in memory in order; nothing is sent. */
 public class RecordingOutbox : Outbox {
     public val items: MutableList<QueuedItem> = mutableListOf()
+    private val discarded = mutableSetOf<String>()
     private var next = 0
     private val changes = MutableStateFlow(0)
 
@@ -85,7 +86,10 @@ public class RecordingOutbox : Outbox {
     }
 
     override fun observe(ticketId: String): Flow<OutboxStatus> =
-        changes.map { items.firstOrNull { it.id == ticketId }?.let(::status) ?: OutboxStatus.Synced }
+        changes.map {
+            items.firstOrNull { it.id == ticketId }?.let(::status)
+                ?: if (ticketId in discarded) OutboxStatus.Discarded else OutboxStatus.Synced
+        }
 
     override suspend fun bind(
         bindingKey: String,
@@ -102,14 +106,27 @@ public class RecordingOutbox : Outbox {
     }
 
     override suspend fun discard(bindingKey: String): Int {
-        val parked = items.filter { it.isParked && it.binding?.key == bindingKey }
-        items.removeAll(parked)
+        val unsent = items.filter { it.binding?.key == bindingKey }
+        items.removeAll(unsent)
+        discarded += unsent.map { it.id }
         changes.value++
-        return parked.size
+        return unsent.size
     }
 
+    /** Ignores [createdBefore]: the fake keeps no times, so every parked item counts. */
+    override suspend fun parkedKeys(
+        prefix: String,
+        createdBefore: Long,
+    ): Set<String> =
+        items
+            .filter { it.isParked }
+            .mapNotNull { it.binding?.key?.takeIf { key -> key.startsWith(prefix) } }
+            .toSet()
+
     override suspend fun clearPrincipal(principal: PrincipalId) {
-        items.removeAll { it.principal == principal }
+        val removed = items.filter { it.principal == principal }
+        items.removeAll(removed)
+        discarded += removed.map { it.id }
         changes.value++
     }
 
@@ -138,9 +155,10 @@ public class MemoryLocalCache : LocalCache {
     }
 }
 
-/** Starts in gateway mode ([AuthState.Delegated]); set [state] to test other states. */
+/** Starts in gateway mode ([AuthState.Delegated]); set [isGateway] and [state] to test principal mode. */
 public class TestAuthManager : AuthManager {
     override val state: MutableStateFlow<AuthState> = MutableStateFlow(AuthState.Delegated)
+    override var isGateway: Boolean = true
     public var token: String? = null
     public var lockedUntilMillis: Long? = null
 
@@ -198,6 +216,9 @@ public class MemoryFileVault : FileVault {
     override suspend fun delete(name: String): Boolean = files.remove(name) != null
 
     override suspend fun exists(name: String): Boolean = name in files
+
+    override suspend fun list(folder: String): List<String> =
+        files.keys.filter { it.startsWith("$folder/") && '/' !in it.removePrefix("$folder/") }
 }
 
 /** One request a module sent over raw HTTP. */

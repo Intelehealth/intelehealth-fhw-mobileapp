@@ -65,7 +65,7 @@ internal class DefaultAuthModule(
         return CmsResult.Success(principal)
     }
 
-    private val isGateway: Boolean get() = deps.auth.state.value is AuthState.Delegated
+    private val isGateway: Boolean get() = deps.auth.isGateway
 
     private fun gatewayRefusal(): CmsResult.Failure = CmsResult.Failure(CmsError.ModuleUnavailable(ModuleId.AUTH))
 

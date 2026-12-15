@@ -2,17 +2,23 @@ package org.intelehealth.cms.core.internal.runtime
 
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.intelehealth.cms.core.AuthManager
 import org.intelehealth.cms.core.AuthMode
+import org.intelehealth.cms.core.AuthState
 import org.intelehealth.cms.core.CmsEvent
 import org.intelehealth.cms.core.CmsFunctionClient
 import org.intelehealth.cms.core.CmsJson
@@ -22,6 +28,7 @@ import org.intelehealth.cms.core.FileVault
 import org.intelehealth.cms.core.HttpEngine
 import org.intelehealth.cms.core.LocalCache
 import org.intelehealth.cms.core.Outbox
+import org.intelehealth.cms.core.PrincipalId
 import org.intelehealth.cms.core.ResolvedConfig
 import org.intelehealth.cms.core.internal.auth.DefaultAuthManager
 import org.intelehealth.cms.core.internal.auth.KeystoreSecureStore
@@ -53,7 +60,13 @@ internal class CoreRuntime(
     settings: Settings,
 ) {
     private val appContext: Context = context.applicationContext
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // A failure in a background task (e.g. the database would not open) is logged, never a crash.
+    private val scope =
+        CoroutineScope(
+            SupervisorJob() + Dispatchers.IO +
+                CoroutineExceptionHandler { _, e -> Log.e(TAG, "Background task failed: ${e::class.java.simpleName}") },
+        )
 
     val clock = settings.services.clock ?: SystemClock
     val ids = settings.services.ids ?: UuidGenerator
@@ -103,7 +116,21 @@ internal class CoreRuntime(
             lockoutFallbackSeconds = { config.value.lockoutFallbackSeconds },
         )
 
-    private val database = CmsDatabase.open(appContext, secureStore)
+    // Opened in the background: loading SQLCipher and checking the key must not hold up the
+    // host app's Application.onCreate. Everything that needs it waits for it.
+    private val refreshLock = Mutex()
+
+    private val database: Deferred<CmsDatabase> =
+        scope.async {
+            try {
+                CmsDatabase.open(appContext, secureStore)
+            } catch (
+                @Suppress("TooGenericExceptionCaught") e: RuntimeException,
+            ) {
+                Log.e(TAG, "Local CMS database could not be opened (${e::class.java.simpleName})")
+                throw e
+            }
+        }
     val vault: FileVault = KeystoreFileVault(File(appContext.noBackupFilesDir, "org.intelehealth.cms.vault"))
 
     /** Always the current engine, so pin changes from remote config apply to raw calls too. */
@@ -126,10 +153,25 @@ internal class CoreRuntime(
                 body: ByteArray,
             ) = engine().put(url, headers, body)
         }
-    val outbox: Outbox = RoomOutbox(database.outbox(), clock, ids, scheduler)
-    val cache: LocalCache = RoomLocalCache(database.cache(), clock, settings.pack.retention.maxCacheAgeDays)
+    val outbox: Outbox = RoomOutbox({ database.await().outbox() }, clock, ids, scheduler)
+    val cache: LocalCache =
+        RoomLocalCache({ database.await().cache() }, clock, settings.pack.retention.maxCacheAgeDays)
     val syncEngine =
-        SyncEngine(database.outbox(), client, events, clock, { config.value }) { registry.outboxHandlers }
+        SyncEngine(
+            daoProvider = { database.await().outbox() },
+            client = client,
+            events = events,
+            clock = clock,
+            config = { config.value },
+            handlers = { registry.outboxHandlers },
+            // Principal mode: send each item only with its own principal's token.
+            signedInPrincipal =
+                if (settings.authMode is AuthMode.Principal) {
+                    { (auth.state.value as? AuthState.SignedIn)?.principal?.value }
+                } else {
+                    null
+                },
+        )
 
     val deps: CoreDependencies =
         object : CoreDependencies {
@@ -147,26 +189,39 @@ internal class CoreRuntime(
             override val http = this@CoreRuntime.http
 
             override fun <T : Any> capability(type: KClass<T>): T? = registry.capability(type)
+
+            override suspend fun eraseModuleData(principal: PrincipalId) = registry.erasePrincipal(principal)
         }
 
     val registry = ModuleRegistry(ModuleRegistry.discover() + settings.extraModules, deps) { config.value }
 
     fun start() {
-        scope.launch { database.outbox().counts().collect(syncEngine::onCounts) }
+        scope.launch {
+            database
+                .await()
+                .outbox()
+                .counts()
+                .collect(syncEngine::onCounts)
+        }
+        // Items wait while their principal is signed out; send them once they sign in.
+        scope.launch { auth.state.collect { if (it is AuthState.SignedIn) scheduler.scheduleSync(immediate = true) } }
         defaultScheduler?.ensurePeriodic()
-        scheduler.scheduleSync(immediate = true)
+        scheduler.scheduleSync(immediate = false)
         if (remoteSource?.isStale() == true) scope.launch { refreshConfig() }
+        scope.launch { registry.cleanUp() }
     }
 
-    suspend fun refreshConfig(): Boolean {
-        val source = remoteSource ?: return false
-        if (!source.refresh()) return false
-        val updated = resolve()
-        mutableConfig.value = updated
-        registry.onConfigChanged(updated)
-        events.emit(CmsEvent.ConfigChanged(updated))
-        return true
-    }
+    /** One refresh at a time, so an older download can never replace a newer config. */
+    suspend fun refreshConfig(): Boolean =
+        refreshLock.withLock {
+            val source = remoteSource ?: return@withLock false
+            if (!source.refresh()) return@withLock false
+            val updated = resolve()
+            mutableConfig.value = updated
+            registry.onConfigChanged(updated)
+            events.emit(CmsEvent.ConfigChanged(updated))
+            true
+        }
 
     /** The HTTP engine, rebuilt when the pins (init + config) change. */
     private fun engine(): HttpEngine = customEngine ?: pinnedEngine()

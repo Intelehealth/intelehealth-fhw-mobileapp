@@ -2,6 +2,7 @@ package org.intelehealth.cms.consent.internal
 
 import org.intelehealth.cms.core.ActivePolicy
 import org.intelehealth.cms.core.Binding
+import org.intelehealth.cms.core.CmsError
 import org.intelehealth.cms.core.CmsResult
 import org.intelehealth.cms.core.EvidenceInfo
 import org.intelehealth.cms.core.EvidencePort
@@ -38,7 +39,8 @@ class FakeEvidencePort : EvidencePort {
         return id
     }
 
-    override suspend fun describeEvidence(id: String): EvidenceInfo? = evidence[id]?.let { EvidenceInfo(id, it, true) }
+    override suspend fun describeEvidence(id: String): EvidenceInfo? =
+        evidence[id]?.let { EvidenceInfo(id, it, hasFile = it != EvidenceInfo.WITNESSED_GESTURE) }
 
     override suspend fun queueEvidenceUpload(
         id: String,
@@ -46,6 +48,10 @@ class FakeEvidencePort : EvidencePort {
         principal: PrincipalId?,
         binding: Binding?,
     ): CmsResult<String> {
+        // Like cms-evidence: a gesture has no file to upload.
+        if (evidence[id] == EvidenceInfo.WITNESSED_GESTURE) {
+            return CmsResult.Failure(CmsError.PolicyViolation("no file"))
+        }
         queued += id to binding
         return CmsResult.Success("${evidence.getValue(id)}-2026-12-11-$patientUuid-$id")
     }
@@ -59,4 +65,8 @@ class FakeEvidencePort : EvidencePort {
         discarded += id
         evidence.remove(id)
     }
+
+    /** Ignores [createdBefore]: the fake keeps no times. */
+    override suspend fun unqueuedEvidence(createdBefore: Long): List<String> =
+        evidence.keys.filter { id -> queued.none { it.first == id } }
 }

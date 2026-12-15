@@ -15,6 +15,8 @@ public abstract interface class org/intelehealth/cms/wallet/api/WalletModule : o
 }
 
 public final class org/intelehealth/cms/wallet/api/WalletModule$DefaultImpls {
+	public static fun cleanUp (Lorg/intelehealth/cms/wallet/api/WalletModule;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun onConfigChanged (Lorg/intelehealth/cms/wallet/api/WalletModule;Lorg/intelehealth/cms/core/ResolvedConfig;)V
+	public static fun onPrincipalErased-mSyT1R4 (Lorg/intelehealth/cms/wallet/api/WalletModule;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

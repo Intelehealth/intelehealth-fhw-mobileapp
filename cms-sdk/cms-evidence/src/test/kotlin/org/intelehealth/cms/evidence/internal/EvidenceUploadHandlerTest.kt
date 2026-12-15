@@ -130,9 +130,11 @@ class EvidenceUploadHandlerTest {
             assertTrue((handler.handle(step("gone"), "t1") as CmsResult.Failure).error is CmsError.PolicyViolation)
 
             stored()
+            deps.auth.isGateway = false
             deps.auth.state.value = AuthState.SignedOut
             assertTrue((handler.handle(step(), "t1") as CmsResult.Failure).error is CmsError.PolicyViolation)
 
+            deps.auth.isGateway = true
             deps.auth.state.value = AuthState.Delegated
             deps.client.answer(uploadUrl, signedUrl("http://insecure.example/k"))
             assertTrue((handler.handle(step(), "t1") as CmsResult.Failure).error is CmsError.Other)

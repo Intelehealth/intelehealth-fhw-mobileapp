@@ -9,8 +9,8 @@ import java.security.GeneralSecurityException
 /**
  * [SecureStore] backed by an AES-256-GCM key that never leaves the Android Keystore.
  * Values are stored encrypted in private SharedPreferences. Replaces the deprecated
- * EncryptedSharedPreferences. If the key is lost (e.g. device restore), stored
- * values read as null and the user signs in again.
+ * EncryptedSharedPreferences. A value that cannot be decrypted reads as null but is kept,
+ * so a passing Keystore error does not destroy it; callers decide (see CmsDatabase.open).
  */
 internal class KeystoreSecureStore(
     context: Context,
@@ -24,13 +24,14 @@ internal class KeystoreSecureStore(
         return try {
             String(cipher.decrypt(Base64.decode(stored, Base64.NO_WRAP)), Charsets.UTF_8)
         } catch (_: GeneralSecurityException) {
-            prefs.edit().remove(key).apply()
             null
         } catch (_: IllegalArgumentException) {
-            prefs.edit().remove(key).apply()
             null
         }
     }
+
+    @Synchronized
+    override fun contains(key: String): Boolean = prefs.contains(key)
 
     @Synchronized
     override fun put(

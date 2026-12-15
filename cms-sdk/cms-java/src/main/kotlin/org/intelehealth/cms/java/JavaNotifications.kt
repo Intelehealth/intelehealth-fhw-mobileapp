@@ -21,8 +21,8 @@ public class JavaNotifications internal constructor(
     public fun markRead(
         principalId: String,
         notificationId: String,
-        callback: CmsCallback<Unit>,
-    ): CmsTask = runner.call(callback) { module.markRead(PrincipalId(principalId), notificationId) }
+        callback: CmsDoneCallback,
+    ): CmsTask = runner.done(callback) { module.markRead(PrincipalId(principalId), notificationId) }
 
     public fun alerts(
         principalId: String,
@@ -32,8 +32,8 @@ public class JavaNotifications internal constructor(
     public fun acknowledge(
         principalId: String,
         alertId: String,
-        callback: CmsCallback<Unit>,
-    ): CmsTask = runner.call(callback) { module.acknowledge(PrincipalId(principalId), alertId) }
+        callback: CmsDoneCallback,
+    ): CmsTask = runner.done(callback) { module.acknowledge(PrincipalId(principalId), alertId) }
 
     public fun notifyAlert(
         principalId: String,

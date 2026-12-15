@@ -71,6 +71,15 @@ internal class EvidenceStore(
 
     suspend fun meta(id: String): EvidenceMeta? = lock.withLock { readMeta(id) }
 
+    /** Every stored item's metadata. */
+    suspend fun all(): List<EvidenceMeta> =
+        lock.withLock {
+            vault
+                .list(FOLDER)
+                .filter { it.endsWith(META) }
+                .mapNotNull { readMeta(it.removePrefix("$FOLDER/").removeSuffix(META)) }
+        }
+
     suspend fun data(id: String): ByteArray? = vault.read(dataName(id))
 
     /** Applies [change] to the stored metadata; deletes the file once it is no longer needed. */
@@ -108,8 +117,11 @@ internal class EvidenceStore(
     private companion object {
         val lock = Mutex()
 
-        fun dataName(id: String) = "evidence/$id.bin"
+        const val FOLDER = "evidence"
+        const val META = ".meta"
 
-        fun metaName(id: String) = "evidence/$id.meta"
+        fun dataName(id: String) = "$FOLDER/$id.bin"
+
+        fun metaName(id: String) = "$FOLDER/$id$META"
     }
 }

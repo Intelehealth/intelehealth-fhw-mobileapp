@@ -6,6 +6,7 @@ import org.intelehealth.cms.core.CmsModuleFactory
 import org.intelehealth.cms.core.CoreDependencies
 import org.intelehealth.cms.core.ModuleId
 import org.intelehealth.cms.core.OutboxHandler
+import org.intelehealth.cms.core.PrincipalId
 import org.intelehealth.cms.core.ResolvedConfig
 import java.util.ServiceLoader
 import java.util.concurrent.ConcurrentHashMap
@@ -38,7 +39,7 @@ internal class ModuleRegistry(
         val factory = byType[type] ?: return null
         if (!isEnabled(factory.id)) return null
         @Suppress("UNCHECKED_CAST")
-        return instances.getOrPut(factory.id) { factory.create(deps) } as T
+        return instance(factory) as T
     }
 
     /** Every installed factory's outbox handlers, by function. Built once. */
@@ -52,9 +53,32 @@ internal class ModuleRegistry(
     /** The enabled module that provides [type], created if needed. */
     fun <T : Any> capability(type: KClass<T>): T? {
         val factory = byType.values.firstOrNull { type in it.provides && isEnabled(it.id) } ?: return null
-        val module = instances.getOrPut(factory.id) { factory.create(deps) }
-        return type.safeCast(module)
+        return type.safeCast(instance(factory))
     }
+
+    /** Every installed, enabled module removes leftovers from interrupted sessions. */
+    suspend fun cleanUp() {
+        enabledModules().forEach { it.cleanUp() }
+    }
+
+    /** Every installed, enabled module erases its data for [principal]. */
+    suspend fun erasePrincipal(principal: PrincipalId) {
+        enabledModules().forEach { it.onPrincipalErased(principal) }
+    }
+
+    private fun enabledModules(): List<CmsModule> =
+        byType.values
+            .filter { isEnabled(it.id) }
+            .map(::instance)
+
+    /**
+     * One instance per module even when two threads ask at once. A plain lock (not
+     * computeIfAbsent), so a module may look up another module while it is being created.
+     */
+    private fun instance(factory: CmsModuleFactory<*>): CmsModule =
+        instances[factory.id] ?: synchronized(instances) {
+            instances.getOrPut(factory.id) { factory.create(deps) }
+        }
 
     fun onConfigChanged(config: ResolvedConfig) {
         instances.values.forEach { it.onConfigChanged(config) }

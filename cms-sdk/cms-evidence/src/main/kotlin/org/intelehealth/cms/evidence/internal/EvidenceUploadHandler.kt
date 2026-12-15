@@ -7,7 +7,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
-import org.intelehealth.cms.core.AuthState
 import org.intelehealth.cms.core.CmsError
 import org.intelehealth.cms.core.CmsFunction
 import org.intelehealth.cms.core.CmsResult
@@ -38,7 +37,7 @@ internal class EvidenceUploadHandler(
         val objectKey = body.string(EvidenceUploadStep.OBJECT_KEY) ?: return refused("upload step has no object key")
         val meta = store.meta(id) ?: return refused("evidence $id no longer exists")
         if (meta.uploaded) return CmsResult.Success(JsonNull)
-        if (deps.auth.state.value !is AuthState.Delegated) return refused("evidence uploads need AuthMode.Gateway")
+        if (!deps.auth.isGateway) return refused("evidence uploads need AuthMode.Gateway")
         val bytes = store.data(id) ?: return refused("evidence $id has no readable file")
         return when (val target = requestUrl(meta, objectKey, bytes.size)) {
             is CmsResult.Failure -> target

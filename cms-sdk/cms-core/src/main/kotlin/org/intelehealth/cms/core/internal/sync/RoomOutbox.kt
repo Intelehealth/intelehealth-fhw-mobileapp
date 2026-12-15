@@ -1,7 +1,11 @@
 package org.intelehealth.cms.core.internal.sync
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -22,12 +26,21 @@ import org.intelehealth.cms.core.internal.store.OutboxDao
 import org.intelehealth.cms.core.internal.store.OutboxEntity
 import org.intelehealth.cms.core.internal.store.OutboxState
 
+/** [daoProvider] waits for the database, which opens in the background (CoreRuntime). */
 internal class RoomOutbox(
-    private val dao: OutboxDao,
+    private val daoProvider: suspend () -> OutboxDao,
     private val clock: Clock,
     private val ids: IdGenerator,
     private val scheduler: Scheduler,
 ) : Outbox {
+    constructor(dao: OutboxDao, clock: Clock, ids: IdGenerator, scheduler: Scheduler) :
+        this({ dao }, clock, ids, scheduler)
+
+    private suspend fun dao(): OutboxDao = daoProvider()
+
+    // Serialises seq assignment; the SDK runs in one process.
+    private val seqLock = Mutex()
+
     override suspend fun enqueue(
         function: CmsFunction,
         body: JsonObject,
@@ -56,19 +69,22 @@ internal class RoomOutbox(
                 createdAt = now,
                 updatedAt = now,
             )
-        dao.insert(item)
-        if (state == OutboxState.PENDING) scheduler.scheduleSync(immediate = true)
+        seqLock.withLock {
+            val outbox = dao()
+            outbox.insert(item.withSeq(outbox.maxSeq() + 1))
+        }
+        if (state == OutboxState.PENDING) scheduler.scheduleSync(immediate = false)
         return CmsResult.Success(OutboxTicket(item.id, toStatus(item)))
     }
 
     override fun observe(ticketId: String): Flow<OutboxStatus> =
-        dao.observe(ticketId).map { it?.let(::toStatus) ?: OutboxStatus.Synced }
+        flow { emitAll(dao().observe(ticketId)) }.map { it?.let(::toStatus) ?: OutboxStatus.Synced }
 
     override suspend fun bind(
         bindingKey: String,
         principal: PrincipalId,
     ): Int {
-        val parked = dao.parked(bindingKey)
+        val parked = dao().parked(bindingKey)
         parked.forEach { item ->
             val fields =
                 item.bindingFields
@@ -77,7 +93,7 @@ internal class RoomOutbox(
                     .orEmpty()
             val body = CmsJson.json.parseToJsonElement(item.body) as JsonObject
             val bound = JsonObject(body + fields.associateWith { JsonPrimitive(principal.value) as JsonElement })
-            dao.update(
+            dao().update(
                 item.copy(
                     body = CmsJson.json.encodeToString(JsonObject.serializer(), bound),
                     principal = principal.value,
@@ -86,14 +102,19 @@ internal class RoomOutbox(
                 ),
             )
         }
-        if (parked.isNotEmpty()) scheduler.scheduleSync(immediate = true)
+        if (parked.isNotEmpty()) scheduler.scheduleSync(immediate = false)
         return parked.size
     }
 
-    override suspend fun discard(bindingKey: String): Int = dao.deleteParked(bindingKey)
+    override suspend fun discard(bindingKey: String): Int = dao().discardUnsent(bindingKey, clock.nowMillis())
+
+    override suspend fun parkedKeys(
+        prefix: String,
+        createdBefore: Long,
+    ): Set<String> = dao().parkedKeys(prefix, createdBefore).toSet()
 
     override suspend fun clearPrincipal(principal: PrincipalId) {
-        dao.deleteForPrincipal(principal.value)
+        dao().eraseForPrincipal(principal.value, clock.nowMillis())
     }
 
     internal companion object {
@@ -104,7 +125,27 @@ internal class RoomOutbox(
                 OutboxState.PARKED -> OutboxStatus.Parked
                 OutboxState.PENDING -> OutboxStatus.Pending
                 OutboxState.SYNCED -> OutboxStatus.Synced
+                OutboxState.DISCARDED -> OutboxStatus.Discarded
                 else -> OutboxStatus.Failed(ErrorMapper.fromStored(item.errorKey, item.errorStatus))
             }
     }
 }
+
+private fun OutboxEntity.withSeq(seq: Long): OutboxEntity =
+    OutboxEntity(
+        id,
+        category,
+        service,
+        name,
+        body,
+        principal,
+        bindingKey,
+        bindingFields,
+        state,
+        attempts,
+        errorKey,
+        errorStatus,
+        createdAt,
+        updatedAt,
+        seq,
+    )

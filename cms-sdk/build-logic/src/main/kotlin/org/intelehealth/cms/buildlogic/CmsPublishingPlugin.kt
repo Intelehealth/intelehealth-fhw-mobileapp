@@ -1,13 +1,17 @@
 package org.intelehealth.cms.buildlogic
 
 import com.android.build.api.dsl.LibraryExtension
+import org.gradle.api.GradleException
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.publish.PublishingExtension
 import org.gradle.api.publish.maven.MavenPublication
+import org.gradle.api.publish.maven.tasks.PublishToMavenLocal
+import org.gradle.api.publish.maven.tasks.PublishToMavenRepository
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.create
 import org.gradle.kotlin.dsl.getByType
+import org.gradle.kotlin.dsl.withType
 import org.gradle.plugins.signing.SigningExtension
 
 /**
@@ -20,7 +24,8 @@ import org.gradle.plugins.signing.SigningExtension
  *  - Repository:    Gradle property cms.maven.url (default: GitHub Packages of this repo)
  *  - Credentials:   gpr.user / gpr.key properties, or GITHUB_ACTOR / GITHUB_TOKEN
  *  - Signing:       CMS_SIGNING_KEY / CMS_SIGNING_PASSWORD (ASCII-armoured PGP key);
- *                   without them, artifacts are published unsigned.
+ *                   required to publish to the repository; -Pcms.allowUnsigned=true
+ *                   overrides that. Publishing to Maven local without a key only warns.
  */
 class CmsPublishingPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
@@ -69,6 +74,27 @@ class CmsPublishingPlugin : Plugin<Project> {
                 useInMemoryPgpKeys(key, providers.environmentVariable("CMS_SIGNING_PASSWORD").orNull)
                 sign(extensions.getByType<PublishingExtension>().publications)
             }
+        }
+        checkSigning(signed = providers.environmentVariable("CMS_SIGNING_KEY").isPresent)
+    }
+
+    /** Unsigned artifacts must not reach the shared repository by accident. */
+    private fun Project.checkSigning(signed: Boolean) {
+        if (signed) return
+        val allowUnsigned = providers.gradleProperty("cms.allowUnsigned").orNull == "true"
+        tasks.withType<PublishToMavenRepository>().configureEach {
+            doFirst {
+                if (!allowUnsigned) {
+                    throw GradleException(
+                        "CMS_SIGNING_KEY is not set: refusing to publish unsigned artifacts " +
+                            "(pass -Pcms.allowUnsigned=true to publish them anyway)",
+                    )
+                }
+                logger.warn("Publishing UNSIGNED artifacts (cms.allowUnsigned=true)")
+            }
+        }
+        tasks.withType<PublishToMavenLocal>().configureEach {
+            doFirst { logger.warn("CMS_SIGNING_KEY is not set: publishing unsigned artifacts to Maven local") }
         }
     }
 

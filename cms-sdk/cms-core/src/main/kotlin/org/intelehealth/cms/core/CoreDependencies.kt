@@ -37,6 +37,10 @@ public interface CoreDependencies {
     @InternalCmsApi
     public fun <T : Any> capability(type: KClass<T>): T?
 
+    /** Runs every enabled module's [CmsModule.onPrincipalErased]. */
+    @InternalCmsApi
+    public suspend fun eraseModuleData(principal: PrincipalId) {}
+
     /** Raw HTTP, for calls outside the CMS such as S3 uploads; adds no credentials. */
     @InternalCmsApi
     public val http: HttpEngine

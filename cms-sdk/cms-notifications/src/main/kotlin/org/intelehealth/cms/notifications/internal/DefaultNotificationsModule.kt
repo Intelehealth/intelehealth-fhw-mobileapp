@@ -71,9 +71,14 @@ internal class DefaultNotificationsModule(
         principal: PrincipalId,
         alert: NewAlert,
     ): CmsResult<String> {
-        if (alert.type.isBlank() || alert.message.isBlank()) {
-            return CmsResult.Failure(CmsError.PolicyViolation("an alert needs a type and a message"))
-        }
+        val problem =
+            when {
+                // A principal app must not raise alerts on its own account; only health worker apps do.
+                !deps.auth.isGateway -> "alerts are raised only in gateway mode"
+                alert.type.isBlank() || alert.message.isBlank() -> "an alert needs a type and a message"
+                else -> null
+            }
+        if (problem != null) return CmsResult.Failure(CmsError.PolicyViolation(problem))
         val body = NotifyAlertDto(principal.value, alert.type, alert.message)
         return when (val result = deps.client.callTyped<NotifyAlertDto, IdResultDto>(NOTIFY, body)) {
             is CmsResult.Failure -> result

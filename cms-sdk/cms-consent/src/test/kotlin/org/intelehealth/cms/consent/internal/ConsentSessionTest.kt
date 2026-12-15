@@ -1,5 +1,6 @@
 package org.intelehealth.cms.consent.internal
 
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
@@ -263,6 +264,29 @@ class ConsentSessionTest {
 
             assertTrue((result as CmsResult.Failure).error is CmsError.ModuleUnavailable)
         }
+
+    @Test
+    fun twoTapsOnAcceptRecordOneConsent() =
+        runTest {
+            val session = adult().readyToAccept()
+
+            val first = async { session.accept() }
+            val second = async { session.accept() }
+
+            assertTrue(first.await() is CmsResult.Success)
+            assertTrue(second.await() is CmsResult.Failure)
+            assertEquals(1, deps.outbox.items.size)
+        }
+
+    @Test
+    fun aClearedOptionalDetailIsNotSent() {
+        val session = minor()
+        session.setDetail(ConsentDetail.MOBILE, "9876543210")
+
+        session.setDetail(ConsentDetail.MOBILE, "  ")
+
+        assertNull(session.details[ConsentDetail.MOBILE])
+    }
 
     private fun JsonObject.text(key: String): String? = this[key]?.jsonPrimitive?.content
 }

@@ -24,12 +24,17 @@ internal object AcceptRules {
     fun check(
         answers: Answers,
         pack: JurisdictionPack,
+        today: String,
     ): CmsResult.Failure? =
         when {
             !answers.route.canConsent -> refused("route ${answers.route.id} cannot give consent")
             answers.language == null -> invalid("language", "select the notice language")
             pack.consentCapture.noticeBeforeCapture && !answers.noticeRead -> refused("the notice was not read")
-            else -> missingDetail(answers) ?: missingEvidence(answers, pack) ?: missingPurpose(answers)
+            else ->
+                missingDetail(answers)
+                    ?: orderDates(answers, today)
+                    ?: missingEvidence(answers, pack)
+                    ?: missingPurpose(answers)
         }
 
     private fun missingDetail(answers: Answers): CmsResult.Failure? {
@@ -41,6 +46,22 @@ internal object AcceptRules {
             missing != null -> invalid(missing.value, "required on route ${answers.route.id}")
             ConsentDetail.ORDER_PHOTO in answers.route.requiredDetails && answers.orderPhotoId == null ->
                 invalid(ConsentDetail.ORDER_PHOTO.value, "attach the guardianship order photo")
+            else -> null
+        }
+    }
+
+    /** Dates are yyyy-MM-dd ([DetailRules.isDate]), so they compare correctly as text. */
+    private fun orderDates(
+        answers: Answers,
+        today: String,
+    ): CmsResult.Failure? {
+        val issued = answers.details[ConsentDetail.ORDER_DATE]
+        val expiry = answers.details[ConsentDetail.ORDER_EXPIRY]
+        return when {
+            issued != null && issued > today -> invalid(ConsentDetail.ORDER_DATE.value, "is in the future")
+            expiry != null && expiry < today -> invalid(ConsentDetail.ORDER_EXPIRY.value, "the order has expired")
+            issued != null && expiry != null && expiry < issued ->
+                invalid(ConsentDetail.ORDER_EXPIRY.value, "is before the order date")
             else -> null
         }
     }

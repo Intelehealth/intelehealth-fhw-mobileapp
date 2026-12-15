@@ -17,10 +17,13 @@ public abstract interface class org/intelehealth/cms/consent/api/ConsentModule :
 	public abstract fun discardSession (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun reconsentNeeded-TEL9RJQ (Ljava/lang/String;Ljava/lang/String;II)Ljava/lang/String;
 	public abstract fun startAssistedSession (Lorg/intelehealth/cms/jurisdiction/PreScreen;Lorg/intelehealth/cms/core/ActivePolicy;Ljava/lang/String;)Lorg/intelehealth/cms/consent/api/ConsentSession;
+	public abstract fun unlinkedConsents (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class org/intelehealth/cms/consent/api/ConsentModule$DefaultImpls {
+	public static fun cleanUp (Lorg/intelehealth/cms/consent/api/ConsentModule;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun onConfigChanged (Lorg/intelehealth/cms/consent/api/ConsentModule;Lorg/intelehealth/cms/core/ResolvedConfig;)V
+	public static fun onPrincipalErased-mSyT1R4 (Lorg/intelehealth/cms/consent/api/ConsentModule;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class org/intelehealth/cms/consent/api/ConsentReceipt {

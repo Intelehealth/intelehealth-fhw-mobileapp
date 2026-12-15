@@ -108,10 +108,7 @@ internal class DefaultGrievanceModule(
         val body = json(AttachmentRequestDto(principal.value, grievanceId, attachmentId))
         return when (val file = deps.client.call(GET_ATTACHMENT, body).decode(AttachmentDto.serializer()) { it }) {
             is CmsResult.Failure -> file
-            is CmsResult.Success -> {
-                val bytes = base64ToBytes(file.value.contentBase64) ?: return unreadable()
-                CmsResult.Success(Attachment(file.value.fileName, file.value.contentType, bytes))
-            }
+            is CmsResult.Success -> checkedDownload(file.value)
         }
     }
 
@@ -126,6 +123,20 @@ internal class DefaultGrievanceModule(
         return deps.client.call(FEEDBACK, json(FeedbackDto(principal.value, grievanceId, rating, comment))).unit()
     }
 
+    /** The same type and size rules as uploads; the size is checked before decoding. */
+    private fun checkedDownload(file: AttachmentDto): CmsResult<Attachment> {
+        val padding = file.contentBase64.takeLast(2).count { it == '=' }
+        val size = file.contentBase64.length / BASE64_CHARS_PER_BLOCK * BYTES_PER_BLOCK - padding
+        val allowed = file.contentType.lowercase() in allowedTypes
+        val bytes = if (!allowed || size > maxBytes) null else base64ToBytes(file.contentBase64)
+        return when {
+            !allowed -> invalid("attachment type not allowed")
+            size > maxBytes -> CmsResult.Failure(CmsError.AttachmentTooLarge)
+            bytes == null -> unreadable()
+            else -> CmsResult.Success(Attachment(file.fileName, file.contentType, bytes))
+        }
+    }
+
     private val allowedTypes: Set<String> get() = deps.pack.grievance.allowedAttachmentTypes
     private val maxBytes: Long get() = deps.config.value.maxAttachmentBytes
 
@@ -134,6 +145,8 @@ internal class DefaultGrievanceModule(
 
     private companion object {
         val RATINGS = 1..5
+        const val BASE64_CHARS_PER_BLOCK = 4L
+        const val BYTES_PER_BLOCK = 3L
 
         // Paths inferred from the architecture doc (open question B1).
         val SUBMIT = CmsFunction("grievance", "grievances", "submit_grievance")

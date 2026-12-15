@@ -597,7 +597,11 @@ public class PatientDetailActivity2 extends BaseActivity implements NetworkUtils
 
     private RelativeLayout mPersonalHeaderRelativeLayout, mAddressHeaderRelativeLayout, mOthersHeaderRelativeLayout;
 
-    /** DPDP audio consent taken again (policy change, minor turned 18); null without the consent module. */
+    /**
+     * DPDP audio consent taken again (policy change, minor turned 18); null without the consent module.
+     * TEMP: the new consent is released without checking the age against the chosen route,
+     * e.g. the minor route can be picked again for a patient who is now 18.
+     */
     private final ActivityResultLauncher<String> reconsentLauncher = ConsentIntegration.register(this, outcome -> {
         if (outcome == ConsentOutcome.ACCEPTED) {
             ConsentIntegration.onOpenmrsIdAssigned(patientDTO.getUuid(), patientDTO.getOpenmrsId());
@@ -605,7 +609,11 @@ public class PatientDetailActivity2 extends BaseActivity implements NetworkUtils
         }
     });
 
-    /** Before a visit: takes audio consent again when the policy changed or a minor has turned 18. */
+    /**
+     * Before a visit: takes audio consent again when the policy changed or a minor has turned 18.
+     * TEMP: if the consent screen cannot load (offline, no saved policy) the visit cannot be
+     * started; needs a product decision before the real integration.
+     */
     private void startVisitAfterConsentCheck() {
         ConsentIntegration.reconsentNeeded(patientDTO.getUuid(), patientAgeInYears(), reason -> {
             if (isFinishing()) return;

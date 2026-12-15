@@ -33,7 +33,11 @@ public class HttpResponse(
 
 /** Small encrypted key-value store for tokens and keys. Default: Android Keystore. */
 public interface SecureStore {
+    /** The value, or null when there is none or it cannot be read (e.g. its key is gone). */
     public fun get(key: String): String?
+
+    /** True when a value is stored for [key], readable or not. */
+    public fun contains(key: String): Boolean = get(key) != null
 
     /** Stores [value], or removes the key when [value] is null. */
     public fun put(
@@ -52,6 +56,10 @@ public fun interface IdGenerator {
 
 /** Runs the offline outbox. Default: WorkManager with a network constraint. */
 public interface Scheduler {
+    /**
+     * [immediate] true: sync now, skipping any retry wait (the host asked, or a principal signed in).
+     * False: make sure a sync is queued, without disturbing one already waiting or running.
+     */
     public fun scheduleSync(immediate: Boolean)
 
     public fun cancelSync()

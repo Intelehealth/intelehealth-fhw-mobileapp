@@ -49,6 +49,8 @@ class PersonalConsentActivity : AppCompatActivity(), WebViewStatus, AbhaChoiceCa
     private var loadingDialog: AlertDialog? = null
 
     /** Server config flag `abha_section`; ABHA is offered only when this is on AND the module is bundled. */
+    // TEMP: loaded asynchronously; after process death the consent result can arrive
+    // before it loads, so the ABHA choice may be skipped.
     private var abhaSectionActive = false
 
     /** The new patient's UUID when audio consent (CMS SDK) is used; registration uses the same one. */
@@ -82,6 +84,9 @@ class PersonalConsentActivity : AppCompatActivity(), WebViewStatus, AbhaChoiceCa
             .observe(this) { abhaSectionActive = it?.activeStatusAbha == true }
 
         // Audio consent replaces the consent text and buttons when the module is bundled.
+        // TEMP: the old layout (empty text, Accept/Decline) stays visible and tappable
+        // behind the consent flow; tapping Accept before it opens skips audio consent.
+        // Rework: hide the old layout in this mode.
         consentLauncher?.let { launcher ->
             consentPatientUuid = savedInstanceState?.getString(KEY_CONSENT_PATIENT_UUID)
             if (consentPatientUuid == null) {

@@ -31,6 +31,7 @@ class DefaultWalletModuleTest {
     @Test
     fun refusedOutsideGatewayModeBecauseItNeedsTheApiKeyScope() =
         runTest {
+            deps.auth.isGateway = false
             deps.auth.state.value = AuthState.SignedIn(principal)
 
             val result = wallet.consentDetails(principal)

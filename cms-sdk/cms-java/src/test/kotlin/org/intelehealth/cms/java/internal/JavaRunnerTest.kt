@@ -2,10 +2,12 @@ package org.intelehealth.cms.java.internal
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.intelehealth.cms.core.CmsError
 import org.intelehealth.cms.core.CmsResult
+import org.intelehealth.cms.java.CmsListener
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,6 +38,18 @@ class JavaRunnerTest {
         }
 
     @Test
+    fun aCallThatReturnsNothingReportsOnlyItsError() =
+        runTest(dispatcher) {
+            val errors = mutableListOf<CmsError?>()
+
+            runner.done({ errors += it }) { CmsResult.Success(Unit) }
+            runner.done({ errors += it }) { CmsResult.Failure(CmsError.Network(null)) }
+
+            assertEquals(null, errors[0])
+            assertTrue(errors[1] is CmsError.Network)
+        }
+
+    @Test
     fun aListenerGetsEachUpdateUntilCancelled() =
         runTest(dispatcher) {
             val flow = MutableSharedFlow<String>()
@@ -60,5 +74,34 @@ class JavaRunnerTest {
             flow.emit("a")
 
             assertTrue(seen.isEmpty())
+        }
+
+    @Test
+    fun aCallAfterCloseFailsInsteadOfWaitingForever() =
+        runTest(dispatcher) {
+            var result: CmsResult<Int>? = null
+            runner.close()
+
+            runner.call({ result = it }) { CmsResult.Success(42) }
+
+            assertTrue((result as CmsResult.Failure).error is CmsError.PolicyViolation)
+        }
+
+    @Test
+    fun aFailingStreamGoesToOnErrorInsteadOfCrashing() =
+        runTest(dispatcher) {
+            var failure: CmsError? = null
+            val listener =
+                object : CmsListener<String> {
+                    override fun onUpdate(value: String) = Unit
+
+                    override fun onError(error: CmsError) {
+                        failure = error
+                    }
+                }
+
+            runner.collect(flow<String> { throw IllegalStateException("boom") }, listener)
+
+            assertTrue(failure is CmsError.Other)
         }
 }

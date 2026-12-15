@@ -1,8 +1,9 @@
 package org.intelehealth.cms.consent.internal
 
 import org.intelehealth.cms.jurisdiction.ConsentDetail
-import java.text.ParseException
+import java.text.ParsePosition
 import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 private const val MAX_TEXT = 200
@@ -11,6 +12,7 @@ private const val MAX_TEXT = 200
 internal object DetailRules {
     private val MOBILE = Regex("^(\\+91)?[6-9][0-9]{9}$")
     private val ID_DIGITS = Regex("^[A-Za-z0-9]+$")
+    private val DATE = Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
     fun problem(
         detail: ConsentDetail,
@@ -28,10 +30,16 @@ internal object DetailRules {
             else -> "must be 1 to $MAX_TEXT characters".takeUnless { value.length in 1..MAX_TEXT }
         }
 
-    private fun isDate(value: String): Boolean =
-        try {
-            SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }.parse(value) != null
-        } catch (_: ParseException) {
-            false
-        }
+    /** Exactly yyyy-MM-dd and a real date: no trailing text, no 2026-02-30. */
+    fun isDate(value: String): Boolean {
+        if (!DATE.matches(value)) return false
+        val position = ParsePosition(0)
+        val parsed = format().parse(value, position)
+        return parsed != null && position.index == value.length
+    }
+
+    /** [millis] as yyyy-MM-dd in the phone's time zone; such dates compare correctly as text. */
+    fun isoDate(millis: Long): String = format().format(Date(millis))
+
+    private fun format() = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }
 }

@@ -24,6 +24,7 @@ class DefaultAuthModuleTest {
 
     @Before
     fun principalMode() {
+        deps.auth.isGateway = false
         deps.auth.state.value = AuthState.SignedOut
     }
 
@@ -89,6 +90,7 @@ class DefaultAuthModuleTest {
     @Test
     fun gatewayModeRefusesBecauseTheHostAppOwnsTheSession() =
         runTest {
+            deps.auth.isGateway = true
             deps.auth.state.value = AuthState.Delegated
 
             val result = auth.requestOtp("10045-6")

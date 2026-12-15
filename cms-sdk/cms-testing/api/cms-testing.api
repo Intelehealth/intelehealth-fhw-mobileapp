@@ -26,6 +26,7 @@ public final class org/intelehealth/cms/testing/MemoryFileVault : org/inteleheal
 	public fun delete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun exists (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getFiles ()Ljava/util/Map;
+	public fun list (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun read (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun write (Ljava/lang/String;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -33,6 +34,7 @@ public final class org/intelehealth/cms/testing/MemoryFileVault : org/inteleheal
 public final class org/intelehealth/cms/testing/MemoryLocalCache : org/intelehealth/cms/core/LocalCache {
 	public fun <init> ()V
 	public fun clearPrincipal-mSyT1R4 (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun erasePrincipal-mSyT1R4 (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun read-COYzl1c (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun write-C_qO_a0 (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonElement;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -79,6 +81,7 @@ public final class org/intelehealth/cms/testing/RecordingOutbox : org/inteleheal
 	public fun enqueue--VBxwYY (Lorg/intelehealth/cms/core/CmsFunction;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lorg/intelehealth/cms/core/Binding;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getItems ()Ljava/util/List;
 	public fun observe (Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
+	public fun parkedKeys (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class org/intelehealth/cms/testing/ScriptedFunctionClient : org/intelehealth/cms/core/CmsFunctionClient {
@@ -112,11 +115,13 @@ public final class org/intelehealth/cms/testing/TestAuthManager : org/inteleheal
 	public fun getState ()Lkotlinx/coroutines/flow/MutableStateFlow;
 	public synthetic fun getState ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getToken ()Ljava/lang/String;
+	public fun isGateway ()Z
 	public fun lockedUntil ()Ljava/lang/Long;
 	public fun onLockedOut (J)V
 	public fun onOtpSent (Ljava/lang/String;)V
 	public fun onSignedIn-mSyT1R4 (Ljava/lang/String;Ljava/lang/String;)V
 	public fun onUnauthenticated ()V
+	public fun setGateway (Z)V
 	public final fun setLockedUntilMillis (Ljava/lang/Long;)V
 	public final fun setToken (Ljava/lang/String;)V
 	public fun signOut ()V
@@ -135,6 +140,7 @@ public final class org/intelehealth/cms/testing/TestCoreDependencies : org/intel
 	public fun <init> (Lorg/intelehealth/cms/jurisdiction/JurisdictionPack;Ljava/util/Map;)V
 	public synthetic fun <init> (Lorg/intelehealth/cms/jurisdiction/JurisdictionPack;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun capability (Lkotlin/reflect/KClass;)Ljava/lang/Object;
+	public fun eraseModuleData-mSyT1R4 (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public synthetic fun getAuth ()Lorg/intelehealth/cms/core/AuthManager;
 	public fun getAuth ()Lorg/intelehealth/cms/testing/TestAuthManager;
 	public synthetic fun getCache ()Lorg/intelehealth/cms/core/LocalCache;

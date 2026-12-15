@@ -7,9 +7,12 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.intelehealth.cms.consent.api.AgeCheck
 import org.intelehealth.cms.consent.api.ConsentSynced
 import org.intelehealth.cms.consent.api.ReconsentReason
+import org.intelehealth.cms.core.Binding
 import org.intelehealth.cms.core.CmsError
 import org.intelehealth.cms.core.CmsResult
+import org.intelehealth.cms.core.EvidenceInfo
 import org.intelehealth.cms.core.EvidencePort
+import org.intelehealth.cms.core.PrincipalId
 import org.intelehealth.cms.jurisdiction.LanguageCode
 import org.intelehealth.cms.jurisdiction.PreScreen
 import org.intelehealth.cms.jurisdiction.india.DpdpIndia
@@ -106,14 +109,94 @@ class ConsentSyncTest {
         }
 
     @Test
-    fun aBoundSessionCannotBeDiscarded() =
+    fun aBoundButUnrecordedConsentCanBeDiscardedForExampleAfterAFailedUpload() =
         runTest {
             val body = boundConsent()
 
-            val result = module.discardSession((body.getValue(ConsentSteps.SESSION_ID) as JsonPrimitive).content)
+            val result = module.discardSession(body.sessionId())
+
+            assertTrue(result is CmsResult.Success)
+            assertTrue(deps.outbox.items.isEmpty())
+            assertEquals(listOf("clip-1"), port.discarded)
+        }
+
+    @Test
+    fun aRecordedConsentCannotBeDiscarded() =
+        runTest {
+            val body = boundConsent()
+            handler.handle(body, idempotencyKey = "ticket-1")
+
+            val result = module.discardSession(body.sessionId())
 
             assertTrue((result as CmsResult.Failure).error is CmsError.PolicyViolation)
-            assertEquals(1, deps.outbox.items.size)
+        }
+
+    @Test
+    fun aWitnessedGestureIsRecordedWithoutAnUpload() =
+        runTest {
+            val session = module.startAssistedSession(PreScreen(under18 = false), policy(), "uuid-1")
+            session.selectLanguage(LanguageCode("en"))
+            session.markNoticeRead()
+            session.attachEvidence(port.add("gesture-1", EvidenceInfo.WITNESSED_GESTURE))
+            session.setChoice(TREATMENT, granted = true)
+
+            val receipt = session.accept()
+
+            assertTrue(receipt is CmsResult.Success)
+            assertTrue(port.queued.isEmpty())
+            assertEquals(
+                ConsentSteps.RECORD,
+                deps.outbox.items
+                    .single()
+                    .function,
+            )
+        }
+
+    @Test
+    fun recordedButUnlinkedConsentsCanBeListedAgainAfterTheEventWasMissed() =
+        runTest {
+            val body = boundConsent()
+            deps.client.answer(ConsentSteps.RECORD_CONSENT, response("consent_id", "CN-3"))
+            handler.handle(body, idempotencyKey = "ticket-1")
+
+            val unlinked = module.unlinkedConsents().single()
+
+            assertEquals("CN-3", unlinked.consentId)
+            assertEquals("10045-6", unlinked.openmrsId)
+            module.confirmLinked("CN-3")
+            assertTrue(module.unlinkedConsents().isEmpty())
+        }
+
+    @Test
+    fun erasureDeletesThePatientsSessionsAndEvidence() =
+        runTest {
+            boundConsent()
+
+            module.onPrincipalErased(PrincipalId("10045-6"))
+
+            assertTrue(deps.vault.files.isEmpty())
+            assertEquals(listOf("clip-1"), port.discarded)
+        }
+
+    @Test
+    fun startUpCleanUpRemovesOnlyWhatAnInterruptedConsentLeft() =
+        runTest {
+            val session = module.startAssistedSession(PreScreen(under18 = false), policy(), "uuid-1")
+            session.selectLanguage(LanguageCode("en"))
+            session.markNoticeRead()
+            session.attachEvidence(port.add("clip-1"))
+            session.setChoice(TREATMENT, granted = true)
+            session.accept()
+            port.add("clip-left-over")
+            val lost = SessionRecord.bindingKey("lost")
+            val orphan = Binding(lost, emptyList())
+            deps.outbox.enqueue(ConsentSteps.RECORD_CONSENT, JsonObject(emptyMap()), principal = null, binding = orphan)
+
+            module.cleanUp()
+
+            assertEquals(listOf("clip-left-over"), port.discarded)
+            assertTrue(deps.outbox.items.none { it.binding?.key == lost })
+            assertTrue(deps.outbox.items.any { it.binding?.key == SessionRecord.bindingKey(session.id) })
         }
 
     @Test
@@ -140,6 +223,19 @@ class ConsentSyncTest {
         }
 
     @Test
+    fun aBoundSessionCanBeBoundAgainOnlyToTheSamePatient() =
+        runTest {
+            boundConsent()
+            val sessionId = store.all().single().sessionId
+
+            val other = module.bindPatient(sessionId, "20077-1")
+
+            assertTrue((other as CmsResult.Failure).error is CmsError.PolicyViolation)
+            assertEquals("10045-6", store.get(sessionId)?.openmrsId)
+            assertTrue(module.bindPatient(sessionId, "10045-6") is CmsResult.Success)
+        }
+
+    @Test
     fun reconsentWhenThePolicyChangesOrAMinorTurns18() {
         assertEquals(ReconsentReason.POLICY_CHANGED, module.reconsentNeeded("3", "4", ageAtConsent = 30, ageNow = 31))
         assertEquals(ReconsentReason.REACHED_MAJORITY, module.reconsentNeeded("3", "3", ageAtConsent = 16, ageNow = 18))
@@ -147,3 +243,5 @@ class ConsentSyncTest {
         assertNull(module.reconsentNeeded("3", "3", ageAtConsent = 30, ageNow = 31))
     }
 }
+
+private fun JsonObject.sessionId(): String = (getValue(ConsentSteps.SESSION_ID) as JsonPrimitive).content

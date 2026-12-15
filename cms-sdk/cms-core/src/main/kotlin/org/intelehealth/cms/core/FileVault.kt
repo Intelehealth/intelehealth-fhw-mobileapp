@@ -17,4 +17,7 @@ public interface FileVault {
     public suspend fun delete(name: String): Boolean
 
     public suspend fun exists(name: String): Boolean
+
+    /** Names of the files directly in [folder] (e.g. "consent/sessions"), in no set order. */
+    public suspend fun list(folder: String): List<String>
 }

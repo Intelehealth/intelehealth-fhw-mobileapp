@@ -2,7 +2,9 @@ package org.intelehealth.cms.java
 
 import org.intelehealth.cms.consent.api.AgeCheck
 import org.intelehealth.cms.consent.api.ConsentModule
+import org.intelehealth.cms.consent.api.ConsentSynced
 import org.intelehealth.cms.consent.api.WithdrawalImplications
+import org.intelehealth.cms.core.CmsResult
 import org.intelehealth.cms.core.OutboxTicket
 import org.intelehealth.cms.core.PrincipalId
 import org.intelehealth.cms.core.Purpose
@@ -30,13 +32,17 @@ public class JavaConsent internal constructor(
 
     public fun discardSession(
         sessionId: String,
-        callback: CmsCallback<Unit>,
-    ): CmsTask = runner.call(callback) { module.discardSession(sessionId) }
+        callback: CmsDoneCallback,
+    ): CmsTask = runner.done(callback) { module.discardSession(sessionId) }
 
     public fun confirmLinked(
         consentId: String,
-        callback: CmsCallback<Unit>,
-    ): CmsTask = runner.call(callback) { module.confirmLinked(consentId) }
+        callback: CmsDoneCallback,
+    ): CmsTask = runner.done(callback) { module.confirmLinked(consentId) }
+
+    /** Recorded consents whose link is not confirmed yet; retry storing each at app start. */
+    public fun unlinkedConsents(callback: CmsCallback<List<ConsentSynced>>): CmsTask =
+        runner.call(callback) { CmsResult.Success(module.unlinkedConsents()) }
 
     /** "policy_changed", "reached_majority", or null when no re-consent is needed. */
     public fun reconsentNeeded(

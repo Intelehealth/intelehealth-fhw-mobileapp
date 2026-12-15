@@ -6,6 +6,9 @@ import org.json.JSONObject
 /**
  * Which consent session belongs to which local patient, until the link is stored in
  * OpenMRS. Holds ids, the policy version and the age at consent; no names or audio.
+ *
+ * TEMP: entries are never removed and [bySession] scans them all; rework with the real
+ * integration (store per-patient data in OpenMRS, keep only unlinked sessions here).
  */
 internal class ConsentLinkStore(context: Context) {
     private val prefs = context.getSharedPreferences("cms_consent_links", Context.MODE_PRIVATE)

@@ -72,6 +72,14 @@ class ConfigResolverTest {
     }
 
     @Test
+    fun remoteConfigCannotRaiseTheAttachmentLimitPastTheCeiling() {
+        val remote = layer(Layer.REMOTE, """{"grievance":{"maxAttachmentBytes":52428800}}""")
+        val resolution = resolver.resolve(listOf(remote))
+        assertEquals(5L * 1024 * 1024, resolution.config.maxAttachmentBytes)
+        assertEquals(1, resolution.warnings.size)
+    }
+
+    @Test
     fun hostMaySetOnlyUiKeys() {
         val host =
             ConfigLayer(

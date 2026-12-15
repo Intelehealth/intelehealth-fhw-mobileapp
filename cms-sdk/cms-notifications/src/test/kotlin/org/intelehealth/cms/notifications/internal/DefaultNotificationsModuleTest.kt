@@ -87,4 +87,15 @@ class DefaultNotificationsModuleTest {
             assertTrue(notifications.notifyAlert(principal, NewAlert("BREACH", " ")) is CmsResult.Failure)
             assertTrue(deps.client.calls.isEmpty())
         }
+
+    @Test
+    fun aPrincipalAppCannotRaiseAlerts() =
+        runTest {
+            deps.auth.isGateway = false
+
+            val result = notifications.notifyAlert(principal, NewAlert("BREACH", "Data exposed"))
+
+            assertTrue((result as CmsResult.Failure).error is CmsError.PolicyViolation)
+            assertTrue(deps.client.calls.isEmpty())
+        }
 }

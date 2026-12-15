@@ -1,5 +1,7 @@
 package org.intelehealth.cms.consent.internal
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.intelehealth.cms.consent.api.AgeCheck
 import org.intelehealth.cms.consent.api.ConsentReceipt
 import org.intelehealth.cms.consent.api.ConsentSession
@@ -77,6 +79,11 @@ internal class DefaultConsentSession(
         return when {
             !isCollecting -> notCollecting()
             detail !in allowed -> refused("${detail.value} is not asked on route ${route.id}")
+            trimmed.isEmpty() -> {
+                // A cleared field: drop the earlier value so it is not sent.
+                detailValues.remove(detail)
+                ok
+            }
             problem != null -> invalid(detail.value, problem)
             else -> {
                 detailValues[detail] = trimmed
@@ -117,7 +124,12 @@ internal class DefaultConsentSession(
             }
         }
 
-    override suspend fun accept(): CmsResult<ConsentReceipt> {
+    // A second tap waits for the first, then finds the session accepted: one consent, not two.
+    private val acceptLock = Mutex()
+
+    override suspend fun accept(): CmsResult<ConsentReceipt> = acceptLock.withLock { acceptOnce() }
+
+    private suspend fun acceptOnce(): CmsResult<ConsentReceipt> {
         if (!isCollecting) return notCollecting()
         val snapshot =
             Answers(
@@ -130,7 +142,10 @@ internal class DefaultConsentSession(
                 evidenceId = evidenceId,
                 orderPhotoId = orderPhotoId,
             )
-        val result = AcceptRules.check(snapshot, deps.pack) ?: module.queue(id, snapshot, patientUuid, ageAtConsent)
+        val today = DetailRules.isoDate(deps.clock.nowMillis())
+        val result =
+            AcceptRules.check(snapshot, deps.pack, today)
+                ?: module.queue(id, snapshot, patientUuid, ageAtConsent)
         if (result is CmsResult.Success) state = SessionState.ACCEPTED
         return result
     }

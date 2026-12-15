@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.intelehealth.cms.core.CmsError
 import org.intelehealth.cms.core.CmsResult
 import org.intelehealth.cms.evidence.api.AudioRecorder
@@ -58,22 +59,43 @@ internal class PcmAudioRecorder(
         return CmsResult.Success(Unit)
     }
 
+    /** The analysis and WAV encoding run on a background thread, never on the caller's (often Main). */
     override suspend fun stop(): CmsResult<RecordedClip> {
         val running = job ?: return CmsResult.Failure(CmsError.PolicyViolation("recording was not started"))
-        running.cancelAndJoin()
-        release()
-        val quality = check(samples, count)
-        val wav = Wav.encode(samples, count, SAMPLE_RATE)
-        val clip = RecordedClip(wav, count * MILLIS_PER_SECOND / SAMPLE_RATE, quality)
-        samples.fill(0, 0, count)
-        return CmsResult.Success(clip)
+        return withContext(Dispatchers.Default) {
+            endReading(running)
+            val quality = check(samples, count)
+            val wav = Wav.encode(samples, count, SAMPLE_RATE)
+            val clip = RecordedClip(wav, count * MILLIS_PER_SECOND / SAMPLE_RATE, quality)
+            samples.fill(0, 0, count)
+            CmsResult.Success(clip)
+        }
     }
 
+    /** Returns at once; the microphone is released only after the read loop has ended. */
     override fun cancel() {
-        job?.cancel()
+        val running = job
+        recording.value = false
+        scope.launch {
+            running?.let { endReading(it) } ?: release()
+            samples.fill(0, 0, count)
+            count = 0
+        }
+    }
+
+    /**
+     * Stops capture so a blocked read returns, waits for the read loop to finish, then releases the
+     * AudioRecord. Releasing it while read() is still running can crash in native code.
+     */
+    private suspend fun endReading(running: Job) {
+        stopCapture()
+        running.cancelAndJoin()
         release()
-        samples.fill(0, 0, count)
-        count = 0
+    }
+
+    @Synchronized
+    private fun stopCapture() {
+        record?.let { if (it.recordingState == AudioRecord.RECORDSTATE_RECORDING) it.stop() }
     }
 
     private fun CoroutineScope.readLoop(audio: AudioRecord) {

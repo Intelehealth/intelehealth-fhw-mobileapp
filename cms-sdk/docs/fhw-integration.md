@@ -1,5 +1,9 @@
 # FHW app integration (Phase 6)
 
+> **Temporary test integration.** The task was to build the SDK; it is wired into the FHW app only
+> so it can be tested on a device. This integration will be reworked when the SDK is integrated
+> for real. Its known gaps are listed at the end and marked `TEMP` in the code.
+
 The FHW app uses the SDK through a plugin, the same way as ABDM:
 
 | Module | Role |
@@ -34,3 +38,20 @@ ids, route, policy version and age at consent only.
   in the project's gradle.properties; docs/testing.md).
 - The audio is deleted only after the link is stored in OpenMRS, which needs the attribute types (B21).
 - Refused and "no valid consent" return to the screen before, like Decline did; the patient is not registered.
+
+## Known gaps of the test integration
+
+Found in the branch review of 15 Dec 2026. Each is marked `TEMP` in the code; all are to be
+reworked with the real integration, not fixed in the test wiring.
+
+| Where | Gap |
+|---|---|
+| `ConsentPluginImpl.onSynced` | The consent link is never retried. If storing it fails (today always, B21) or the synced event fires while nothing listens, the link is never written and the audio never deleted. |
+| `PersonalConsentActivity.onCreate` | The old consent layout stays visible and tappable behind the new flow; tapping Accept before the flow opens skips audio consent. |
+| `PatientDetailActivity2.reconsentLauncher` | Re-consent at visit start is released without checking the age against the chosen route. |
+| `ConsentPluginImpl.reconsentNeeded`, `ConsentLinkStore` | Re-consent data lives only on this phone (lost after reinstall, or for patients from another phone); entries are never removed. |
+| `PatientDetailActivity2.startVisitAfterConsentCheck` | If re-consent is needed but the consent screen can't load offline, the visit cannot start. Needs a product decision. |
+| `ConsentIntegration.noticeTexts` | Notice texts are read once at app start; a config that arrives later is not used until restart. |
+| `PersonalConsentActivity.abhaSectionActive` | The ABHA flag loads asynchronously; after process death the ABHA choice can be skipped. |
+
+SDK findings from the same review are SDK defects, not part of this list.

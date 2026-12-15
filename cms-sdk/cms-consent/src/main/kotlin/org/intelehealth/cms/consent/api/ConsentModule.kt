@@ -21,6 +21,7 @@ import org.intelehealth.cms.jurisdiction.PreScreen
  * consent.bindPatient(session.id, openmrsId) // when sync returns the OpenMRS ID
  * // on ConsentSynced: store the link in OpenMRS, then
  * consent.confirmLinked(consentId)
+ * // at app start: consent.unlinkedConsents() for links not stored yet
  * ```
  */
 public interface ConsentModule :
@@ -39,7 +40,8 @@ public interface ConsentModule :
     /**
      * The patient now has an OpenMRS ID: releases the session's queued uploads and
      * consent records. Works after an app restart; keep [sessionId] with the local
-     * patient until then. Returns how many queued items were released.
+     * patient until then. Returns how many queued items were released. Binding again with the
+     * same ID is safe; a different ID is refused (PolicyViolation).
      */
     public suspend fun bindPatient(
         sessionId: String,
@@ -55,7 +57,10 @@ public interface ConsentModule :
         enteredAge: Int,
     ): CmsResult<AgeCheck>
 
-    /** Drops an accepted consent that is not bound yet, e.g. an age mismatch found later. */
+    /**
+     * Drops an accepted consent the CMS has not recorded: e.g. an age mismatch found later, or a
+     * consent whose upload failed for good. Its unsent items and evidence are deleted.
+     */
     public suspend fun discardSession(sessionId: String): CmsResult<Unit>
 
     /**
@@ -63,6 +68,12 @@ public interface ConsentModule :
      * session's evidence is deleted from the phone once it is uploaded.
      */
     public suspend fun confirmLinked(consentId: String): CmsResult<Unit>
+
+    /**
+     * Consents the CMS recorded whose link is not confirmed yet. [ConsentSynced] is emitted once
+     * and not kept, so call this at app start (and after login) and retry storing each link.
+     */
+    public suspend fun unlinkedConsents(): List<ConsentSynced>
 
     /** Why consent must be taken again at this visit, or null when it need not be. */
     public fun reconsentNeeded(

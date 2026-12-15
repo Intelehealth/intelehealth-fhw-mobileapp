@@ -11,7 +11,11 @@ public sealed class OutboxStatus {
 
     public object Pending : OutboxStatus()
 
+    /** Sent, or no longer tracked: synced items are pruned after `sync.maxQueueAgeDays`. */
     public object Synced : OutboxStatus()
+
+    /** Removed before it was sent: the consent was discarded or the principal's data erased. */
+    public object Discarded : OutboxStatus()
 
     public class Failed(
         public val error: CmsError,
@@ -66,10 +70,22 @@ public interface Outbox {
         principal: PrincipalId,
     ): Int
 
-    /** Deletes items parked under [bindingKey] without a trace. Returns how many. */
+    /**
+     * Discards the unsent items under [bindingKey] (parked, pending or failed): their content is
+     * deleted. Returns how many. An item being sent at that moment may still go out.
+     */
     public suspend fun discard(bindingKey: String): Int
 
-    /** Removes everything for [principal] (sign-out on a shared device, erasure). */
+    /** Binding keys starting with [prefix] that have items parked since before [createdBefore]. */
+    public suspend fun parkedKeys(
+        prefix: String,
+        createdBefore: Long,
+    ): Set<String> = emptySet()
+
+    /**
+     * Erasure: discards [principal]'s unsent items and deletes the content of every item queued
+     * for them, sent or not.
+     */
     public suspend fun clearPrincipal(principal: PrincipalId)
 }
 
@@ -88,4 +104,7 @@ public interface LocalCache {
     )
 
     public suspend fun clearPrincipal(principal: PrincipalId)
+
+    /** Erasure: like [clearPrincipal], and later writes for [principal] are dropped until restart. */
+    public suspend fun erasePrincipal(principal: PrincipalId): Unit = clearPrincipal(principal)
 }

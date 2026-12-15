@@ -36,8 +36,8 @@ public class JavaGrievance internal constructor(
         principalId: String,
         grievanceId: String,
         message: String,
-        callback: CmsCallback<Unit>,
-    ): CmsTask = runner.call(callback) { module.addMessage(PrincipalId(principalId), grievanceId, message) }
+        callback: CmsDoneCallback,
+    ): CmsTask = runner.done(callback) { module.addMessage(PrincipalId(principalId), grievanceId, message) }
 
     public fun attach(
         principalId: String,
@@ -58,6 +58,6 @@ public class JavaGrievance internal constructor(
         grievanceId: String,
         rating: Int,
         comment: String?,
-        callback: CmsCallback<Unit>,
-    ): CmsTask = runner.call(callback) { module.feedback(PrincipalId(principalId), grievanceId, rating, comment) }
+        callback: CmsDoneCallback,
+    ): CmsTask = runner.done(callback) { module.feedback(PrincipalId(principalId), grievanceId, rating, comment) }
 }

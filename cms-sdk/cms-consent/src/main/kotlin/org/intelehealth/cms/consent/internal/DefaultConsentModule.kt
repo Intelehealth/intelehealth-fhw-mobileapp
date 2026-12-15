@@ -7,6 +7,7 @@ import org.intelehealth.cms.consent.api.AgeCheck
 import org.intelehealth.cms.consent.api.ConsentModule
 import org.intelehealth.cms.consent.api.ConsentReceipt
 import org.intelehealth.cms.consent.api.ConsentSession
+import org.intelehealth.cms.consent.api.ConsentSynced
 import org.intelehealth.cms.consent.api.ConsentWithdrawal
 import org.intelehealth.cms.consent.api.ReconsentReason
 import org.intelehealth.cms.consent.dto.RecordConsentRequest
@@ -22,6 +23,7 @@ import org.intelehealth.cms.core.ModuleId
 import org.intelehealth.cms.core.PrincipalId
 import org.intelehealth.cms.jurisdiction.PreScreen
 
+@Suppress("TooManyFunctions") // one override per ConsentModule and CmsModule function, plus helpers
 internal class DefaultConsentModule(
     private val deps: CoreDependencies,
     private val store: SessionStore = SessionStore(deps.vault),
@@ -46,15 +48,17 @@ internal class DefaultConsentModule(
         openmrsId: String,
     ): CmsResult<Int> {
         if (!isValidOpenmrsId(openmrsId)) return invalid("openmrs_id", "1 to 64 letters, digits or hyphens")
-        val record =
-            store.update(sessionId) { it.openmrsId = openmrsId }
-                ?: return refused("no accepted session $sessionId")
+        val record = store.get(sessionId) ?: return refused("no accepted session $sessionId")
+        // The same id again is a retry; another id would move a recorded consent to a different patient.
+        if (record.openmrsId != null && record.openmrsId != openmrsId) return refused("bound to another patient")
+        store.update(sessionId) { it.openmrsId = openmrsId }
         return CmsResult.Success(deps.outbox.bind(record.bindingKey, PrincipalId(openmrsId)))
     }
 
     override suspend fun discardSession(sessionId: String): CmsResult<Unit> {
         val record = store.get(sessionId) ?: return ok
-        if (record.openmrsId != null) return refused("consent was already sent; use withdrawal instead")
+        // Bound but unrecorded is allowed: e.g. its audio upload failed and the consent can never go out.
+        if (record.consentId != null) return refused("consent was already recorded; use withdrawal instead")
         deps.outbox.discard(record.bindingKey)
         record.evidenceIds.forEach { port?.discardEvidence(it) }
         store.delete(record)
@@ -92,6 +96,47 @@ internal class DefaultConsentModule(
         return ok
     }
 
+    override suspend fun unlinkedConsents(): List<ConsentSynced> =
+        store.all().mapNotNull { record ->
+            val consentId = record.consentId ?: return@mapNotNull null
+            val openmrsId = record.openmrsId ?: return@mapNotNull null
+            ConsentSynced(
+                sessionId = record.sessionId,
+                consentId = consentId,
+                openmrsId = openmrsId,
+                policyVersion = record.policyVersion,
+                ageAtConsent = record.ageAtConsent,
+                routeId = record.routeId,
+            )
+        }
+
+    /** Erasure: drops the patient's session records and deletes their evidence from the phone. */
+    override suspend fun onPrincipalErased(principal: PrincipalId) {
+        store.all().filter { it.openmrsId == principal.value }.forEach { record ->
+            record.evidenceIds.forEach { port?.discardEvidence(it) }
+            store.delete(record)
+        }
+    }
+
+    /**
+     * Removes what an interrupted consent left behind, at least a day old so a consent in progress is
+     * never touched: evidence that no accepted session uses and was never queued, and parked items
+     * whose session record was never saved (the app stopped inside [queue]).
+     */
+    override suspend fun cleanUp() {
+        val before = deps.clock.nowMillis() - LEFTOVER_AGE_MILLIS
+        val records = store.all()
+        val used = records.flatMap { it.evidenceIds }.toSet()
+        port?.let { evidence ->
+            evidence.unqueuedEvidence(before).filterNot { it in used }.forEach { evidence.discardEvidence(it) }
+        }
+        val sessions = records.map { it.bindingKey }.toSet()
+        deps.outbox
+            .parkedKeys(SessionRecord.bindingKey(""), before)
+            .filterNot { it in sessions }
+            .forEach { deps.outbox.discard(it) }
+    }
+
     override fun reconsentNeeded(
         policyVersionAtConsent: String,
         latestPolicyVersion: String,
@@ -121,7 +166,7 @@ internal class DefaultConsentModule(
         val keys = mutableMapOf<String, String>()
         val failure =
             queueEvidence(evidence, patientUuid, bindingKey, keys)
-                ?: queueRecords(sessionId, bindingKey, deps.acceptedConsent(answers, keys))
+                ?: deps.queueRecords(payloads, sessionId, bindingKey, deps.acceptedConsent(answers, keys))
         if (failure != null) {
             deps.outbox.discard(bindingKey)
             return failure
@@ -143,6 +188,8 @@ internal class DefaultConsentModule(
         val port = port ?: return evidenceUnavailable()
         val binding = Binding(bindingKey, emptyList())
         for (id in evidence) {
+            // A witnessed gesture is a record, not a file: nothing to upload.
+            if (port.describeEvidence(id)?.hasFile == false) continue
             when (val key = port.queueEvidenceUpload(id, patientUuid, null, binding)) {
                 is CmsResult.Failure -> return key
                 is CmsResult.Success -> keys[id] = key.value
@@ -150,38 +197,39 @@ internal class DefaultConsentModule(
         }
         return null
     }
+}
 
-    /** record_parent_consent first on guardian routes, so it is in the CMS before the child's consent. */
-    private suspend fun queueRecords(
-        sessionId: String,
-        bindingKey: String,
-        consent: AcceptedConsent,
-    ): CmsResult.Failure? {
-        if (consent.route.recordsGuardianConsent) {
-            val request = payloads.recordParentConsent(consent)
-            val json = CmsJson.json.encodeToJsonElement(RecordParentConsentRequest.serializer(), request)
-            val binding = Binding(bindingKey, PARENT_FIELDS)
-            enqueue(ConsentSteps.RECORD_PARENT, sessionId, json.jsonObject, binding)?.let { return it }
-        }
-        val request = payloads.recordConsent(consent)
-        val json = CmsJson.json.encodeToJsonElement(RecordConsentRequest.serializer(), request)
-        return enqueue(ConsentSteps.RECORD, sessionId, json.jsonObject, Binding(bindingKey, CONSENT_FIELDS))
-    }
+private const val LEFTOVER_AGE_MILLIS = 24L * 60 * 60 * 1000
+private val CONSENT_FIELDS = listOf("user_id")
+private val PARENT_FIELDS = listOf("child_principal_id")
 
-    private suspend fun enqueue(
-        step: CmsFunction,
-        sessionId: String,
-        request: JsonObject,
-        binding: Binding,
-    ): CmsResult.Failure? {
-        val body = JsonObject(request + (ConsentSteps.SESSION_ID to JsonPrimitive(sessionId)))
-        return deps.outbox.enqueue(step, body, principal = null, binding = binding) as? CmsResult.Failure
+/** record_parent_consent first on guardian routes, so it is in the CMS before the child's consent. */
+private suspend fun CoreDependencies.queueRecords(
+    payloads: ConsentPayloads,
+    sessionId: String,
+    bindingKey: String,
+    consent: AcceptedConsent,
+): CmsResult.Failure? {
+    if (consent.route.recordsGuardianConsent) {
+        val request = payloads.recordParentConsent(consent)
+        val json = CmsJson.json.encodeToJsonElement(RecordParentConsentRequest.serializer(), request)
+        val binding = Binding(bindingKey, PARENT_FIELDS)
+        enqueue(ConsentSteps.RECORD_PARENT, sessionId, json.jsonObject, binding)?.let { return it }
     }
+    val request = payloads.recordConsent(consent)
+    val json = CmsJson.json.encodeToJsonElement(RecordConsentRequest.serializer(), request)
+    return enqueue(ConsentSteps.RECORD, sessionId, json.jsonObject, Binding(bindingKey, CONSENT_FIELDS))
+}
 
-    private companion object {
-        val CONSENT_FIELDS = listOf("user_id")
-        val PARENT_FIELDS = listOf("child_principal_id")
-    }
+/** Queues a consent step, parked under [binding], with the session id the handler needs. */
+private suspend fun CoreDependencies.enqueue(
+    step: CmsFunction,
+    sessionId: String,
+    request: JsonObject,
+    binding: Binding,
+): CmsResult.Failure? {
+    val body = JsonObject(request + (ConsentSteps.SESSION_ID to JsonPrimitive(sessionId)))
+    return outbox.enqueue(step, body, principal = null, binding = binding) as? CmsResult.Failure
 }
 
 private fun CoreDependencies.acceptedConsent(

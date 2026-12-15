@@ -6,6 +6,64 @@ versions follow [Semantic Versioning](https://semver.org/). Every change to a pu
 
 ## [Unreleased]
 
+### Fixed (branch review, 15 Dec 2026)
+- Outbox items go out in the order they were queued (new `seq` column, Room migration 1 to 2);
+  items queued in the same millisecond could go in random order.
+- A permanent failure fails the later items queued under the same binding, so a consent record
+  never goes out pointing at an audio upload that failed.
+- An exception while sending fails that item only instead of stopping all syncing.
+- Principal mode: an item is sent only while its own principal is signed in; others wait without
+  retrying, and signing in schedules a sync.
+- Discarded and erased items report `OutboxStatus.Discarded` (new) instead of `Synced`.
+- A Keystore error no longer deletes the database key; the database is rebuilt only when the key
+  is really gone, instead of crashing on every launch.
+- A witnessed gesture is recorded without an upload; accepting with one always failed.
+- `AuthManager.isGateway` (new) comes from the configured `AuthMode`; auth, wallet and evidence used
+  `AuthState.Delegated`, which a 429 lockout replaced.
+- `cms-java` consumer rules: `-dontwarn` for the optional feature modules, so R8 does not fail in
+  apps that leave one out.
+- Erasure also deletes module vault files, the signed-in token and sent item content.
+- Medium findings: a second tap on Accept waits and is refused, so one consent is recorded; a
+  blank `setDetail` value clears the detail (the consent screen now sends cleared fields); order
+  dates must be exactly `yyyy-MM-dd`, and an expired order, an order dated in the future or an
+  expiry before the order date is refused at Accept.
+- The recorder's `stop()` analyses and encodes on a background thread; `cancel()` releases the
+  microphone only after the read loop has ended.
+- One unique sync job instead of a growing WorkManager chain: `scheduleSync(immediate = true)`
+  (`syncNow`, sign-in) replaces a waiting retry, new writes keep the queued job. A drain also sends
+  items queued while it runs. `syncStatus` updates on each success or error, and a clean drain
+  clears the last error.
+- `cms-java`: a failing stream goes to the new `CmsListener.onError` instead of crashing; calls
+  made after `close()` fail at once instead of never calling back.
+- The local database opens in the background, not on the main thread inside `Application.onCreate`;
+  calls that need it wait for it.
+- At each start, consent removes what an interrupted session left (at least a day old): evidence
+  that no accepted session uses and was never queued, and parked items without a saved session.
+- Grievance attachments: remote config cannot raise `grievance.maxAttachmentBytes` above 10 MB;
+  downloads are checked for type and size before the base64 is decoded.
+- Each module is created once even when two threads ask for it at once; config refreshes run one
+  at a time, so an older download can't replace a newer config.
+- Back on the "no valid consent" screen returns `NoValidConsent`, not `Cancelled`.
+
+### Added (branch review)
+- `ConsentModule.unlinkedConsents()` (and `JavaConsent.unlinkedConsents`): recorded consents whose
+  link is not confirmed, because `ConsentSynced` is not kept for late listeners.
+- `CmsModule.onPrincipalErased`, `CoreDependencies.eraseModuleData`, `LocalCache.erasePrincipal`,
+  `FileVault.list`, `SecureStore.contains`.
+- `CmsModule.cleanUp`, `EvidencePort.unqueuedEvidence`, `Outbox.parkedKeys`.
+
+### Changed (branch review)
+- `ConsentModule.discardSession` refuses only a consent the CMS has recorded; a bound but unsent
+  one (e.g. after a failed upload) can now be discarded. `Outbox.discard` covers parked, pending
+  and failed items.
+- `cms-java`: calls that return nothing take a `CmsDoneCallback` (`onDone(error)`, null on
+  success) instead of `CmsCallback<Unit>`, so Java code never sees `kotlin.Unit`.
+- `ConsentModule.bindPatient` refuses to rebind a session to a different OpenMRS ID; the same ID
+  again (a retry) still works.
+- `NotificationsModule.notifyAlert` works only in gateway mode.
+- Publishing to the Maven repository without `CMS_SIGNING_KEY` fails unless
+  `-Pcms.allowUnsigned=true` is passed; `publishToMavenLocal` warns.
+
 ### Added
 - Project skeleton: 18 modules from the architecture doc, `cms-bom`, convention plugins.
 - Shared contracts in `cms-core`: `ModuleId`, `CmsModule`, `CmsModuleFactory`, `CoreDependencies`,

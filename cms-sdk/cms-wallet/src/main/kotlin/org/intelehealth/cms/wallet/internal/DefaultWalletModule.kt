@@ -11,7 +11,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import org.intelehealth.cms.core.AuthState
 import org.intelehealth.cms.core.CmsError
 import org.intelehealth.cms.core.CmsFunction
 import org.intelehealth.cms.core.CmsJson
@@ -102,7 +101,7 @@ internal class DefaultWalletModule(
     }
 
     /** Wallet sync needs the API key scope, which only the fiduciary's gateway holds. */
-    private val isGateway: Boolean get() = deps.auth.state.value is AuthState.Delegated
+    private val isGateway: Boolean get() = deps.auth.isGateway
 
     private fun gatewayOnly(): CmsResult.Failure = CmsResult.Failure(CmsError.ModuleUnavailable(ModuleId.WALLET))
 

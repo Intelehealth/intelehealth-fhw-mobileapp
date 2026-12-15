@@ -122,10 +122,9 @@ internal class ConsentFlow(
             current.detailFields
                 .filter { detail ->
                     val value = current.details[detail].orEmpty()
-                    when {
-                        value.isBlank() -> detail in current.requiredDetails
-                        else -> session.setDetail(detail, value) is CmsResult.Failure
-                    }
+                    // Always sent: a blank value clears what an earlier pass stored.
+                    val refused = session.setDetail(detail, value) is CmsResult.Failure
+                    if (value.isBlank()) detail in current.requiredDetails else refused
                 }.toSet()
         val photoMissing = current.needsOrderPhoto && !current.orderPhotoTaken
         set {
@@ -251,6 +250,8 @@ internal class ConsentFlow(
 
     /** One step back; from the pre-screen, leaves the flow. A new route needs a new session. */
     fun back() {
+        // The outcome is already decided; Back only closes the screen.
+        if (state.value.step == Step.NO_VALID_CONSENT) return closeNoValidConsent()
         val step =
             when (state.value.step) {
                 Step.LANGUAGE -> Step.PRE_SCREEN.also { discardSession() }
@@ -267,7 +268,8 @@ internal class ConsentFlow(
 
     /** The screen is going away for good: nothing half-done may stay behind. */
     fun release() {
-        if (state.value.result == null) leave(ConsentFlowResult.Cancelled)
+        if (state.value.result != null) return
+        if (state.value.step == Step.NO_VALID_CONSENT) closeNoValidConsent() else leave(ConsentFlowResult.Cancelled)
     }
 
     private fun leave(result: ConsentFlowResult) {

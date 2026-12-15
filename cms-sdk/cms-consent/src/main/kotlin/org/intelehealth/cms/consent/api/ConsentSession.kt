@@ -30,7 +30,10 @@ public interface ConsentSession {
     /** The notice was read in full in the selected language. Recording starts after this. */
     public fun markNoticeRead(): CmsResult<Unit>
 
-    /** A detail the route asks for, e.g. the parent's name or the ID's last four characters. */
+    /**
+     * A detail the route asks for, e.g. the parent's name or the ID's last four characters. A blank
+     * value clears the detail, so a field the health worker emptied is not sent.
+     */
     public fun setDetail(
         detail: ConsentDetail,
         value: String,

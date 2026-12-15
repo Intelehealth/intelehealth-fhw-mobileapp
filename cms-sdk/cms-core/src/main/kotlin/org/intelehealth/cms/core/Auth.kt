@@ -54,6 +54,9 @@ public sealed class AuthState {
 public interface AuthManager {
     public val state: StateFlow<AuthState>
 
+    /** The mode chosen at init ([AuthMode.Gateway]); never changes, unlike [state]. */
+    public val isGateway: Boolean
+
     public fun bearerToken(): String?
 
     public fun onOtpSent(userId: String)

@@ -24,6 +24,7 @@ public abstract interface class org/intelehealth/cms/core/AuditSink {
 public abstract interface class org/intelehealth/cms/core/AuthManager {
 	public abstract fun bearerToken ()Ljava/lang/String;
 	public abstract fun getState ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun isGateway ()Z
 	public abstract fun lockedUntil ()Ljava/lang/Long;
 	public abstract fun onLockedOut (J)V
 	public abstract fun onOtpSent (Ljava/lang/String;)V
@@ -301,12 +302,16 @@ public final class org/intelehealth/cms/core/CmsMessages {
 }
 
 public abstract interface class org/intelehealth/cms/core/CmsModule {
+	public abstract fun cleanUp (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getId-yHhzndM ()Ljava/lang/String;
 	public abstract fun onConfigChanged (Lorg/intelehealth/cms/core/ResolvedConfig;)V
+	public abstract fun onPrincipalErased-mSyT1R4 (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class org/intelehealth/cms/core/CmsModule$DefaultImpls {
+	public static fun cleanUp (Lorg/intelehealth/cms/core/CmsModule;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun onConfigChanged (Lorg/intelehealth/cms/core/CmsModule;Lorg/intelehealth/cms/core/ResolvedConfig;)V
+	public static fun onPrincipalErased-mSyT1R4 (Lorg/intelehealth/cms/core/CmsModule;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class org/intelehealth/cms/core/CmsModuleFactory {
@@ -350,6 +355,7 @@ public final class org/intelehealth/cms/core/ConfigFactoryKt {
 
 public abstract interface class org/intelehealth/cms/core/CoreDependencies {
 	public abstract fun capability (Lkotlin/reflect/KClass;)Ljava/lang/Object;
+	public abstract fun eraseModuleData-mSyT1R4 (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getAuth ()Lorg/intelehealth/cms/core/AuthManager;
 	public abstract fun getCache ()Lorg/intelehealth/cms/core/LocalCache;
 	public abstract fun getClient ()Lorg/intelehealth/cms/core/CmsFunctionClient;
@@ -362,6 +368,10 @@ public abstract interface class org/intelehealth/cms/core/CoreDependencies {
 	public abstract fun getOutbox ()Lorg/intelehealth/cms/core/Outbox;
 	public abstract fun getPack ()Lorg/intelehealth/cms/jurisdiction/JurisdictionPack;
 	public abstract fun getVault ()Lorg/intelehealth/cms/core/FileVault;
+}
+
+public final class org/intelehealth/cms/core/CoreDependencies$DefaultImpls {
+	public static fun eraseModuleData-mSyT1R4 (Lorg/intelehealth/cms/core/CoreDependencies;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class org/intelehealth/cms/core/EncodingKt {
@@ -407,6 +417,11 @@ public abstract interface class org/intelehealth/cms/core/EvidencePort {
 	public abstract fun describeEvidence (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun discardEvidence (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun queueEvidenceUpload--VBxwYY (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lorg/intelehealth/cms/core/Binding;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun unqueuedEvidence (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class org/intelehealth/cms/core/EvidencePort$DefaultImpls {
+	public static fun unqueuedEvidence (Lorg/intelehealth/cms/core/EvidencePort;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class org/intelehealth/cms/core/EvidenceUploadStep {
@@ -426,6 +441,7 @@ public final class org/intelehealth/cms/core/FieldProblem {
 public abstract interface class org/intelehealth/cms/core/FileVault {
 	public abstract fun delete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun exists (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun list (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun read (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun write (Ljava/lang/String;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -477,8 +493,13 @@ public abstract interface annotation class org/intelehealth/cms/core/InternalCms
 
 public abstract interface class org/intelehealth/cms/core/LocalCache {
 	public abstract fun clearPrincipal-mSyT1R4 (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun erasePrincipal-mSyT1R4 (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun read-COYzl1c (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun write-C_qO_a0 (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonElement;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class org/intelehealth/cms/core/LocalCache$DefaultImpls {
+	public static fun erasePrincipal-mSyT1R4 (Lorg/intelehealth/cms/core/LocalCache;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class org/intelehealth/cms/core/LocalErasureKt {
@@ -518,10 +539,12 @@ public abstract interface class org/intelehealth/cms/core/Outbox {
 	public abstract fun discard (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun enqueue--VBxwYY (Lorg/intelehealth/cms/core/CmsFunction;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lorg/intelehealth/cms/core/Binding;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun observe (Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
+	public abstract fun parkedKeys (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class org/intelehealth/cms/core/Outbox$DefaultImpls {
 	public static synthetic fun enqueue--VBxwYY$default (Lorg/intelehealth/cms/core/Outbox;Lorg/intelehealth/cms/core/CmsFunction;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lorg/intelehealth/cms/core/Binding;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun parkedKeys (Lorg/intelehealth/cms/core/Outbox;Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class org/intelehealth/cms/core/OutboxHandler {
@@ -530,6 +553,10 @@ public abstract interface class org/intelehealth/cms/core/OutboxHandler {
 }
 
 public abstract class org/intelehealth/cms/core/OutboxStatus {
+}
+
+public final class org/intelehealth/cms/core/OutboxStatus$Discarded : org/intelehealth/cms/core/OutboxStatus {
+	public static final field INSTANCE Lorg/intelehealth/cms/core/OutboxStatus$Discarded;
 }
 
 public final class org/intelehealth/cms/core/OutboxStatus$Failed : org/intelehealth/cms/core/OutboxStatus {
@@ -626,8 +653,13 @@ public abstract interface class org/intelehealth/cms/core/Scheduler {
 }
 
 public abstract interface class org/intelehealth/cms/core/SecureStore {
+	public abstract fun contains (Ljava/lang/String;)Z
 	public abstract fun get (Ljava/lang/String;)Ljava/lang/String;
 	public abstract fun put (Ljava/lang/String;Ljava/lang/String;)V
+}
+
+public final class org/intelehealth/cms/core/SecureStore$DefaultImpls {
+	public static fun contains (Lorg/intelehealth/cms/core/SecureStore;Ljava/lang/String;)Z
 }
 
 public abstract interface class org/intelehealth/cms/core/SessionProvider {

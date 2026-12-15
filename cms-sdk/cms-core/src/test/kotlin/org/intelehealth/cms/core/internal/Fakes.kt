@@ -117,27 +117,55 @@ internal class MemoryOutboxDao : OutboxDao {
         tick.value++
     }
 
+    override suspend fun maxSeq(): Long = rows.values.maxOfOrNull { it.seq } ?: 0L
+
     override suspend fun pending(): List<OutboxEntity> =
-        rows.values.filter { it.state == OutboxState.PENDING }.sortedWith(compareBy({ it.createdAt }, { it.id }))
+        rows.values
+            .filter { it.state == OutboxState.PENDING }
+            .sortedWith(compareBy({ it.seq }, { it.createdAt }, { it.id }))
 
     override suspend fun parked(key: String): List<OutboxEntity> =
         rows.values.filter { it.bindingKey == key && it.state == OutboxState.PARKED }
 
-    override suspend fun deleteParked(key: String): Int {
-        val ids = parked(key).map { it.id }
-        ids.forEach(rows::remove)
-        return ids.size
-    }
+    override suspend fun parkedKeys(
+        prefix: String,
+        before: Long,
+    ): List<String> =
+        rows.values
+            .filter { it.state == OutboxState.PARKED && it.createdAt < before }
+            .mapNotNull { it.bindingKey?.takeIf { key -> key.startsWith(prefix) } }
+            .distinct()
 
-    override suspend fun deleteForPrincipal(principal: String) {
+    override suspend fun discardUnsent(
+        key: String,
+        now: Long,
+    ): Int = discard(now) { it.bindingKey == key }
+
+    override suspend fun eraseForPrincipal(
+        principal: String,
+        now: Long,
+    ) {
+        discard(now) { it.principal == principal }
         rows.values
             .filter { it.principal == principal }
-            .map { it.id }
-            .forEach(rows::remove)
+            .forEach { rows[it.id] = it.copy(body = "{}", principal = null) }
+        tick.value++
+    }
+
+    private fun discard(
+        now: Long,
+        match: (OutboxEntity) -> Boolean,
+    ): Int {
+        val unsent = setOf(OutboxState.PARKED, OutboxState.PENDING, OutboxState.FAILED)
+        val hits = rows.values.filter { it.state in unsent && match(it) }
+        hits.forEach { rows[it.id] = it.copy(body = "{}", state = OutboxState.DISCARDED, updatedAt = now) }
+        tick.value++
+        return hits.size
     }
 
     override suspend fun pruneSynced(before: Long): Int {
-        val ids = rows.values.filter { it.state == OutboxState.SYNCED && it.updatedAt < before }.map { it.id }
+        val done = setOf(OutboxState.SYNCED, OutboxState.DISCARDED)
+        val ids = rows.values.filter { it.state in done && it.updatedAt < before }.map { it.id }
         ids.forEach(rows::remove)
         return ids.size
     }

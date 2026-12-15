@@ -136,6 +136,9 @@ class ConsentPluginImpl : ConsentPlugin {
 
     override fun reconsentNeeded(patientUuid: String, ageYears: Int, callback: ConsentCallback<ReconsentResult>) {
         // Patients registered before audio consent have no entry; see open question P14.
+        // TEMP: policy version and age at consent come from this phone's ConsentLinkStore, not
+        // from the patient's OpenMRS attributes, so they are lost after a reinstall or for patients
+        // synced from another phone. Rework: read them from the patient attributes.
         val entry = store.get(patientUuid) ?: return callback.onResult(ReconsentResult.NOT_NEEDED)
         scope.launch {
             val latest = cms.moduleOrNull(PolicyModule::class)?.cachedPolicy()?.version ?: entry.policyVersion
@@ -156,7 +159,13 @@ class ConsentPluginImpl : ConsentPlugin {
         }
     }
 
-    /** The CMS recorded the consent: store the link on the patient, then let the SDK delete the audio. */
+    /**
+     * The CMS recorded the consent: store the link on the patient, then let the SDK delete the audio.
+     *
+     * TEMP: no retry. If storing the link fails (always today: attribute types missing,
+     * B21) or the event fires while nothing listens, the link is never written and the audio is
+     * never deleted. Rework: at start and after login, retry each of consent.unlinkedConsents().
+     */
     private suspend fun onSynced(event: ConsentSynced) {
         val entry = store.bySession(event.sessionId) ?: return
         val ageAtConsent = event.ageAtConsent ?: entry.ageAtConsent

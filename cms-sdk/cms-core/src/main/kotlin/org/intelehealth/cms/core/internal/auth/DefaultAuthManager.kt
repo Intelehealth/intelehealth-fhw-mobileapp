@@ -27,6 +27,8 @@ internal class DefaultAuthManager(
 
     override val state: StateFlow<AuthState> = mutableState.asStateFlow()
 
+    override val isGateway: Boolean = mode is AuthMode.Gateway
+
     override fun bearerToken(): String? = store.get(KEY_TOKEN)
 
     override fun onOtpSent(userId: String) {

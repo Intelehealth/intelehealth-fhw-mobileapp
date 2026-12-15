@@ -25,7 +25,7 @@ public interface NotificationsModule : CmsModule {
         alertId: String,
     ): CmsResult<Unit>
 
-    /** Raises an alert for the principal, e.g. from a health worker app (gateway mode). */
+    /** Raises an alert for the principal. Gateway mode only (health worker apps); else PolicyViolation. */
     public suspend fun notifyAlert(
         principal: PrincipalId,
         alert: NewAlert,

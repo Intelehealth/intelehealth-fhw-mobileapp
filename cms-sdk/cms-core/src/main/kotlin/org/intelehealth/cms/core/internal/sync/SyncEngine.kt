@@ -1,5 +1,6 @@
 package org.intelehealth.cms.core.internal.sync
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,19 +31,38 @@ private const val MILLIS_PER_DAY = 24L * 60 * 60 * 1000
 internal enum class DrainResult { DONE, RETRY }
 
 /**
- * Sends pending outbox items in order per principal. A retryable failure (network,
+ * Sends pending outbox items in queue order per principal. A retryable failure (network,
  * server, expired session, lockout) stops that principal's queue so later items never
- * overtake it; other principals continue. A permanent failure marks the item failed
- * and moves on.
+ * overtake it; other principals continue. A permanent failure marks the item failed, and
+ * with it every later item queued under the same binding: a consent record must not go
+ * out pointing at an audio upload that failed. An unexpected exception fails that item
+ * only, so one bad item cannot stop the whole queue.
+ *
+ * Principal mode ([signedInPrincipal] set): an item is sent only while its own principal
+ * is signed in, so it never goes out with another patient's token. Other items wait
+ * without retrying; signing in schedules a sync.
  */
+@Suppress("TooManyFunctions")
 internal class SyncEngine(
-    private val dao: OutboxDao,
+    private val daoProvider: suspend () -> OutboxDao,
     private val client: CmsFunctionClient,
     private val events: EventBus,
     private val clock: Clock,
     private val config: () -> ResolvedConfig,
+    private val signedInPrincipal: (() -> String?)? = null,
     private val handlers: () -> Map<CmsFunction, OutboxHandler> = { emptyMap() },
 ) {
+    @Suppress("LongParameterList")
+    constructor(
+        dao: OutboxDao,
+        client: CmsFunctionClient,
+        events: EventBus,
+        clock: Clock,
+        config: () -> ResolvedConfig,
+        signedInPrincipal: (() -> String?)? = null,
+        handlers: () -> Map<CmsFunction, OutboxHandler> = { emptyMap() },
+    ) : this({ dao }, client, events, clock, config, signedInPrincipal, handlers)
+
     private val mutex = Mutex()
     private val lastSuccess = MutableStateFlow<Long?>(null)
     private val lastError = MutableStateFlow<CmsError?>(null)
@@ -50,41 +70,102 @@ internal class SyncEngine(
 
     val status: StateFlow<SyncStatus> = mutableStatus.asStateFlow()
 
+    private var counts: Map<String, Int> = emptyMap()
+
     fun onCounts(counts: List<StateCount>) {
-        val byState = counts.associate { it.state to it.count }
+        this.counts = counts.associate { it.state to it.count }
+        publish()
+    }
+
+    /** Rebuilds [status] whenever counts, the last success or the last error change. */
+    private fun publish() {
         mutableStatus.value =
             SyncStatus(
-                pending = byState[OutboxState.PENDING] ?: 0,
-                parked = byState[OutboxState.PARKED] ?: 0,
-                failed = byState[OutboxState.FAILED] ?: 0,
+                pending = counts[OutboxState.PENDING] ?: 0,
+                parked = counts[OutboxState.PARKED] ?: 0,
+                failed = counts[OutboxState.FAILED] ?: 0,
                 lastSuccessMillis = lastSuccess.value,
                 lastError = lastError.value,
             )
     }
 
+    /**
+     * Sends every pending item. Items queued while it runs are sent in further passes, so a write
+     * made during a drain is not left waiting for the next scheduled sync. [lastError] is the
+     * error of this drain only: a clean drain clears an old one.
+     */
     suspend fun drain(): DrainResult =
         mutex.withLock {
-            var retry = false
-            val blocked = mutableSetOf<String?>()
-            dao.pending().forEach { item ->
-                if (item.principal in blocked) return@forEach
-                if (!send(item)) {
+            lastError.value = null
+            val run = Run(signedInPrincipal?.invoke())
+            val seen = mutableSetOf<String>()
+            var passes = 0
+            while (passes++ < MAX_PASSES) {
+                val fresh = dao().pending().filter { it.id !in seen }
+                if (fresh.isEmpty()) break
+                fresh.forEach { item ->
+                    seen += item.id
+                    run.handle(item)
+                }
+            }
+            dao().pruneSynced(clock.nowMillis() - config().maxQueueAgeDays * MILLIS_PER_DAY)
+            publish()
+            if (run.retry) DrainResult.RETRY else DrainResult.DONE
+        }
+
+    private enum class Outcome { SENT, RETRY, FAILED }
+
+    /** State of one drain. */
+    private inner class Run(
+        private val signedIn: String?,
+    ) {
+        var retry = false
+        private val blocked = mutableSetOf<String?>()
+        private val failedBindings = mutableSetOf<String>()
+
+        suspend fun handle(item: OutboxEntity) {
+            when {
+                item.principal in blocked -> Unit
+                item.bindingKey != null && item.bindingKey in failedBindings ->
+                    markFailed(item, CmsError.PolicyViolation(DEPENDENT_FAILED))
+                signedInPrincipal != null && item.principal != signedIn -> blocked += item.principal
+                else -> onOutcome(item, sendSafely(item))
+            }
+        }
+
+        private fun onOutcome(
+            item: OutboxEntity,
+            outcome: Outcome,
+        ) {
+            when (outcome) {
+                Outcome.SENT -> Unit
+                Outcome.RETRY -> {
                     blocked += item.principal
                     retry = true
                 }
+                Outcome.FAILED -> item.bindingKey?.let(failedBindings::add)
             }
-            dao.pruneSynced(clock.nowMillis() - config().maxQueueAgeDays * MILLIS_PER_DAY)
-            if (retry) DrainResult.RETRY else DrainResult.DONE
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught") // any exception: fail this item, keep the queue moving
+    private suspend fun sendSafely(item: OutboxEntity): Outcome =
+        try {
+            send(item)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            markFailed(item, CmsError.Other(0, UNEXPECTED, e))
+            Outcome.FAILED
         }
 
-    /** Returns false when the item should be retried later. */
-    private suspend fun send(item: OutboxEntity): Boolean {
-        val function = CmsFunction(item.category, item.service, item.name)
+    private suspend fun send(item: OutboxEntity): Outcome {
+        val function = item.function()
         val body = CmsJson.json.parseToJsonElement(item.body)
         return when (val result = dispatch(function, body, item.id)) {
             is CmsResult.Success -> {
                 markSynced(item, function)
-                true
+                Outcome.SENT
             }
             is CmsResult.Failure -> handleFailure(item, function, result.error)
         }
@@ -108,32 +189,39 @@ internal class SyncEngine(
         item: OutboxEntity,
         function: CmsFunction,
         error: CmsError,
-    ): Boolean {
-        lastError.value = error
-        return when {
+    ): Outcome =
+        when {
             error is CmsError.Conflict && config().treatConflictAsSynced -> {
                 markSynced(item, function)
-                true
+                Outcome.SENT
             }
             error.isRetryable || error is CmsError.Unauthenticated || error is CmsError.LockedOut -> {
-                dao.update(item.copy(attempts = item.attempts + 1, updatedAt = clock.nowMillis()))
-                false
+                lastError.value = error
+                dao().update(item.copy(attempts = item.attempts + 1, updatedAt = clock.nowMillis()))
+                Outcome.RETRY
             }
             else -> {
-                val (key, status) = ErrorMapper.toStored(error)
-                dao.update(
-                    item.copy(
-                        state = OutboxState.FAILED,
-                        attempts = item.attempts + 1,
-                        errorKey = key,
-                        errorStatus = status,
-                        updatedAt = clock.nowMillis(),
-                    ),
-                )
-                events.emit(CmsEvent.OutboxItemFailed(item.id, function, error))
-                true
+                markFailed(item, error)
+                Outcome.FAILED
             }
         }
+
+    private suspend fun markFailed(
+        item: OutboxEntity,
+        error: CmsError,
+    ) {
+        lastError.value = error
+        val (key, status) = ErrorMapper.toStored(error)
+        dao().update(
+            item.copy(
+                state = OutboxState.FAILED,
+                attempts = item.attempts + 1,
+                errorKey = key,
+                errorStatus = status,
+                updatedAt = clock.nowMillis(),
+            ),
+        )
+        events.emit(CmsEvent.OutboxItemFailed(item.id, item.function(), error))
     }
 
     private suspend fun markSynced(
@@ -141,8 +229,19 @@ internal class SyncEngine(
         function: CmsFunction,
     ) {
         val now = clock.nowMillis()
-        dao.update(item.copy(state = OutboxState.SYNCED, attempts = item.attempts + 1, updatedAt = now))
+        dao().update(item.copy(state = OutboxState.SYNCED, attempts = item.attempts + 1, updatedAt = now))
         lastSuccess.value = now
         events.emit(CmsEvent.OutboxItemSynced(item.id, function))
+    }
+
+    private suspend fun dao(): OutboxDao = daoProvider()
+
+    private fun OutboxEntity.function() = CmsFunction(category, service, name)
+
+    private companion object {
+        /** Passes per drain; bounds a drain while writes keep arriving. */
+        const val MAX_PASSES = 5
+        const val DEPENDENT_FAILED = "an earlier item queued with it failed"
+        const val UNEXPECTED = "unexpected"
     }
 }

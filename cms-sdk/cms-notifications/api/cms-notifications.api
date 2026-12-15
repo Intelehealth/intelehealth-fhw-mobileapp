@@ -33,6 +33,8 @@ public abstract interface class org/intelehealth/cms/notifications/api/Notificat
 }
 
 public final class org/intelehealth/cms/notifications/api/NotificationsModule$DefaultImpls {
+	public static fun cleanUp (Lorg/intelehealth/cms/notifications/api/NotificationsModule;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun onConfigChanged (Lorg/intelehealth/cms/notifications/api/NotificationsModule;Lorg/intelehealth/cms/core/ResolvedConfig;)V
+	public static fun onPrincipalErased-mSyT1R4 (Lorg/intelehealth/cms/notifications/api/NotificationsModule;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

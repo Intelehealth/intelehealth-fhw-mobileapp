@@ -6,6 +6,7 @@ import org.intelehealth.cms.core.Clock
 import org.intelehealth.cms.core.CmsJson
 import org.intelehealth.cms.core.LocalCache
 import org.intelehealth.cms.core.PrincipalId
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Encrypted read cache. Entries older than [maxAgeDays] (the pack's RetentionPolicy; null = no
@@ -13,18 +14,26 @@ import org.intelehealth.cms.core.PrincipalId
  * RetentionPolicy).
  */
 internal class RoomLocalCache(
-    private val dao: CacheDao,
+    private val daoProvider: suspend () -> CacheDao,
     private val clock: Clock,
     private val maxAgeDays: Int? = null,
 ) : LocalCache {
+    constructor(dao: CacheDao, clock: Clock, maxAgeDays: Int? = null) : this({ dao }, clock, maxAgeDays)
+
+    private suspend fun dao(): CacheDao = daoProvider()
+
+    // Principals erased in this process: a read still in flight must not cache their data again.
+    // Kept until the app restarts.
+    private val erased: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     override suspend fun read(
         key: String,
         principal: PrincipalId?,
     ): JsonElement? {
-        val entry = dao.get(cacheKey(key, principal)) ?: return null
+        val entry = dao().get(cacheKey(key, principal)) ?: return null
         val cutoff = expiryCutoff(clock.nowMillis(), maxAgeDays)
         if (cutoff != null && entry.storedAt < cutoff) {
-            dao.deleteOlderThan(cutoff)
+            dao().deleteOlderThan(cutoff)
             return null
         }
         return try {
@@ -39,7 +48,8 @@ internal class RoomLocalCache(
         principal: PrincipalId?,
         value: JsonElement,
     ) {
-        dao.put(
+        if (principal != null && principal.value in erased) return
+        dao().put(
             CacheEntity(
                 cacheKey = cacheKey(key, principal),
                 principal = principal?.value,
@@ -50,7 +60,12 @@ internal class RoomLocalCache(
     }
 
     override suspend fun clearPrincipal(principal: PrincipalId) {
-        dao.deleteForPrincipal(principal.value)
+        dao().deleteForPrincipal(principal.value)
+    }
+
+    override suspend fun erasePrincipal(principal: PrincipalId) {
+        erased += principal.value
+        dao().deleteForPrincipal(principal.value)
     }
 
     private fun cacheKey(

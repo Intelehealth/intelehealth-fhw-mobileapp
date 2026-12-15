@@ -18,6 +18,7 @@ import org.intelehealth.cms.evidence.api.ClipPlayer
 import org.intelehealth.cms.evidence.api.Evidence
 import org.intelehealth.cms.evidence.api.EvidenceKind
 import org.intelehealth.cms.evidence.api.EvidenceModule
+import org.intelehealth.cms.evidence.api.EvidenceState
 import org.intelehealth.cms.evidence.api.QueuedUpload
 import org.intelehealth.cms.evidence.api.RecordedClip
 
@@ -140,6 +141,12 @@ internal class DefaultEvidenceModule(
     override suspend fun confirmEvidenceLinked(id: String): CmsResult<Unit> = confirmLinked(id)
 
     override suspend fun discardEvidence(id: String): Unit = discard(id)
+
+    override suspend fun unqueuedEvidence(createdBefore: Long): List<String> =
+        store
+            .all()
+            .filter { it.state == EvidenceState.STORED && it.createdAtMillis < createdBefore }
+            .map { it.id }
 
     private suspend fun enqueue(
         meta: EvidenceMeta,
