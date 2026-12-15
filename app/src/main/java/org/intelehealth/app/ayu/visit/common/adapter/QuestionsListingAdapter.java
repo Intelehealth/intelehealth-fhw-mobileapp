@@ -226,6 +226,13 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
         mOnAnswerTap = listener;
     }
 
+    // Photo hint for this screen; 0 keeps the default "Upload an image..." text
+    private int mCameraHintResId;
+
+    public void setCameraHint(int hintResId) {
+        mCameraHintResId = hintResId;
+    }
+
     public void setAssociateSymptomNestedQueryFlag(boolean isAssociateSymptom) {
         CustomLog.v(TAG, "setAssociateSymptomNestedQueryFlag()");
         mIsAssociateSymptomsNestedQuery = isAssociateSymptom;
@@ -2239,6 +2246,7 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
         holder.submitButton.setVisibility(View.GONE);
         holder.skipButton.setVisibility(View.GONE);
         View view = View.inflate(mContext, R.layout.ui2_visit_image_capture_view, null);
+        if (mCameraHintResId != 0) ((TextView) view.findViewById(R.id.tv_question)).setText(mCameraHintResId);
         Button submitButton = view.findViewById(R.id.btn_submit);
         submitButton.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, parentNode.isImageUploaded() ? R.drawable.ic_baseline_check_18_white : 0, 0);
         submitButton.setBackgroundResource(parentNode.isImageUploaded() ? R.drawable.ui2_common_primary_bg : R.drawable.ui2_common_button_bg_submit);

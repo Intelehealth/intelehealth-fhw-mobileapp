@@ -1880,6 +1880,7 @@
     <string name="ncd_view_eligibility">View Result</string>
     <string name="ncd_answer_all_questions">Please answer all the questions</string>
     <string name="ncd_add_medicine_photo">Please upload at least one image</string>
+    <string name="ncd_upload_medicine_image">Upload a Prescription / Medicine image from gallery or take a picture</string>
     <string name="ncd_eligible_title">Eligible for NCD screening</string>
     <string name="ncd_eligible_message">The patient can proceed to the CBAC assessment.</string>
     <string name="ncd_continue_to_cbac">Continue to CBAC</string>
@@ -1912,7 +1913,6 @@
     <string name="bp_take_second_reading">BP is at or above the screening threshold. Take a second reading after 01–02 minutes.</string>
     <string name="bp_take_third_reading">BP readings differ by more than 5 mmHg. Take a third reading after 01–02 minutes.</string>
     <string name="bp_record_reading">Record Reading %1$d</string>
-    <string name="bp_final_reading_summary">Final BP Reading %1$d</string>
     <string name="visit_summary_bp_final_reading">Final BP Reading</string>
     <string name="ncd_camp_eligible_title">Eligible for camp</string>
     <string name="ncd_camp_eligible_message">Please visit the NCD camp when contacted by the health team.</string>

@@ -10,10 +10,12 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import org.intelehealth.app.R
 import org.intelehealth.app.app.AppConstants.CONFIG_FILE_NAME
+import org.intelehealth.app.ayu.visit.common.VisitUtils
 import org.intelehealth.app.knowledgeEngine.Node
 import org.intelehealth.app.models.ClsDoctorDetails
 import org.intelehealth.app.models.Patient
 import org.intelehealth.app.utilities.AbhaPrescriptionFields
+import org.intelehealth.app.utilities.ConfigUtils
 import org.intelehealth.app.utilities.DateAndTimeUtils
 import org.intelehealth.app.utilities.SpecialtyNotesProvider
 import java.text.NumberFormat
@@ -192,15 +194,23 @@ class PrintViewPrescription(
         return "<b id=\"heading_1\">$heading</b><br><b id=\"heading_2\" style=\"font-size:5pt; margin: 0px; padding: 0px; text-align: center;\">$heading2</b><br> ----------------------------------------------- <br><br><b id=\"patient_name\" style=\"font-size:12pt; margin: 0px; padding: 0px;\">$mPatientName</b><br><id=\"patient_details\" style=\"font-size:12pt; margin: 0px; padding: 0px;\">Age: $age | Gender: $mGender<br>" + abhaLines + "<br>"
     }
 
-    private fun formatDiagnostics(): String {
-        return "<b id=\"diagnostics_heading\">* Diagnostics</b><br><id=\"diagnostics\" " +
-                "style=\"font-size:12pt;margin:0px; padding: 0px;\">-Glucose (Random):" +
-                " ${dataModel.bloodGlucoseRandom.value ?: ""} <br> -Glucose (Fasting): ${dataModel.bloodGlucoseFasting.value ?: ""} " +
-                "<br> -Glucose (Post-Prandial): " +
-                "${dataModel.bloodGlucosePostPrandial.value ?: ""} <br> -HGB: ${dataModel.hemoglobin.value ?: ""} <br> -Uric Acid:" +
-                " ${dataModel.uricAcid.value ?: ""} <br> -Total Cholesterol: ${dataModel.cholesterol.value ?: ""} <br>"+
-                "-Diabetes HBA1C: ${dataModel.diabeteshba1c.value ?: ""} <br><br>"
+    // Temperature is stored in °C; shown in °F when the app is set to Fahrenheit, as on the Vitals Summary
+    private fun formatVitals(): String {
+        val fahrenheit = ConfigUtils(context).fahrenheit()
+        val temperature = dataModel.temperature?.value
+        return PrintSlipSections.vitals(
+            dataModel.height?.value, dataModel.weight?.value,
+            dataModel.bpSys?.value, dataModel.bpDias?.value, dataModel.pulse?.value,
+            if (fahrenheit && !temperature.isNullOrBlank()) VisitUtils.convertCtoF(TAG, temperature) else temperature,
+            fahrenheit, dataModel.spO2?.value, dataModel.resp?.value
+        )
     }
+
+    private fun formatDiagnostics(): String = PrintSlipSections.diagnostics(
+        dataModel.bloodGlucoseRandom?.value, dataModel.bloodGlucoseFasting?.value,
+        dataModel.bloodGlucosePostPrandial?.value, dataModel.hemoglobin?.value, dataModel.uricAcid?.value,
+        dataModel.cholesterol?.value, dataModel.diabeteshba1c?.value
+    )
 
     private fun formatDiagnosis(): String {
         var htmlDocument = ""
@@ -254,6 +264,7 @@ class PrintViewPrescription(
                     patient.gender
                 )
             )
+            .append(formatVitals())
             .append(formatDiagnostics())
             .append(formatDiagnosis())
             .append(formatMedicationPlan())
