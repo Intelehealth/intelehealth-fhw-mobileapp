@@ -1,0 +1,35 @@
+# Overrides on top of detekt's default rule set (buildUponDefaultConfig = true).
+# Keep this file small: change a rule only with a reason.
+
+style:
+  MaxLineLength:
+    maxLineLength: 120 # same as .editorconfig
+  ForbiddenComment:
+    # TODO(phase N) markers track the architecture roadmap; allow them.
+    comments: []
+  UnusedPrivateMember:
+    active: true
+  ReturnCount:
+    # Early "?: return" guards read better than nested ifs.
+    max: 2
+    excludeGuardClauses: true
+  MagicNumber:
+    # HTTP status ranges such as 200..299 are clearer than named constants.
+    ignoreRanges: true
+    # Compose layout values (16.dp, 0.5f) read better inline.
+    ignoreAnnotated: ['Composable']
+
+naming:
+  FunctionNaming:
+    # Compose functions are PascalCase
+    ignoreAnnotated: ['Composable']
+
+complexity:
+  LongParameterList:
+    # Public models use named, defaulted parameters instead of data classes.
+    constructorThreshold: 10
+    # Compose screens take state plus one callback per action.
+    ignoreAnnotated: ['Composable']
+  LongMethod:
+    # A screen is one layout tree; splitting it only to satisfy a line count hurts reading.
+    ignoreAnnotated: ['Composable']

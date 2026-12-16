@@ -33,3 +33,11 @@ app/src/ida/assets/fonts/
 /app/src/ida/assets/
 
 app/src/ekal/assets/font/
+
+# Leftover React Native install (node_modules) from the reverted RN queue card work
+/react-native/
+
+# Generated: Kotlin compiler cache, native build cache, local dependency dump
+.kotlin/
+.cxx/
+/deps.txt

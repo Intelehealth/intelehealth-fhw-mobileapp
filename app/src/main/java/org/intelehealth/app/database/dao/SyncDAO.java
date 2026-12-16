@@ -17,6 +17,7 @@ import org.intelehealth.app.BuildConfig;
 import org.intelehealth.app.R;
 import org.intelehealth.app.app.AppConstants;
 import org.intelehealth.app.app.IntelehealthApplication;
+import org.intelehealth.app.consent.ConsentIntegration;
 import org.intelehealth.app.appointment.dao.AppointmentDAO;
 import org.intelehealth.app.database.InteleHealthDatabaseHelper;
 import org.intelehealth.app.models.ActivePatientModel;
@@ -829,6 +830,12 @@ public class SyncDAO {
                                                         .get(i).getSyncd().toString(),
                                                 pushResponseApiCall.getData().getPatientlist()
                                                         .get(i).getUuid());
+                                        // The patient now has an OpenMRS ID: release their queued consent.
+                                        ConsentIntegration.onOpenmrsIdAssigned(
+                                                pushResponseApiCall.getData().getPatientlist()
+                                                        .get(i).getUuid(),
+                                                pushResponseApiCall.getData().getPatientlist()
+                                                        .get(i).getOpenmrsId());
                                         CustomLog.d("SYNC", "ProvUUDI" +
                                                 pushResponseApiCall.getData()
                                                         .getPatientlist().get(i)

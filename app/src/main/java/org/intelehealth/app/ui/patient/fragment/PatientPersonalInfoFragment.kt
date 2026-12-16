@@ -9,6 +9,7 @@ import android.os.LocaleList
 import android.text.InputFilter.LengthFilter
 import android.view.View
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.isVisible
@@ -16,17 +17,15 @@ import androidx.navigation.fragment.findNavController
 import com.github.ajalt.timberkt.Timber
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.gson.Gson
-import org.intelehealth.abdm.constants.AbdmConstant
-import org.intelehealth.abdm.utils.AbdmManager
 import org.intelehealth.app.BuildConfig
 import org.intelehealth.app.R
 import org.intelehealth.app.app.AppConstants
+import org.intelehealth.app.consent.ConsentIntegration
 import org.intelehealth.app.databinding.Dialog2NumbersPickerBinding
 import org.intelehealth.app.databinding.FragmentPatientPersonalInfoOldDesignBinding
 import org.intelehealth.app.models.dto.PatientDTO
 import org.intelehealth.app.ui.dialog.CalendarDialog
 import org.intelehealth.app.ui.filter.FirstLetterUpperCaseInputFilter
-import org.intelehealth.app.utilities.AbhaCardDownloadUtil
 import org.intelehealth.app.utilities.AgeUtils
 import org.intelehealth.app.utilities.ArrayAdapterUtils
 import org.intelehealth.app.utilities.DateAndTimeUtils
@@ -41,6 +40,8 @@ import org.intelehealth.app.utilities.extensions.hideErrorOnTextChang
 import org.intelehealth.app.utilities.extensions.validate
 import org.intelehealth.app.utilities.extensions.validateDigit
 import org.intelehealth.app.utilities.extensions.validateDropDowb
+import org.intelehealth.consent.api.AgeResult
+import org.intelehealth.consent.api.ConsentOutcome
 import org.intelehealth.core.registry.PermissionRegistry
 import org.intelehealth.core.registry.PermissionRegistry.Companion.CAMERA
 import org.intelehealth.ihutils.ui.CameraActivity
@@ -71,6 +72,12 @@ class PatientPersonalInfoFragment :
         super.onViewCreated(view, savedInstanceState)
         binding = FragmentPatientPersonalInfoOldDesignBinding.bind(view)
         patientViewModel.updatePatientStage(PatientRegStage.PERSONAL)
+        savedInstanceState?.let { consentNeeded = it.getBoolean(KEY_CONSENT_NEEDED) }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_CONSENT_NEEDED, consentNeeded)
     }
 
     private fun setupAge() {
@@ -170,13 +177,7 @@ class PatientPersonalInfoFragment :
         Timber.d { "onPatientDataLoaded" }
         Timber.d { Gson().toJson(patient) }
 
-        if (patientViewModel.otpResponse != null) {
-            patientViewModel.getPatientDataFromOtpVerificationResponse(requireContext(), patient)
-        }
-
-        if (patientViewModel.abhaResponse != null) {
-            patientViewModel.getPatientDataFromAbhaProfileResponse(requireContext(), patient)
-        }
+        patientViewModel.applyAbhaDetails(requireContext(), patient)
 
         if (BuildConfig.FLAVOR_client == FlavorKeys.UNFPA) {
             patient.apply {
@@ -234,19 +235,68 @@ class PatientPersonalInfoFragment :
 
             patientViewModel.updatedPatient(this)
             if (patientViewModel.isEditMode) {
-                saveAndNavigateToDetails()
-                downloadAbhaCard()
+                // ABHA can bring an existing patient here with a consent moved to them: it is checked
+                // against the age as saved now, then released (both do nothing for a plain edit).
+                checkConsentAge {
+                    patientViewModel.consentSettled = true
+                    ConsentIntegration.releaseConsent(patient.uuid)
+                    saveAndNavigateToDetails()
+                    downloadAbhaCard()
+                }
             } else {
-                if (patientViewModel.activeStatusAddressSection) {
-                    PatientPersonalInfoFragmentDirections.navigationPersonalToAddress().apply {
-                        findNavController().navigate(this)
-                    }
-                } else if (patientViewModel.activeStatusOtherSection) {
-                    PatientPersonalInfoFragmentDirections.navigationPersonalToOther().apply {
-                        findNavController().navigate(this)
-                    }
-                } else saveAndNavigateToDetails()
+                checkConsentAge { continueToNextStage() }
             }
+        }
+    }
+
+    private fun continueToNextStage() {
+        if (patientViewModel.activeStatusAddressSection) {
+            PatientPersonalInfoFragmentDirections.navigationPersonalToAddress().apply {
+                findNavController().navigate(this)
+            }
+        } else if (patientViewModel.activeStatusOtherSection) {
+            PatientPersonalInfoFragmentDirections.navigationPersonalToOther().apply {
+                findNavController().navigate(this)
+            }
+        } else saveAndNavigateToDetails()
+    }
+
+    /**
+     * Set when an age mismatch discarded this patient's consent. Until a new one is accepted,
+     * Save opens the consent screen again, so an edit is never saved without consent.
+     */
+    private var consentNeeded = false
+
+    /** Re-opens the consent screen for this patient after an age mismatch. */
+    private val consentLauncher = ConsentIntegration.register(this) { outcome ->
+        when {
+            outcome == ConsentOutcome.ACCEPTED -> {
+                consentNeeded = false
+                savePatient()
+            }
+            // An edit keeps the screen and its changes: the patient is already registered.
+            patientViewModel.isEditMode ->
+                Toast.makeText(requireContext(), R.string.consent_needed_to_save, Toast.LENGTH_LONG).show()
+            else -> requireActivity().finish()
+        }
+    }
+
+    /**
+     * Audio consent picks a route (adult, minor, guardian...) before the age is known. If the
+     * age entered does not fit that route, the consent is discarded and must be taken again.
+     */
+    private fun checkConsentAge(onOk: () -> Unit) {
+        if (consentNeeded) return run { consentLauncher?.launch(patient.uuid) }
+        ConsentIntegration.checkAge(patient.uuid, getAgePeriod().years) { result ->
+            if (!isAdded) return@checkAge
+            if (result == AgeResult.OK) return@checkAge onOk()
+            consentNeeded = true
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.consent_age_mismatch_title)
+                .setMessage(R.string.consent_age_mismatch_message)
+                .setCancelable(false)
+                .setPositiveButton(R.string.consent_take_again) { _, _ -> consentLauncher?.launch(patient.uuid) }
+                .show()
         }
     }
 
@@ -258,47 +308,7 @@ class PatientPersonalInfoFragment :
     }
 
     private fun downloadAbhaCard() {
-        if (patientViewModel.otpResponse != null || patientViewModel.abhaResponse != null) {
-            val util = AbhaCardDownloadUtil(patient, requireActivity())
-            val tokenHashMap: HashMap<String?, String?> = getTokenHashmap()
-            val token = tokenHashMap.get("token")
-            val scope = tokenHashMap.get("scope")
-
-            if (!util.isAbhaCardPresent() || AbdmManager.isCommunicationNumberUsed || AbdmManager.isPreferredAddressSet) {
-                util.downloadAbhaCard(
-                    scope,
-                    token,
-                    patientViewModel.accessToken ?: "",
-                    requireActivity()
-                )
-            }
-        }
-    }
-
-    private fun getTokenHashmap(): HashMap<String?, String?> {
-        val responseHashMap = HashMap<String?, String?>()
-        val token: String?
-        val scope: String?
-
-        val abhaResponse = patientViewModel.abhaResponse
-        val otpResponse = patientViewModel.otpResponse
-
-        if (otpResponse != null && otpResponse.tokens != null && otpResponse.tokens.token != null) {
-            val responseToken: String = otpResponse.tokens.token
-            token =
-                if (responseToken.startsWith("Bearer")) responseToken else "Bearer $responseToken"
-            scope = AbdmConstant.SCOPE_AADHAAR
-        } else if (abhaResponse != null && abhaResponse.token != null) {
-            token = abhaResponse.token
-            scope = AbdmConstant.SCOPE_MOBILE
-        } else {
-            token = patientViewModel.xToken
-            scope = AbdmManager.tempScope
-        }
-
-        responseHashMap.put("token", token)
-        responseHashMap.put("scope", scope)
-        return responseHashMap
+        patientViewModel.downloadAbhaCardIfNeeded(requireContext(), patient)
     }
 
     private fun navigateToDetails() {
@@ -667,5 +677,9 @@ class PatientPersonalInfoFragment :
                     .and(bEmName).and(bEmPhone).and(bEmContactType).and(bEPhone)
             ) block.invoke()
         }
+    }
+
+    private companion object {
+        const val KEY_CONSENT_NEEDED = "consent_needed"
     }
 }

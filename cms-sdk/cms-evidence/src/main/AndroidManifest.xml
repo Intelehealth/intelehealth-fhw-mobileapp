@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Consent clips. The host app still asks for it at run time before recording. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+</manifest>

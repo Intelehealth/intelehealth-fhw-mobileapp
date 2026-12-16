@@ -1,0 +1,151 @@
+name: CMS SDK
+
+# Runs when the SDK, the app's consent wiring or this workflow changes: on pull requests, and
+# after merging into the branches pull requests target. Keep the two path lists the same.
+on:
+  pull_request:
+    paths:
+      - "cms-sdk/**"
+      - "features/consent-api/**"
+      - "features/ondemand/consent/**"
+      - "app/src/main/java/org/intelehealth/app/consent/**"
+      - "app/src/main/java/org/intelehealth/app/activities/onboarding/PersonalConsentActivity.kt"
+      - "app/src/main/java/org/intelehealth/app/activities/patientDetailActivity/PatientDetailActivity2.java"
+      - "app/src/main/java/org/intelehealth/app/ui/patient/**"
+      - "app/src/main/java/org/intelehealth/app/database/dao/SyncDAO.java"
+      - "features/abdm-api/**"
+      - "features/ondemand/abdm/**"
+      - "app/build.gradle"
+      - "app/whitelabel.gradle"
+      - ".github/workflows/cms-sdk.yml"
+  push:
+    branches: [master-2.0, development_master]
+    paths:
+      - "cms-sdk/**"
+      - "features/consent-api/**"
+      - "features/ondemand/consent/**"
+      - "app/src/main/java/org/intelehealth/app/consent/**"
+      - "app/src/main/java/org/intelehealth/app/activities/onboarding/PersonalConsentActivity.kt"
+      - "app/src/main/java/org/intelehealth/app/activities/patientDetailActivity/PatientDetailActivity2.java"
+      - "app/src/main/java/org/intelehealth/app/ui/patient/**"
+      - "app/src/main/java/org/intelehealth/app/database/dao/SyncDAO.java"
+      - "features/abdm-api/**"
+      - "features/ondemand/abdm/**"
+      - "app/build.gradle"
+      - "app/whitelabel.gradle"
+      - ".github/workflows/cms-sdk.yml"
+
+concurrency:
+  group: cms-sdk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Formatting (ktlint)
+        run: ./gradlew -p cms-sdk ktlintCheck --console=plain
+
+      - name: Static analysis (detekt)
+        run: ./gradlew -p cms-sdk detekt --console=plain
+
+      - name: Public API unchanged or dumped (apiCheck)
+        run: ./gradlew -p cms-sdk apiCheck --console=plain
+
+      - name: Unit and architecture tests
+        run: ./gradlew -p cms-sdk test --console=plain
+
+      - name: Build
+        run: ./gradlew -p cms-sdk assembleDebug --console=plain
+
+      - name: API reference (Dokka)
+        run: ./gradlew -p cms-sdk dokkaGenerate --console=plain
+
+      - name: Public API change needs a CHANGELOG entry
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          api_changed=$(git diff --name-only "$BASE_SHA"...HEAD -- 'cms-sdk/**/api/*.api')
+          changelog_changed=$(git diff --name-only "$BASE_SHA"...HEAD -- cms-sdk/CHANGELOG.md)
+          if [ -n "$api_changed" ] && [ -z "$changelog_changed" ]; then
+            echo "::error::Public API changed (files below) but cms-sdk/CHANGELOG.md was not updated."
+            echo "$api_changed"
+            exit 1
+          fi
+
+      - name: Upload reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cms-sdk-reports
+          path: |
+            cms-sdk/**/build/reports/
+          retention-days: 7
+
+  # The SDK's own checks never build the app, so this compiles the HW app (ida, debug: the build
+  # that bundles the consent SDK) against it, and checks the release build (no SDK) still compiles. The app needs google-services.json, which is not in
+  # the repository: add it as the GOOGLE_SERVICES_JSON secret, or this job only warns.
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: google-services.json from secrets
+        id: firebase
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::warning::The GOOGLE_SERVICES_JSON secret is not set, so the app was not compiled."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Compile the HW app with the consent SDK
+        if: steps.firebase.outputs.ready == 'true'
+        run: ./gradlew :app:compileIdaDevDebugKotlin --console=plain
+
+      # Release builds fall back to the old consent screen until the CMS gateway exists (B20): they
+      # must compile without the SDK, and must not bundle it.
+      - name: Compile the HW app release build
+        if: steps.firebase.outputs.ready == 'true'
+        run: ./gradlew :app:compileIdaProductionReleaseKotlin --console=plain
+
+      - name: Release build does not bundle the consent SDK
+        if: steps.firebase.outputs.ready == 'true'
+        run: |
+          ./gradlew :app:dependencies --configuration idaProductionReleaseRuntimeClasspath --console=plain > release-deps.txt
+          if grep -E "cms-(core|consent|ui|evidence)|org\.intelehealth\.cms" release-deps.txt; then
+            echo "::error::The idaProduction release build bundles the CMS SDK (lines above)."
+            exit 1
+          fi

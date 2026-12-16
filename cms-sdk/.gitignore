@@ -1,0 +1,6 @@
+build/
+.gradle/
+.kotlin/
+local.properties
+# The root .gitignore ignores *.json; SDK config files and schemas must be tracked.
+!*.json

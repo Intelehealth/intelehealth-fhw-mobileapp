@@ -146,6 +146,10 @@ import org.intelehealth.app.shared.BaseActivity;
 import org.intelehealth.app.syncModule.SyncUtils;
 import org.intelehealth.app.ui.patient.activity.PatientRegistrationActivity;
 import org.intelehealth.app.utilities.AgeUtils;
+import org.intelehealth.app.consent.ConsentIntegration;
+import org.intelehealth.consent.api.AgeResult;
+import org.intelehealth.consent.api.ConsentOutcome;
+import org.intelehealth.consent.api.ReconsentResult;
 import org.intelehealth.app.utilities.DateAndTimeUtils;
 import org.intelehealth.app.utilities.DialogUtils;
 import org.intelehealth.app.utilities.DownloadFilesUtils;
@@ -170,6 +174,8 @@ import org.intelehealth.config.room.entity.FeatureActiveStatus;
 import org.intelehealth.config.room.entity.PatientRegistrationFields;
 import org.json.JSONException;
 import org.json.JSONObject;
+
+import org.intelehealth.abdm.api.AbhaCardStore;
 
 import java.io.File;
 import java.text.ParseException;
@@ -359,12 +365,7 @@ public class PatientDetailActivity2 extends BaseActivity implements NetworkUtils
                         @Override
                         public void onDialogActionDone(int action) {
                             if (action == DialogUtils.CustomDialogListener.POSITIVE_CLICK) {
-                                Intent in = new Intent(PatientDetailActivity2.this, TeleconsultationConsentActivity.class);
-                                CommonVisitData commonVisitData = new CommonVisitData();
-                                commonVisitData.setPatientUuid(patientDTO.getUuid());
-                                commonVisitData.setPrivacyNote(privacy_value_selected);
-                                in.putExtra("CommonVisitData", commonVisitData);
-                                startActivity(in);
+                                startVisitAfterConsentCheck();
                                 // startVisit();
                                 // mStartForConsentApproveResult.launch(new Intent(PatientDetailActivity2.this, TeleconsultationConsentActivity.class));
                             }
@@ -440,12 +441,7 @@ public class PatientDetailActivity2 extends BaseActivity implements NetworkUtils
     }
 
     private void openAbhaCard(String abhaNumber) {
-        File dir = new File(
-                getExternalFilesDir(Environment.DIRECTORY_PICTURES),
-                "Intelehealth_AbhaCard"
-        );
-
-        File file = new File(dir, abhaNumber + ".png");
+        File file = AbhaCardStore.cardFile(this, abhaNumber);
 
         if (!file.exists()) {
             return;
@@ -601,6 +597,76 @@ public class PatientDetailActivity2 extends BaseActivity implements NetworkUtils
     }
 
     private RelativeLayout mPersonalHeaderRelativeLayout, mAddressHeaderRelativeLayout, mOthersHeaderRelativeLayout;
+
+    /**
+     * DPDP audio consent taken again (policy change, minor turned 18); null without the consent module.
+     * The new consent is checked against the patient's age before it is released, so e.g. the
+     * minor route cannot be picked again for a patient who is now 18.
+     */
+    private final ActivityResultLauncher<String> reconsentLauncher = ConsentIntegration.register(this, outcome -> {
+        if (outcome != ConsentOutcome.ACCEPTED) return;
+        ConsentIntegration.checkAge(patientDTO.getUuid(), patientAgeInYears(), result -> {
+            if (isFinishing()) return;
+            if (result == AgeResult.OK) {
+                ConsentIntegration.onOpenmrsIdAssigned(patientDTO.getUuid(), patientDTO.getOpenmrsId());
+                openTeleconsultationConsent();
+                return;
+            }
+            // The new consent was discarded; the visit waits for one that fits the patient's age.
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.consent_age_mismatch_title)
+                    .setMessage(R.string.consent_age_mismatch_message)
+                    .setPositiveButton(R.string.consent_take_again, (dialog, which) -> launchReconsent())
+                    .setNegativeButton(R.string.cancel, null)
+                    .show();
+        });
+    });
+
+    private void launchReconsent() {
+        if (reconsentLauncher != null) reconsentLauncher.launch(patientDTO.getUuid());
+    }
+
+    /**
+     * Before a visit: takes audio consent again when the policy changed or a minor has turned 18.
+     * TEMP: if the consent screen cannot load (offline, no saved policy) the visit cannot be
+     * started; needs a product decision before the real integration.
+     */
+    private void startVisitAfterConsentCheck() {
+        ConsentIntegration.reconsentNeeded(patientDTO.getUuid(), patientAgeInYears(), reason -> {
+            if (isFinishing()) return;
+            if (reason == ReconsentResult.NOT_NEEDED || reconsentLauncher == null) {
+                openTeleconsultationConsent();
+                return;
+            }
+            int message = reason == ReconsentResult.REACHED_MAJORITY
+                    ? R.string.consent_reconsent_reached_majority
+                    : R.string.consent_reconsent_policy_changed;
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.consent_reconsent_title)
+                    .setMessage(message)
+                    .setPositiveButton(R.string.consent_take_again, (dialog, which) -> reconsentLauncher.launch(patientDTO.getUuid()))
+                    .setNegativeButton(R.string.cancel, null)
+                    .show();
+        });
+    }
+
+    private void openTeleconsultationConsent() {
+        Intent in = new Intent(PatientDetailActivity2.this, TeleconsultationConsentActivity.class);
+        CommonVisitData commonVisitData = new CommonVisitData();
+        commonVisitData.setPatientUuid(patientDTO.getUuid());
+        commonVisitData.setPrivacyNote(privacy_value_selected);
+        in.putExtra("CommonVisitData", commonVisitData);
+        startActivity(in);
+    }
+
+    private int patientAgeInYears() {
+        try {
+            String[] ymd = DateAndTimeUtils.getAgeInYearMonth(patientDTO.getDateofbirth()).split(" ");
+            return Integer.parseInt(ymd[0].trim());
+        } catch (Exception e) {
+            return 0;
+        }
+    }
 
     ActivityResultLauncher<Intent> mStartForConsentApproveResult = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
             new ActivityResultCallback<ActivityResult>() {
@@ -2359,7 +2425,7 @@ public class PatientDetailActivity2 extends BaseActivity implements NetworkUtils
 
         if (abhaAddress != null && !abhaAddress.isEmpty() && !abhaAddress.equalsIgnoreCase("NA")) {
             abhaAddressTr.setVisibility(View.VISIBLE);
-            String finalAbhaAddress = (abhaAddress.endsWith("@abdm") ? abhaAddress : abhaAddress.concat("@abdm"));
+            String finalAbhaAddress = (abhaAddress.endsWith(BuildConfig.ABHA_ADDRESS_SUFFIX) ? abhaAddress : abhaAddress.concat(BuildConfig.ABHA_ADDRESS_SUFFIX));
             abhaAddressTv.setText(finalAbhaAddress);
             binding.otherCard.btnViewAbhaCard.setVisibility(View.VISIBLE);
         }

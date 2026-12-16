@@ -20,10 +20,9 @@ import androidx.navigation.NavController
 import androidx.navigation.fragment.NavHostFragment
 import com.github.ajalt.timberkt.Timber
 import com.google.gson.Gson
-import org.intelehealth.abdm.constants.AbdmConstant
-import org.intelehealth.abdm.model.AbhaProfileResponse
-import org.intelehealth.abdm.model.OTPVerificationResponse
+import org.intelehealth.abdm.api.AbdmFlowResult
 import org.intelehealth.app.R
+import org.intelehealth.app.consent.ConsentIntegration
 import org.intelehealth.app.databinding.ActivityPatientRegistrationBinding
 import org.intelehealth.app.models.dto.PatientDTO
 import org.intelehealth.app.shared.BaseActivity
@@ -106,16 +105,9 @@ class PatientRegistrationActivity : BaseActivity() {
             val patientId = if (it.hasExtra(PATIENT_UUID)) it.getStringExtra(PATIENT_UUID)
             else null
 
-            patientViewModel.accessToken = it.getStringExtra(AbdmConstant.ACCESS_TOKEN)
-            patientViewModel.xToken = it.getStringExtra(AbdmConstant.X_TOKEN)
-
-            patientViewModel.otpResponse = it.getSerializableExtra(
-                AbdmConstant.PAYLOAD
-            ) as? OTPVerificationResponse
-
-            patientViewModel.abhaResponse = it.getSerializableExtra(
-                AbdmConstant.MOBILE_PAYLOAD
-            ) as? AbhaProfileResponse
+            patientViewModel.abdmResult = IntentCompat.getParcelableExtra(
+                it, AbdmFlowResult.EXTRA, AbdmFlowResult::class.java
+            )
 
             patientId?.let { id ->
                 patientViewModel.isEditMode = true
@@ -150,7 +142,8 @@ class PatientRegistrationActivity : BaseActivity() {
 
     private fun generatePatientId() {
         PatientDTO().apply {
-            uuid = UUID.randomUUID().toString()
+            // Consent is taken before registration under this UUID (see ConsentIntegration).
+            uuid = intent.getStringExtra(NEW_PATIENT_UUID) ?: UUID.randomUUID().toString()
             createdDate = DateAndTimeUtils.getTodaysDateInRequiredFormat("dd MMMM, yyyy")
             providerUUID = SessionManager.getInstance(this@PatientRegistrationActivity).providerID
             reportDateOfPatientCreated = DateAndTimeUtils.currentDateTimeFormat()
@@ -279,11 +272,34 @@ class PatientRegistrationActivity : BaseActivity() {
         networkUtil.unregisterNetworkReceiver()
     }
 
+    override fun onDestroy() {
+        // ABHA opened an existing patient here with a consent moved to them; it is released on save.
+        // Left without saving, it is released against the stored age instead of staying parked.
+        if (isFinishing && patientViewModel.isEditMode && patientViewModel.abdmResult != null &&
+            !patientViewModel.consentSettled
+        ) {
+            ConsentIntegration.releaseIfStoredAgeFits(intent?.getStringExtra(PATIENT_UUID))
+        }
+        super.onDestroy()
+    }
+
     private val networkStatusListener = InternetCheckUpdateInterface {
         if (::actionRefresh.isInitialized) actionRefresh.isEnabled = it
     }
 
     companion object {
+        /** UUID for a new patient, chosen before registration so the consent belongs to them. */
+        const val NEW_PATIENT_UUID = "newPatientUuid"
+
+        /** Registers a new patient under [newPatientUuid], the UUID consent was taken for. */
+        @JvmStatic
+        fun startNewPatientRegistration(context: Context, newPatientUuid: String) {
+            Intent(context, PatientRegistrationActivity::class.java).apply {
+                putExtra(NEW_PATIENT_UUID, newPatientUuid)
+                putExtra(PATIENT_CURRENT_STAGE, PatientRegStage.PERSONAL)
+            }.also { context.startActivity(it) }
+        }
+
         @JvmStatic
         fun startPatientRegistration(
             context: Context,
