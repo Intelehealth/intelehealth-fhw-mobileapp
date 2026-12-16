@@ -18,12 +18,12 @@ versions follow [Semantic Versioning](https://semver.org/). Every change to a pu
 - A witnessed gesture is recorded with `consent_mechanism` `WITNESSED_GESTURE` and the witness's
   name (`witness_name`), not as a spoken affirmation (provisional values, open question B28).
   `EvidenceInfo` carries the witness name.
-- Before an erasure request, only that patient's queued withdrawals and revocations are sent
-  (`CoreDependencies.sendWithdrawals` and `CmsModuleFactory.isWithdrawal`, new), so they reach the
-  CMS even if the erasure is refused. Nothing else is sent: their queued consents, audio uploads and
-  wallet grants are discarded with their data, never recreated on the server after the erasure, and
-  other patients' queues are not touched. Erasure also reaches every installed module, including
-  ones switched off by config.
+- Before an erasure request, that patient's queue is sent in order up to their last withdrawal or
+  revocation (`CoreDependencies.sendWithdrawals` and `CmsModuleFactory.isWithdrawal`, new), so it
+  reaches the CMS even if the erasure is refused and never overtakes the consent it withdraws. What
+  is queued after it is discarded with their data, and other patients' queues are not touched. While
+  a withdrawal must wait (e.g. offline), the erasure is not requested: it fails with that error.
+  Erasure also reaches every installed module, including ones switched off by config.
 - An age mismatch found after binding discards the consent if it was not yet recorded;
   `AgeCheck.Mismatch.discarded` (new) says whether that happened.
 - The guardian order's issuing body must be one of the pack's lawful authorities (DPDP: court,
@@ -91,6 +91,12 @@ versions follow [Semantic Versioning](https://semver.org/). Every change to a pu
   against) instead of leaving it parked. A consent replaced before its link was stored keeps its
   entry until it syncs, so its link is stored (unless a newer link is) and its audio is released.
   An age mismatch on a consent that was already recorded keeps its entry for withdrawal.
+  The re-consent check before a visit always answers, even when the SDK fails (no stuck visit).
+  A link stored without an age at consent uses the patient's current age instead of keeping an
+  earlier consent's. A link entry that cannot be read is skipped instead of breaking every lookup.
+  The ABDM module is also set up at app start, so a restored ABHA screen uses the right ABHA domain
+  (`@sbx` on dev and staging), and the address screen shows that domain. kf and biocon builds get
+  the card colours they used to take from the ABDM module.
 - CI also runs on changes to the registration screens, the sync hook and the ABDM modules, and
   checks that the release build compiles without the SDK and does not bundle it.
 - Parked: purposes chosen after the recording (B30), screen translations (B31) and keeping an

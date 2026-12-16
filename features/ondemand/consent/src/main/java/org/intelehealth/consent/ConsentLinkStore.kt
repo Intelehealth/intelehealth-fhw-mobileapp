@@ -147,9 +147,15 @@ internal class ConsentLinkStore(context: Context) {
     private fun readAt(key: String, raw: String): Entry? =
         read(raw, key.substringAfter(':').takeUnless { key.startsWith(UNLINKED_PREFIX) })
 
-    /** Entries written before the patient uuid was stored in them take it from their key. */
-    private fun read(raw: String, keyPatient: String?): Entry? {
-        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+    /**
+     * Entries written before the patient uuid was stored in them take it from their key. An entry
+     * that cannot be read (corrupt, or missing a field) is skipped rather than failing every lookup.
+     */
+    private fun read(raw: String, keyPatient: String?): Entry? =
+        runCatching { parse(raw, keyPatient) }.getOrNull()
+
+    private fun parse(raw: String, keyPatient: String?): Entry? {
+        val json = JSONObject(raw)
         val patientUuid = json.optString("patient").ifEmpty { keyPatient } ?: return null
         return Entry(
             patientUuid = patientUuid,

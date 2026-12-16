@@ -45,8 +45,9 @@ internal class DefaultRightsModule(
         reason: String?,
     ): CmsResult<RightsRequest> {
         if (!deps.pack.rights.supports(DataPrincipalRight.ERASURE)) return refused(DataPrincipalRight.ERASURE)
-        // Earlier withdrawals go first, so they reach the CMS even if the erasure is refused later.
-        deps.sendWithdrawals(principal)
+        // Earlier withdrawals go first, so they reach the CMS even if the erasure is refused later;
+        // while one must wait (e.g. offline), the erasure waits too, or it would be discarded unsent.
+        deps.sendWithdrawals(principal)?.let { return CmsResult.Failure(it) }
         val body = ErasureRequestDto(principal.value, reason?.trim()?.ifEmpty { null })
         val result = deps.client.callTyped<ErasureRequestDto, RequestResultDto>(ERASURE, body).toRequest()
         if (result is CmsResult.Success) {

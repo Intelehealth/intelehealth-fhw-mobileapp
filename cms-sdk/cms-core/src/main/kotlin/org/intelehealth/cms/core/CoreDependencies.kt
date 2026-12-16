@@ -51,11 +51,12 @@ public interface CoreDependencies {
     /**
      * Sends [principal]'s queued withdrawals and revocations now (see
      * [CmsModuleFactory.isWithdrawal]), waiting for a sync already running. Called before an
-     * erasure request, so the patient's earlier instructions reach the CMS; nothing else queued for
-     * them is sent. True when none is left waiting (e.g. offline).
+     * erasure request, so the patient's earlier instructions reach the CMS; what is queued before
+     * them is sent first, so a withdrawal never overtakes its consent. Null when none is left
+     * waiting; otherwise why one waits (e.g. offline), and the erasure must not be requested yet.
      */
     @InternalCmsApi
-    public suspend fun sendWithdrawals(principal: PrincipalId): Boolean = true
+    public suspend fun sendWithdrawals(principal: PrincipalId): CmsError? = null
 
     /** Raw HTTP, for calls outside the CMS such as S3 uploads; adds no credentials. */
     @InternalCmsApi

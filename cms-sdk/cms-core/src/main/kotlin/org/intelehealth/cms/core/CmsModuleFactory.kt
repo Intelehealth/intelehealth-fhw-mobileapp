@@ -29,8 +29,8 @@ public interface CmsModuleFactory<T : CmsModule> {
 
     /**
      * True for this module's queued items that withdraw or revoke something. Before an erasure
-     * request only these are sent for the patient ([CoreDependencies.sendWithdrawals]); anything
-     * else queued for them is discarded with their data, never sent after it.
+     * request the patient's queue is sent up to the last of these ([CoreDependencies.sendWithdrawals]);
+     * anything queued after it is discarded with their data, never sent after the erasure.
      */
     @InternalCmsApi
     public fun isWithdrawal(

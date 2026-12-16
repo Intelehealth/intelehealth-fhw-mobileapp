@@ -219,8 +219,10 @@ object ConsentIntegration {
             mapOf(
                 ATTR_CONSENT_ID to link.consentId,
                 ATTR_POLICY_VERSION to link.policyVersion,
-                ATTR_AGE_AT_CONSENT to link.ageAtConsent?.toString(),
-            ).filterValues { it != null }
+                // No age from the check (e.g. it was skipped): the age now, which can be a little later
+                // than at consent, rather than leaving the age of an earlier consent on the patient.
+                ATTR_AGE_AT_CONSENT to (link.ageAtConsent ?: ageYears(link.patientUuid))?.toString(),
+            )
         val types = values.mapKeys { (name, _) -> dao.getUuidForAttribute(name) }
         if (types.keys.any { it.isNullOrBlank() }) {
             Log.w(TAG, "Consent attribute types missing on this device; link not stored yet")
@@ -235,6 +237,8 @@ object ConsentIntegration {
                     "patientuuid = ? AND person_attribute_type_uuid = ?",
                     arrayOf(link.patientUuid, typeUuid),
                 )
+                // Still no value (no date of birth): the earlier consent's value must not stay here.
+                if (value == null) return@forEach
                 val row =
                     ContentValues().apply {
                         put("uuid", UUID.randomUUID().toString())

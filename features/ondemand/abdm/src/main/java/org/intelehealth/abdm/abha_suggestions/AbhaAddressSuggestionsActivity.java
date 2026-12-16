@@ -76,6 +76,8 @@ public class AbhaAddressSuggestionsActivity extends AppCompatActivity {
         StatusBarUtil.setStatusBarChanges(getWindow(), binding.getRoot());
         snackbarUtils = new SnackBarUtils();
         abhaAddressET = binding.etAbhaAddress;
+        // The ABHA domain of this environment ("@sbx" on dev and staging), not the layout's "@abdm".
+        binding.tvSuffix.setText(AbdmManager.getAbhaAddressSuffix());
 
         Intent intent = getIntent();
         accessToken = intent.getStringExtra("accessToken");

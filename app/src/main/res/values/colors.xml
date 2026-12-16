@@ -10,6 +10,9 @@
         <color name="colorPrimaryDark">#21166a</color>
     -->
     <color name="colorPrimaryLight">#D1C4E9</color>
+    <!-- Defaults for flavors without their own (kf, biocon); the other flavors override them. -->
+    <color name="colorPrimaryLightCard">#1a2E1E91</color>
+    <color name="colorAccentLightCard">#1a0FD197</color>
     <color name="intro_next">#2014EB</color>
     <!--
         <color name="colorAccent">#3F9600</color>

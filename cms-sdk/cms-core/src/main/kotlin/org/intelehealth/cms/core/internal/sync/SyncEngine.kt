@@ -114,31 +114,35 @@ internal class SyncEngine(
         }
 
     /**
-     * Before an erasure request: sends only [principal]'s pending withdrawals ([isWithdrawal]), in
-     * queue order, skipping everything else queued for them (it is discarded with their data, so it
-     * never recreates data on the server). Stops at the first that must wait (e.g. offline). True
-     * when none is left waiting.
+     * Before an erasure request: sends [principal]'s pending items in queue order up to and
+     * including their last withdrawal ([isWithdrawal]), so a withdrawal never overtakes the consent
+     * it withdraws. What is queued after it is not sent (it is discarded with their data if the
+     * erasure is accepted). Stops at the first item that must wait (e.g. offline, or another
+     * principal signed in). Null when no withdrawal is left waiting; otherwise why one waits: the
+     * erasure must not be requested yet, or the withdrawal would be discarded with the patient's data.
      */
     suspend fun sendWithdrawals(
         principal: String,
         isWithdrawal: (CmsFunction, JsonObject) -> Boolean,
-    ): Boolean =
+    ): CmsError? =
         mutex.withLock {
-            val signedIn = signedInPrincipal?.invoke()
-            if (signedInPrincipal != null && signedIn != principal) return@withLock false
-            val withdrawals =
-                dao().pending().filter { item ->
-                    item.principal == principal &&
-                        (CmsJson.json.parseToJsonElement(item.body) as? JsonObject)
-                            ?.let { isWithdrawal(item.function(), it) } == true
-                }
-            val waiting =
-                withdrawals.firstOrNull { snapshot ->
-                    val item = dao().stillPending(snapshot.id)
-                    item != null && sendSafely(item) == Outcome.RETRY
-                }
+            val withdraws = { item: OutboxEntity ->
+                (CmsJson.json.parseToJsonElement(item.body) as? JsonObject)
+                    ?.let { isWithdrawal(item.function(), it) } == true
+            }
+            val queued = dao().pending().filter { it.principal == principal }
+            val toSend = queued.take(queued.indexOfLast(withdraws) + 1)
+            val run = Run(signedInPrincipal?.invoke())
+            toSend.forEach { run.handle(it) }
             publish()
-            waiting == null
+            val waiting = toSend.filter(withdraws).any { dao().stillPending(it.id) != null }
+            when {
+                !waiting -> null
+                // A send had to wait (offline, server, lockout): its error.
+                run.retry -> lastError.value ?: CmsError.Network(null)
+                // Not sent: another principal is signed in.
+                else -> CmsError.Unauthenticated
+            }
         }
 
     private enum class Outcome { SENT, RETRY, FAILED }

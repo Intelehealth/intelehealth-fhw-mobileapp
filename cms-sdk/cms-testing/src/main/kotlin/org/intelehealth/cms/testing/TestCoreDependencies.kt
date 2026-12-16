@@ -3,6 +3,7 @@ package org.intelehealth.cms.testing
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.JsonElement
 import org.intelehealth.cms.core.Clock
+import org.intelehealth.cms.core.CmsError
 import org.intelehealth.cms.core.CoreDependencies
 import org.intelehealth.cms.core.IdGenerator
 import org.intelehealth.cms.core.PrincipalId
@@ -45,9 +46,12 @@ public class TestCoreDependencies(
     /** Principals whose withdrawals were sent ([sendWithdrawals]), e.g. before an erasure, in order. */
     public val withdrawalSends: MutableList<PrincipalId> = mutableListOf()
 
-    override suspend fun sendWithdrawals(principal: PrincipalId): Boolean {
+    /** What [sendWithdrawals] answers: null (none waiting) or why a withdrawal must wait. */
+    public var withdrawalsWaiting: CmsError? = null
+
+    override suspend fun sendWithdrawals(principal: PrincipalId): CmsError? {
         withdrawalSends += principal
-        return true
+        return withdrawalsWaiting
     }
 }
 

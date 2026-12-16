@@ -172,21 +172,34 @@ class ConsentPluginImpl : ConsentPlugin {
         // synced from another phone. Rework: read them from the patient attributes.
         val entry = store.get(patientUuid) ?: return callback.onResult(ReconsentResult.NOT_NEEDED)
         scope.launch {
-            val latest = cms.moduleOrNull(PolicyModule::class)?.cachedPolicy()?.version ?: entry.policyVersion
-            val reason =
-                consent.reconsentNeeded(
-                    policyVersionAtConsent = entry.policyVersion,
-                    latestPolicyVersion = latest,
-                    ageAtConsent = entry.ageAtConsent ?: ageYears,
-                    ageNow = ageYears,
-                )
-            callback.onResult(
-                when (reason) {
-                    ReconsentReason.POLICY_CHANGED -> ReconsentResult.POLICY_CHANGED
-                    ReconsentReason.REACHED_MAJORITY -> ReconsentResult.REACHED_MAJORITY
-                    else -> ReconsentResult.NOT_NEEDED
-                },
+            // A thrown error (e.g. the SDK database cannot be opened) still answers, so starting a
+            // visit is never stuck; the check is skipped as if no re-consent were needed.
+            val result =
+                try {
+                    reconsentReason(entry, ageYears)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                    Log.w(TAG, "Re-consent check skipped (${e::class.java.simpleName})")
+                    ReconsentResult.NOT_NEEDED
+                }
+            callback.onResult(result)
+        }
+    }
+
+    private suspend fun reconsentReason(entry: ConsentLinkStore.Entry, ageYears: Int): ReconsentResult {
+        val latest = cms.moduleOrNull(PolicyModule::class)?.cachedPolicy()?.version ?: entry.policyVersion
+        val reason =
+            consent.reconsentNeeded(
+                policyVersionAtConsent = entry.policyVersion,
+                latestPolicyVersion = latest,
+                ageAtConsent = entry.ageAtConsent ?: ageYears,
+                ageNow = ageYears,
             )
+        return when (reason) {
+            ReconsentReason.POLICY_CHANGED -> ReconsentResult.POLICY_CHANGED
+            ReconsentReason.REACHED_MAJORITY -> ReconsentResult.REACHED_MAJORITY
+            else -> ReconsentResult.NOT_NEEDED
         }
     }
 

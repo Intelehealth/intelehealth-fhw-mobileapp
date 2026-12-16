@@ -383,20 +383,38 @@ class SyncEngineTest {
         }
 
     @Test
-    fun beforeAnErasureOnlyThatPatientsWithdrawalsAreSent() =
+    fun beforeAnErasureThatPatientsQueueIsSentUpToTheirLastWithdrawal() =
         runTest {
             enqueue("record", principal = "P1")
             val withdraw = enqueue("withdraw", principal = "P1")
+            enqueue("later", principal = "P1")
             enqueue("other", principal = "P2")
             val client = ScriptedClient(emptyMap())
 
-            val done =
-                engine(client).sendWithdrawals("P1") { _, body -> body["n"]?.jsonPrimitive?.content == "withdraw" }
+            val waiting = engine(client).sendWithdrawals("P1", isWithdraw)
 
-            assertTrue(done)
-            assertEquals(listOf("withdraw"), client.sent.map { it.first })
+            assertNull(waiting)
+            // The consent goes before the withdrawal of it; nothing after it, nor another patient's.
+            assertEquals(listOf("record", "withdraw"), client.sent.map { it.first })
             assertEquals(OutboxState.SYNCED, dao.rows.getValue(withdraw).state)
         }
+
+    @Test
+    fun aWithdrawalThatMustWaitIsReported() =
+        runTest {
+            enqueue("record", principal = "P1")
+            enqueue("withdraw", principal = "P1")
+            val client = ScriptedClient(mapOf("record" to CmsResult.Failure(CmsError.Network(null))))
+
+            val waiting = engine(client).sendWithdrawals("P1", isWithdraw)
+
+            assertTrue(waiting is CmsError.Network)
+            assertEquals(listOf("record"), client.sent.map { it.first })
+        }
+
+    private val isWithdraw: (CmsFunction, JsonObject) -> Boolean = { _, body ->
+        body["n"]?.jsonPrimitive?.content == "withdraw"
+    }
 
     @Test
     fun aCleanDrainClearsTheLastError() =

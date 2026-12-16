@@ -72,6 +72,20 @@ class DefaultRightsModuleTest {
         }
 
     @Test
+    fun noErasureIsRequestedWhileAWithdrawalMustWait() =
+        runTest {
+            deps.cache.write("k", principal, buildJsonObject { put("x", 1) })
+            deps.withdrawalsWaiting = CmsError.Network(null)
+
+            val result = rights.requestErasure(principal, null)
+
+            // The erasure would discard the unsent withdrawal, so it waits too.
+            assertTrue((result as CmsResult.Failure).error is CmsError.Network)
+            assertTrue(deps.client.calls.isEmpty())
+            assertTrue(deps.cache.read("k", principal) != null)
+        }
+
+    @Test
     fun aResponseWithoutAnIdIsUnreadable() =
         runTest {
             deps.client.answer(createNomination, json("""{"status": "OK"}"""))

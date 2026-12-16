@@ -20,6 +20,9 @@ import com.google.firebase.crashlytics.FirebaseCrashlytics;
 import com.parse.Parse;
 import com.rt.printerlibrary.printer.RTPrinter;
 
+import org.intelehealth.abdm.api.AbdmConfig;
+import org.intelehealth.abdm.api.AbdmPlugin;
+import org.intelehealth.abdm.api.AbdmPlugins;
 import org.intelehealth.app.BuildConfig;
 import org.intelehealth.app.R;
 import org.intelehealth.app.activities.prescription.thermalprinter.BaseEnum;
@@ -75,6 +78,27 @@ public class IntelehealthApplication extends MultiDexApplication implements Defa
     private static int currentCmdType = BaseEnum.CMD_PIN;
     private static RTPrinter rtPrinter;
 
+    /**
+     * Configures the optional ABDM module: at app start and after login (home screen). Does
+     * nothing when the module is not bundled in this flavor, or before login (no credentials yet).
+     */
+    public static void initializeAbdmPlugin(SessionManager session) {
+        AbdmPlugin abdmPlugin = AbdmPlugins.getPlugin();
+        if (abdmPlugin == null) return;
+        String encoded = session.getEncoded();
+        String locationUuid = session.getLocationUuid();
+        String hwName = session.getChwname();
+        if (encoded == null || locationUuid == null || hwName == null) return;
+        abdmPlugin.initialize(new AbdmConfig(
+                BuildConfig.SERVER_URL,
+                encoded,
+                locationUuid,
+                hwName,
+                inteleHealthDatabaseHelper.getWriteDb(),
+                BuildConfig.ABHA_ADDRESS_SUFFIX
+        ));
+    }
+
     @Override
     protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
@@ -97,6 +121,9 @@ public class IntelehealthApplication extends MultiDexApplication implements Defa
 
         // DPDP audio consent (CMS SDK); does nothing in flavors without the consent module.
         ConsentIntegration.initialize(this);
+
+        // ABDM (ABHA) module; also here so a process restored into an ABHA screen has its settings.
+        initializeAbdmPlugin(sessionManager);
 
         RxJavaPlugins.setErrorHandler(throwable -> {
             FirebaseCrashlytics.getInstance().recordException(throwable);

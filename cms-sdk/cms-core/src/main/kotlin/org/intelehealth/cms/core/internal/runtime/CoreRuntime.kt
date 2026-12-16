@@ -19,6 +19,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.intelehealth.cms.core.AuthManager
 import org.intelehealth.cms.core.AuthMode
 import org.intelehealth.cms.core.AuthState
+import org.intelehealth.cms.core.CmsError
 import org.intelehealth.cms.core.CmsEvent
 import org.intelehealth.cms.core.CmsFunctionClient
 import org.intelehealth.cms.core.CmsJson
@@ -195,7 +196,7 @@ internal class CoreRuntime(
 
             override suspend fun eraseModuleData(principal: PrincipalId) = registry.erasePrincipal(principal)
 
-            override suspend fun sendWithdrawals(principal: PrincipalId): Boolean =
+            override suspend fun sendWithdrawals(principal: PrincipalId): CmsError? =
                 syncEngine.sendWithdrawals(principal.value, registry::isWithdrawal)
         }
 
