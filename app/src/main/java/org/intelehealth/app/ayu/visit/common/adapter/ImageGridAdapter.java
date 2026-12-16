@@ -6,6 +6,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
+import android.widget.TextView;
 
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -13,9 +14,11 @@ import com.bumptech.glide.Glide;
 import com.bumptech.glide.load.engine.DiskCacheStrategy;
 
 import org.intelehealth.app.R;
+import org.intelehealth.app.utilities.PhysicalExamImageLabel;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 
 public class ImageGridAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
@@ -39,6 +42,13 @@ public class ImageGridAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
         mOnImageAction = onImageAction;
         //mAnimator = new RecyclerViewAnimator(recyclerView);
         CustomLog.v("ImageGridAdapter", "itemList.size - " + mItemList.size());
+    }
+
+    /** image path -> saved obs comment ("trace | user label"); only set for physical exam. */
+    private Map<String, String> mImageLabels;
+
+    public void setImageLabels(Map<String, String> imageLabels) {
+        mImageLabels = imageLabels;
     }
 
     public void addNull() {
@@ -68,6 +78,12 @@ public class ImageGridAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
             }
             genericViewHolder.index = position;
             CustomLog.v("ImageGridAdapter", "genericViewHolder.image - " + genericViewHolder.image);
+            String caption = "";
+            if (mImageLabels != null && genericViewHolder.image != null) {
+                caption = PhysicalExamImageLabel.getUserLabel(mImageLabels.get(genericViewHolder.image));
+            }
+            genericViewHolder.captionTextView.setText(caption);
+            genericViewHolder.captionTextView.setVisibility(caption.isEmpty() ? View.GONE : View.VISIBLE);
             if (genericViewHolder.image != null && !genericViewHolder.image.isEmpty()) {
                 Glide.with(mContext)
                         .load(genericViewHolder.image)
@@ -96,11 +112,13 @@ public class ImageGridAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
 
     private class GenericViewHolder extends RecyclerView.ViewHolder {
         ImageView mainImageView, addImageView, crossImageView;
+        TextView captionTextView;
         String image;
         int index;
 
         GenericViewHolder(View itemView) {
             super(itemView);
+            captionTextView = itemView.findViewById(R.id.tv_image_label);
             mainImageView = itemView.findViewById(R.id.iv_image);
             addImageView = itemView.findViewById(R.id.iv_add_items);
             crossImageView = itemView.findViewById(R.id.iv_image_delete);

@@ -255,6 +255,7 @@
 
     <string name="syncInProgress">ৰিফ্ৰেছ চলি আছে</string>
     <string name="please_wait">অনুগ্ৰহ কৰি অপেক্ষা কৰক...</string>
+    <string name="voicedoc_waiting_for_result">কথোপকথনৰ সাৰাংশ প্ৰস্তুত কৰা হৈছে…</string>
     <string name="sure_to_exit">আপুনি নিশ্চিতভাৱে প্ৰস্থান কৰিব বিচাৰেনে?</string>
     <string name="sure_to_logout">আপুনি নিশ্চিতভাৱে এপটোৰ পৰা লগ আউট কৰিব বিচাৰেনে?</string>
     <string name="update_patient_identification">ৰোগী আপডেট কৰক</string>
@@ -1131,5 +1132,7 @@
     <string name="audioWaveForm">AUDIO WAVEFORM</string>
     <string name="re_Record">Re-record</string>
     <string name="digitalAusucultation">Digital Ausucultation</string>
-
+    <string name="add_image_label">এই ছবিখনৰ বাবে এটা লেবেল যোগ কৰক</string>
+    <string name="image_label_hint">লেবেল (বৈকল্পিক)</string>
+    <string name="physical_exam_image_n">ছবি %1$d</string>
 </resources>

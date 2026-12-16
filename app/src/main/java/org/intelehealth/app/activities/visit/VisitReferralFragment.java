@@ -257,7 +257,9 @@ public class VisitReferralFragment extends Fragment {
         args.add(UuidDictionary.ENCOUNTER_VISIT_COMPLETE);
         String searchClause = "";
         if (!searchQuery.isEmpty()) {
-            searchClause = "and (patient_name_new LIKE ?) ";
+            // name or OpenMRS ID
+            searchClause = "and (patient_name_new LIKE ? OR p.openmrs_id LIKE ?) ";
+            args.add("%" + searchQuery + "%");
             args.add("%" + searchQuery + "%");
         }
 

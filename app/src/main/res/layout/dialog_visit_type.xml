@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Normal or NCD visit, asked on Start Visit; styled like the NCD pop-ups -->
+<androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_margin="@dimen/margin_5"
+    app:cardCornerRadius="@dimen/margin_16dp"
+    app:cardElevation="@dimen/hamburger_margin_start">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <ImageView
+            android:layout_width="100dp"
+            android:layout_height="100dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_ncd_icon_circle"
+            android:importantForAccessibility="no"
+            android:scaleType="center"
+            app:srcCompat="@drawable/ic_visit_type" />
+
+        <TextView
+            android:id="@+id/tv_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:gravity="center"
+            android:lineSpacingExtra="3sp"
+            android:text="@string/visit_type_title"
+            android:textColor="@color/textColorBlack"
+            android:textSize="20sp"
+            app:fontFamily="@font/lato_bold" />
+
+        <Button
+            android:id="@+id/btn_normal_visit"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="24dp"
+            android:background="@drawable/primary_bg_rounded_corners"
+            android:gravity="center"
+            android:letterSpacing="0"
+            android:maxLines="1"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:stateListAnimator="@null"
+            android:text="@string/visit_type_normal"
+            android:textAllCaps="false"
+            android:textColor="@color/white"
+            android:textSize="16sp"
+            app:autoSizeMaxTextSize="16sp"
+            app:autoSizeMinTextSize="10sp"
+            app:autoSizeStepGranularity="1sp"
+            app:autoSizeTextType="uniform"
+            app:backgroundTint="@null"
+            app:fontFamily="@font/lato_bold" />
+
+        <Button
+            android:id="@+id/btn_ncd_visit"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_ncd_outline_button"
+            android:gravity="center"
+            android:letterSpacing="0"
+            android:maxLines="1"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:stateListAnimator="@null"
+            android:text="@string/visit_type_ncd"
+            android:textAllCaps="false"
+            android:textColor="@color/colorPrimary"
+            android:textSize="16sp"
+            app:autoSizeMaxTextSize="16sp"
+            app:autoSizeMinTextSize="10sp"
+            app:autoSizeStepGranularity="1sp"
+            app:autoSizeTextType="uniform"
+            app:backgroundTint="@null"
+            app:fontFamily="@font/lato_bold" />
+    </LinearLayout>
+</androidx.cardview.widget.CardView>

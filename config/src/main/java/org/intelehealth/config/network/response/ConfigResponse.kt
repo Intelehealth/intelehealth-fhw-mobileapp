@@ -49,9 +49,17 @@ data class ConfigResponse(
     val patientDiagnosticsSection: Boolean = true,
     @SerializedName("patient_draft_survey")
     val patientDraftSurvey: Boolean = true,
+    // Missing on servers without the NCD admin setting, which reads as off
+    @SerializedName("ncd_section")
+    val ncdSection: Boolean = false,
 
     @SerializedName("patient_visit_sections")
     val patientVisitSection: List<ActiveSection>,
     @SerializedName("home_screen")
     val homeScreen: List<ActiveSection>,
+    // Nullable: older servers (e.g. dev) don't send these, and Gson leaves missing fields null.
+    @SerializedName("ai_llm_voice_transcript_section")
+    val voiceTranscriptSection: Boolean? = null,
+    @SerializedName("ai_llm_voice_transcript")
+    val voiceTranscript: VoiceTranscriptActiveStatus? = null,
 )

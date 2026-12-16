@@ -182,4 +182,23 @@
     <color name="graph_grid">#FBEBEB</color>
     <color name="graph_centerline">#F9E2E2</color>
     <color name="record_color">#FF9A01</color>
+
+    <!-- NCD eligibility pop-ups (from Figma) -->
+    <color name="ncd_popup_outline">#E7E5F3</color>
+    <color name="ncd_popup_icon_circle">#F2F1F7</color>
+    <color name="ncd_red">#E95467</color>
+    <color name="ncd_red_light">#FBE9E9</color>
+    <color name="ncd_red_box">#FBECEC</color>
+    <color name="ncd_green">#62C99A</color>
+    <color name="ncd_green_light">#E9FEF3</color>
+    <color name="bp_readings_card_bg">#F5F3FE</color>
+    <color name="ncd_camp_eligible_bg">#F5FEF9</color>
+    <color name="ncd_camp_not_eligible_bg">#F6F4FF</color>
+    <color name="ncd_camp_not_eligible_icon_bg">#DFDCF9</color>
+    <!-- NCD eligibility footer Back button border (Figma "Accent/Light blue") -->
+    <color name="ncd_back_outline">#EFE8FF</color>
+    <!-- CBAC score above 4 (from Figma) -->
+    <color name="cbac_orange">#CF6A01</color>
+    <color name="cbac_orange_light">#FEEBD3</color>
+    <color name="cbac_score_outline">#33B2AFBE</color>
 </resources>

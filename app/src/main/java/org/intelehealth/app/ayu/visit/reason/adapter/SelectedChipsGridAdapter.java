@@ -45,6 +45,14 @@ public class SelectedChipsGridAdapter extends RecyclerView.Adapter<RecyclerView.
         mThisScreenLanguageJsonObject = json;
     }
 
+    // NCD: the pre-selected DM/HTN screening protocols, which the health worker can't remove
+    private List<String> mLockedNames = new ArrayList<>();
+
+    // NCD: set by Visit reason; empty outside the NCD flow, so every chip keeps its remove icon
+    public void setLockedNames(List<String> names) {
+        mLockedNames = names;
+    }
+
     @Override
     public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
         View itemView = LayoutInflater.from(parent.getContext())
@@ -63,7 +71,9 @@ public class SelectedChipsGridAdapter extends RecyclerView.Adapter<RecyclerView.
             GenericViewHolder genericViewHolder = (GenericViewHolder) holder;
             genericViewHolder.index = position;
             genericViewHolder.tvName.setText(mItemList.get(position).getReasonNameLocalized());
-
+            // NCD: no remove icon on a locked screening chip
+            boolean locked = mLockedNames.contains(mItemList.get(position).getReasonName());
+            genericViewHolder.removeImageView.setVisibility(locked ? View.GONE : View.VISIBLE);
 
         }
     }

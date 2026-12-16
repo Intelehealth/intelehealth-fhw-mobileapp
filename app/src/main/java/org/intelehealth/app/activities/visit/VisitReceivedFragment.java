@@ -665,7 +665,8 @@ public class VisitReceivedFragment extends Fragment implements VisitAdapter.OnIt
         String searchQ = "";
         String middleName = "CASE WHEN p.middle_name IS NOT NULL THEN ' ' || p.middle_name || ' ' ELSE ' ' END";
         if (!searchQuery.isEmpty()) {
-            searchQ = "and (patient_name_new LIKE " + "'%" + searchQuery + "%') ";
+            // name or OpenMRS ID
+            searchQ = "and ((patient_name_new LIKE '%" + searchQuery + "%') OR (p.openmrs_id LIKE '%" + searchQuery + "%')) ";
         }
 
         // ie. visit is active and presc is given.
@@ -901,7 +902,8 @@ public class VisitReceivedFragment extends Fragment implements VisitAdapter.OnIt
         String searchQ = "";
         String middleName = "CASE WHEN p.middle_name IS NOT NULL THEN ' ' || p.middle_name || ' ' ELSE ' ' END";
         if (!searchQuery.isEmpty()) {
-            searchQ = "and (patient_name_new LIKE " + "'%" + searchQuery + "%') ";
+            // name or OpenMRS ID
+            searchQ = "and ((patient_name_new LIKE '%" + searchQuery + "%') OR (p.openmrs_id LIKE '%" + searchQuery + "%')) ";
         }
 
         String query = "SELECT p.patient_photo, p.first_name, p.middle_name, p.last_name, " +

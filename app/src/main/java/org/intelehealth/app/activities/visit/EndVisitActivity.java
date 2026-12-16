@@ -426,7 +426,7 @@ public class EndVisitActivity extends BaseActivity implements NetworkUtils.Inter
                                         String fullName = firstName + " " + middleName + " " + lastName;
 
                                         if (firstName.contains(finalQuery) || middleName.contains(finalQuery) ||
-                                                lastName.contains(finalQuery) || fullPartName.contains(finalQuery) || fullName.contains(finalQuery)) {
+                                                lastName.contains(finalQuery) || fullPartName.contains(finalQuery) || fullName.contains(finalQuery) || idMatches(model, finalQuery)) {
                                             recent.add(model);
                                         } else {
                                             // dont add in list value.
@@ -436,7 +436,7 @@ public class EndVisitActivity extends BaseActivity implements NetworkUtils.Inter
                                         String lastName = model.getLast_name().toLowerCase();
                                         String fullName = firstName + " " + lastName;
 
-                                        if (firstName.contains(finalQuery) || lastName.contains(finalQuery) || fullName.contains(finalQuery)) {
+                                        if (firstName.contains(finalQuery) || lastName.contains(finalQuery) || fullName.contains(finalQuery) || idMatches(model, finalQuery)) {
                                             recent.add(model);
                                         } else {
                                             // dont add in list value.
@@ -455,7 +455,7 @@ public class EndVisitActivity extends BaseActivity implements NetworkUtils.Inter
                                         String fullName = firstName + " " + middleName + " " + lastName;
 
                                         if (firstName.contains(finalQuery) || middleName.contains(finalQuery)
-                                                || lastName.contains(finalQuery) || fullPartName.contains(finalQuery) || fullName.contains(finalQuery)) {
+                                                || lastName.contains(finalQuery) || fullPartName.contains(finalQuery) || fullName.contains(finalQuery) || idMatches(model, finalQuery)) {
                                             older.add(model);
                                         } else {
                                             // do nothing
@@ -465,7 +465,7 @@ public class EndVisitActivity extends BaseActivity implements NetworkUtils.Inter
                                         String lastName = model.getLast_name().toLowerCase();
                                         String fullName = firstName + " " + lastName;
 
-                                        if (firstName.contains(finalQuery) || lastName.contains(finalQuery) || fullName.contains(finalQuery)) {
+                                        if (firstName.contains(finalQuery) || lastName.contains(finalQuery) || fullName.contains(finalQuery) || idMatches(model, finalQuery)) {
                                             older.add(model);
                                         } else {
                                             // do nothing
@@ -495,6 +495,11 @@ public class EndVisitActivity extends BaseActivity implements NetworkUtils.Inter
             }
         }).start();
 
+    }
+
+    // OpenMRS ID contains the search text
+    private static boolean idMatches(PrescriptionModel model, String query) {
+        return model.getOpenmrs_id() != null && model.getOpenmrs_id().toLowerCase().contains(query);
     }
 
     private void recent_older_visibility(List<PrescriptionModel> recent, List<PrescriptionModel> older) {
