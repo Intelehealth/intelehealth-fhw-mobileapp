@@ -59,6 +59,45 @@ public class NcdScreeningValuesTest {
         assertNull(NcdScreeningValues.outcome(null, null));
     }
 
+    // Prescription notes: only the two camp results count
+
+    @Test
+    public void savedCampResultIsReadBack() {
+        NcdScreeningPlan plan = NcdScreeningPlan.of(Result.ELIGIBLE, "NCD_KNOWN_CASE_NONE", 6);
+        assertEquals(Boolean.TRUE, NcdScreeningValues.savedCampEligible(
+                NcdScreeningValues.outcome(plan, EnumSet.of(Condition.HYPERTENSION))));
+        assertEquals(Boolean.FALSE, NcdScreeningValues.savedCampEligible(
+                NcdScreeningValues.outcome(plan, EnumSet.noneOf(Condition.class))));
+    }
+
+    @Test
+    public void knownCaseAndLowCbacResultsAreReadBackToo() {
+        NcdScreeningPlan knownDm = NcdScreeningPlan.of(Result.ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_DM, 6);
+        assertEquals(Boolean.FALSE, NcdScreeningValues.savedCampEligible(
+                NcdScreeningValues.outcome(knownDm, EnumSet.noneOf(Condition.class))));
+        NcdScreeningPlan lowCbac = NcdScreeningPlan.of(Result.ELIGIBLE, "NCD_KNOWN_CASE_NONE", 3);
+        assertEquals(Boolean.FALSE, NcdScreeningValues.savedCampEligible(
+                NcdScreeningValues.outcome(lowCbac, EnumSet.noneOf(Condition.class))));
+    }
+
+    @Test
+    public void otherResultsGiveNoCampResult() {
+        assertNull(NcdScreeningValues.savedCampEligible(
+                NcdScreeningValues.outcome(NcdScreeningPlan.consentDeclined(), null)));
+        assertNull(NcdScreeningValues.savedCampEligible(
+                NcdScreeningValues.outcome(NcdScreeningPlan.of(Result.URGENT, "NCD_KNOWN_CASE_NONE", null), null)));
+        assertNull(NcdScreeningValues.savedCampEligible(
+                NcdScreeningValues.outcome(NcdScreeningPlan.of(Result.NOT_ELIGIBLE, NcdEligibilityRules.KNOWN_CASE_BOTH, null), null)));
+    }
+
+    @Test
+    public void missingOrUnreadableOutcomeGivesNoCampResult() {
+        assertNull(NcdScreeningValues.savedCampEligible(null));
+        assertNull(NcdScreeningValues.savedCampEligible(""));
+        assertNull(NcdScreeningValues.savedCampEligible("Eligible for camp"));
+        assertNull(NcdScreeningValues.savedCampEligible("{\"result\":\"eligible for camp\"}"));
+    }
+
     @Test
     public void consentUsesTheSharedConsentFormat() {
         assertTrue(NcdScreeningValues.consent(true, "hw-1", "mr")

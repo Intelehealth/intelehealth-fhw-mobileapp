@@ -1672,6 +1672,10 @@
     <string name="ncd_camp_eligible_message">आरोग्य टीमकडून संपर्क झाल्यावर कृपया NCD कॅम्पला भेट द्या.</string>
     <string name="ncd_camp_not_eligible_title">कॅम्पसाठी अपात्र</string>
     <string name="ncd_camp_not_eligible_message">कॅम्पसाठी पात्र नाही. डॉक्टर आरोग्यविषयक समुपदेशन करतील.</string>
+    <string name="ncd_camp_eligible_notes_title">शिबिरासाठी पात्र (Camp Eligible)</string>
+    <string name="ncd_camp_not_eligible_notes_title">शिबिरासाठी पात्र नाही (Camp Not Eligible)</string>
+    <string name="ncd_camp_eligible_notes_intro">आज तुमची रक्तातील साखर किंवा रक्तदाब (बीपी) नेहमीपेक्षा जास्त आहे. हा अजून आजार नाही, पण खात्री करण्यासाठी आणखी तपासण्या कराव्या लागतील.</string>
+    <string name="ncd_camp_not_eligible_notes_intro">आज तुमची रक्तातील साखर आणि बीपी सामान्य आहे.</string>
     <string name="ncd_no_complaints_with_other_complaint">एनसीडी - कोणतीही तक्रार नाही सोबत दुसरी तक्रार निवडता येत नाही.</string>
     <string name="add_image_label">या प्रतिमेसाठी लेबल जोडा</string>
     <string name="image_label_hint">लेबल (ऐच्छिक)</string>
