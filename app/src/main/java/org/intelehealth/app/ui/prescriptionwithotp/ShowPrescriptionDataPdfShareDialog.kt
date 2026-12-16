@@ -45,6 +45,7 @@ import org.intelehealth.app.utilities.DialogUtils
 import org.intelehealth.app.utilities.DialogUtils.CustomDialogListener
 import org.intelehealth.app.utilities.Logger
 import org.intelehealth.app.utilities.SessionManager
+import org.intelehealth.app.ayu.visit.ncd.NcdCampNotes
 import org.intelehealth.app.utilities.SpecialtyNotesProvider
 import org.intelehealth.app.utilities.UrlModifiers
 import org.intelehealth.app.utilities.exception.DAOException
@@ -221,6 +222,11 @@ class ShowPrescriptionDataPdfShareDialog(
         val followUp = PrescriptionWithPDFBuilder.checkValueAndReturnNA(prescriptionData.visitCompleteEncData?.get("Follow-up Date"))
             .let { if (it.trim().equals("NA", ignoreCase = true)) "No" else it }
         val specialtyNotes = SpecialtyNotesProvider.getNotesFor(activity, drDetails?.specialization)
+        // NCD visit with a saved camp result: its message goes below the speciality notes
+        val notesText = listOfNotNull(
+            specialtyNotes?.takeIf { it.isNotEmpty() }?.joinToString("\n") { "• $it" },
+            NcdCampNotes.forVisit(activity, visitUuid)?.asText()
+        ).joinToString("\n\n")
 
         val patientDataSections: Map<String, Map<String, String?>> = mapOf(
             "Vitals" to mapOf(PrescriptionDetailsDataKeys.Vitals.toString() to vital),
@@ -232,8 +238,8 @@ class ShowPrescriptionDataPdfShareDialog(
             "Tests" to mapOf(PrescriptionDetailsDataKeys.Tests.toString() to prescriptionData.visitCompleteEncData?.get("Tests")),
             "Referred Specialist" to mapOf(PrescriptionDetailsDataKeys.Referral.toString() to prescriptionData.visitCompleteEncData?.get("Referred Specialist")),
             "Follow Up Date" to mapOf(PrescriptionDetailsDataKeys.FollowUp.toString() to followUp)
-        ) + if (!specialtyNotes.isNullOrEmpty()) {
-            mapOf("Notes & Precautions" to mapOf(PrescriptionDetailsDataKeys.NotesPrecautions.toString() to specialtyNotes.joinToString("\n") { "• $it" }))
+        ) + if (notesText.isNotEmpty()) {
+            mapOf("Notes & Precautions" to mapOf(PrescriptionDetailsDataKeys.NotesPrecautions.toString() to notesText))
         } else {
             emptyMap()
         }

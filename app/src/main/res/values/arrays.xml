@@ -2812,4 +2812,18 @@
         <item>Normal or vaginal delivery</item>
         <item>Cesarean section c section</item>
     </string-array>
+
+    <!-- NCD camp message points for the prescription Notes &amp; Precautions -->
+    <string-array name="ncd_camp_eligible_notes_points">
+        <item>Go to the health camp on the date I give you for the confirmation tests (blood sugar test and/or 2nd BP check).</item>
+        <item>For the blood sugar test: eat nothing after dinner the night before the camp (water is fine), and come to the camp before breakfast.</item>
+        <item>For the BP check: no tea, coffee, tobacco or exercise for 30 minutes before the check at the camp.</item>
+        <item>Bring this slip, old reports and your tablets, if you have any.</item>
+    </string-array>
+    <string-array name="ncd_camp_not_eligible_notes_points">
+        <item>Eat whole grains, dal and vegetables. Less sugar, sweets and sweet tea.</item>
+        <item>Eat less salt: not more than 1 teaspoon a day. Avoid papad, pickle and farsan.</item>
+        <item>Stay active, keep a healthy weight, no tobacco or alcohol.</item>
+        <item>Check your RBS and BP again next year, or sooner if you have much thirst, frequent urination or weight loss.</item>
+    </string-array>
 </resources>
