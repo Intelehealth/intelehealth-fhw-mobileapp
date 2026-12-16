@@ -1,5 +1,6 @@
 package org.intelehealth.cms.core
 
+import kotlinx.serialization.json.JsonObject
 import kotlin.reflect.KClass
 
 /**
@@ -25,4 +26,15 @@ public interface CmsModuleFactory<T : CmsModule> {
      */
     @InternalCmsApi
     public fun outboxHandlers(deps: CoreDependencies): List<OutboxHandler> = emptyList()
+
+    /**
+     * True for this module's queued items that withdraw or revoke something. Before an erasure
+     * request only these are sent for the patient ([CoreDependencies.sendWithdrawals]); anything
+     * else queued for them is discarded with their data, never sent after it.
+     */
+    @InternalCmsApi
+    public fun isWithdrawal(
+        function: CmsFunction,
+        body: JsonObject,
+    ): Boolean = false
 }

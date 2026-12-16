@@ -7,7 +7,12 @@ import org.json.JSONObject
  * Which consent session belongs to which local patient, until the link is stored in
  * OpenMRS. Holds ids, the policy version and the age at consent; no names or audio.
  *
- * TEMP: entries are never removed and [bySession] scans them all; rework with the real
+ * Each patient has a current entry, and may have one kept aside while a newer consent awaits its
+ * age check ([accepted], [discardLatest]). A consent that is replaced before its link is stored
+ * waits under its session id until [ConsentSynced][org.intelehealth.cms.consent.api.ConsentSynced]
+ * links it, so its audio is still released.
+ *
+ * TEMP: linked entries are never removed and [bySession] scans them all; rework with the real
  * integration (store per-patient data in OpenMRS, keep only unlinked sessions here).
  */
 internal class ConsentLinkStore(context: Context) {
@@ -25,31 +30,41 @@ internal class ConsentLinkStore(context: Context) {
     )
 
     @Synchronized
-    fun get(patientUuid: String): Entry? = prefs.getString(KEY_PREFIX + patientUuid, null)?.let { read(patientUuid, it) }
+    fun get(patientUuid: String): Entry? =
+        prefs.getString(KEY_PREFIX + patientUuid, null)?.let { read(it, patientUuid) }
 
+    /** The entry for [sessionId] wherever it is kept: current, kept aside or waiting for its link. */
     @Synchronized
-    fun bySession(sessionId: String): Entry? =
-        prefs.all.entries
-            .filter { it.key.startsWith(KEY_PREFIX) }
-            .mapNotNull { (key, value) -> (value as? String)?.let { read(key.removePrefix(KEY_PREFIX), it) } }
-            .firstOrNull { it.sessionId == sessionId }
+    fun bySession(sessionId: String): Entry? = findSession(sessionId)?.second
+
+    /** Changes the entry for [sessionId] where it is kept; one waiting only for its link goes once linked. */
+    @Synchronized
+    fun updateSession(sessionId: String, change: (Entry) -> Entry) {
+        val (key, entry) = findSession(sessionId) ?: return
+        val changed = change(entry)
+        if (key.startsWith(UNLINKED_PREFIX) && changed.linked) {
+            prefs.edit().remove(key).apply()
+        } else {
+            prefs.edit().putString(key, write(changed)).apply()
+        }
+    }
 
     /**
-     * A new consent for this patient. An earlier one is kept aside until the new one is released
-     * ([released]), so a new consent discarded by the age check ([discardLatest]) leaves the patient
-     * with what they had, e.g. the re-consent check at their next visit still asks.
+     * A new consent for this patient. An earlier released one is kept aside until the new one is
+     * released ([released]), so a new consent discarded by the age check ([discardLatest]) leaves the
+     * patient with what they had, e.g. the re-consent check at their next visit still asks.
      */
     @Synchronized
     fun accepted(patientUuid: String, sessionId: String, routeId: String, policyVersion: String) {
-        keepAside(patientUuid, prefs.getString(KEY_PREFIX + patientUuid, null))
+        keepAside(patientUuid)
         put(Entry(patientUuid, sessionId, routeId, policyVersion, null, false, null, false))
     }
 
-    /** The new consent was released: the one kept aside is replaced for good. */
+    /** The new consent was released: the one kept aside is replaced, and waits only for its link. */
     @Synchronized
     fun released(patientUuid: String) {
         update(patientUuid) { it.copyWith(bound = true) }
-        prefs.edit().remove(PREVIOUS_PREFIX + patientUuid).apply()
+        retire(PREVIOUS_PREFIX + patientUuid)
     }
 
     /** The new consent was discarded: the one kept aside, if any, is the patient's again. */
@@ -71,17 +86,38 @@ internal class ConsentLinkStore(context: Context) {
     @Synchronized
     fun move(from: String, to: String) {
         val entry = get(from) ?: return
-        prefs.edit().remove(KEY_PREFIX + from).remove(PREVIOUS_PREFIX + from).apply()
-        keepAside(to, prefs.getString(KEY_PREFIX + to, null))
+        prefs.edit().remove(KEY_PREFIX + from).apply()
+        retire(PREVIOUS_PREFIX + from)
+        keepAside(to)
         put(entry.copyWith(patientUuid = to))
     }
 
-    private fun keepAside(patientUuid: String, raw: String?) {
-        // Only a released consent is worth restoring. An unreleased one is replaced outright, and
-        // a released one already kept aside behind it stays.
-        val released = raw?.let { runCatching { JSONObject(it).optBoolean("bound") }.getOrDefault(false) } == true
-        if (released) prefs.edit().putString(PREVIOUS_PREFIX + patientUuid, raw).apply()
+    /**
+     * Before a new consent replaces the patient's current one: a released one is kept aside (one
+     * already aside is retired), an unreleased one is replaced outright.
+     */
+    private fun keepAside(patientUuid: String) {
+        val current = get(patientUuid)?.takeIf { it.bound } ?: return
+        retire(PREVIOUS_PREFIX + patientUuid)
+        prefs.edit().putString(PREVIOUS_PREFIX + patientUuid, write(current)).apply()
     }
+
+    /** Removes the entry at [key]; if its link is not stored yet, it waits under its session id. */
+    private fun retire(key: String) {
+        val entry = prefs.getString(key, null)?.let { readAt(key, it) }
+        val edit = prefs.edit().remove(key)
+        if (entry != null && entry.bound && !entry.linked) {
+            edit.putString(UNLINKED_PREFIX + entry.sessionId, write(entry))
+        }
+        edit.apply()
+    }
+
+    private fun findSession(sessionId: String): Pair<String, Entry>? =
+        prefs.all.entries
+            .filter { (key, _) -> PREFIXES.any(key::startsWith) }
+            .firstNotNullOfOrNull { (key, value) ->
+                (value as? String)?.let { readAt(key, it) }?.takeIf { it.sessionId == sessionId }?.let { key to it }
+            }
 
     /** The patient whose consent screen is open, so the result survives process death. */
     var pendingPatient: String?
@@ -90,8 +126,13 @@ internal class ConsentLinkStore(context: Context) {
         @Synchronized set(value) = prefs.edit().putString(KEY_PENDING, value).apply()
 
     private fun put(entry: Entry) {
+        prefs.edit().putString(KEY_PREFIX + entry.patientUuid, write(entry)).apply()
+    }
+
+    private fun write(entry: Entry): String {
         val json =
             JSONObject()
+                .put("patient", entry.patientUuid)
                 .put("session", entry.sessionId)
                 .put("route", entry.routeId)
                 .put("policy", entry.policyVersion)
@@ -99,11 +140,17 @@ internal class ConsentLinkStore(context: Context) {
                 .put("linked", entry.linked)
         entry.ageAtConsent?.let { json.put("age", it) }
         entry.consentId?.let { json.put("consent", it) }
-        prefs.edit().putString(KEY_PREFIX + entry.patientUuid, json.toString()).apply()
+        return json.toString()
     }
 
-    private fun read(patientUuid: String, raw: String): Entry {
-        val json = JSONObject(raw)
+    /** Patient and kept-aside keys end in the patient uuid; waiting ones end in the session id. */
+    private fun readAt(key: String, raw: String): Entry? =
+        read(raw, key.substringAfter(':').takeUnless { key.startsWith(UNLINKED_PREFIX) })
+
+    /** Entries written before the patient uuid was stored in them take it from their key. */
+    private fun read(raw: String, keyPatient: String?): Entry? {
+        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        val patientUuid = json.optString("patient").ifEmpty { keyPatient } ?: return null
         return Entry(
             patientUuid = patientUuid,
             sessionId = json.getString("session"),
@@ -120,6 +167,8 @@ internal class ConsentLinkStore(context: Context) {
         const val KEY_PREFIX = "patient:"
         const val KEY_PENDING = "pending_patient"
         const val PREVIOUS_PREFIX = "previous:"
+        const val UNLINKED_PREFIX = "unlinked:"
+        val PREFIXES = listOf(KEY_PREFIX, PREVIOUS_PREFIX, UNLINKED_PREFIX)
     }
 }
 

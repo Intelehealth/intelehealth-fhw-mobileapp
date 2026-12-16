@@ -158,7 +158,9 @@ object ConsentIntegration {
     ) {
         val age = ageYears(patientUuid)
         if (age == null) {
-            Log.w(TAG, "Moved consent not age-checked: no date of birth")
+            // Nothing to check against; released anyway, or it would stay parked for ever.
+            Log.w(TAG, "Moved consent released without an age check: no date of birth")
+            releaseConsent(patientUuid)
             callback.onResult(AgeResult.OK)
             return
         }

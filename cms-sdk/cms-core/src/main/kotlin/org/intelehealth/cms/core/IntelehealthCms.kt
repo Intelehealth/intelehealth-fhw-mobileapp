@@ -53,6 +53,16 @@ public class IntelehealthCms internal constructor(
         runtime.scheduler.scheduleSync(immediate = true)
     }
 
+    /**
+     * Puts every failed outbox item back in the queue and syncs now, e.g. after a long server
+     * outage failed them. Items that fail for good fail again. Returns how many were requeued.
+     */
+    public suspend fun retryFailed(): Int {
+        val count = runtime.syncEngine.retryFailed()
+        if (count > 0) syncNow()
+        return count
+    }
+
     /** Fetches the remote config now; true when a newer verified config was applied. */
     public suspend fun refreshConfig(): Boolean = runtime.refreshConfig()
 

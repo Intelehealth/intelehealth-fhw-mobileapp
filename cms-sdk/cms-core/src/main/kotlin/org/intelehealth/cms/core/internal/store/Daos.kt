@@ -28,22 +28,47 @@ internal interface OutboxDao {
 
     /**
      * Records a send's outcome, only if the row is still pending: an erasure or discard made
-     * during the send wins. Returns 0 when it did.
+     * during the send wins. Returns 0 when it did. [serverErrors] is added to `attempts`, which
+     * counts only the server's 5xx answers (offline, sign-in and lockout waits do not count).
      */
     @Query(
-        "UPDATE outbox SET state = :state, attempts = attempts + 1, error_key = :errorKey, " +
+        "UPDATE outbox SET state = :state, attempts = attempts + :serverErrors, error_key = :errorKey, " +
             "error_status = :errorStatus, updated_at = :now WHERE id = :id AND state = 'PENDING'",
     )
+    @Suppress("LongParameterList") // one parameter per column written
     suspend fun finishSend(
         id: String,
         state: String,
         errorKey: String?,
         errorStatus: Int?,
         now: Long,
+        serverErrors: Int,
     ): Int
+
+    /** Failed items go back to the queue with a fresh count, e.g. after a long server outage. */
+    @Query(
+        "UPDATE outbox SET state = 'PENDING', attempts = 0, error_key = NULL, error_status = NULL, " +
+            "updated_at = :now WHERE state = 'FAILED'",
+    )
+    suspend fun retryFailed(now: Long): Int
 
     @Query("SELECT * FROM outbox WHERE binding_key = :key AND state = 'PARKED'")
     suspend fun parked(key: String): List<OutboxEntity>
+
+    /**
+     * Binds one parked row to its principal, only if it is still parked: a discard or erasure made
+     * since it was read wins. Returns 0 when it did.
+     */
+    @Query(
+        "UPDATE outbox SET body = :body, principal = :principal, state = 'PENDING', updated_at = :now " +
+            "WHERE id = :id AND state = 'PARKED'",
+    )
+    suspend fun bindParked(
+        id: String,
+        body: String,
+        principal: String,
+        now: Long,
+    ): Int
 
     @Query(
         "SELECT DISTINCT binding_key FROM outbox WHERE state = 'PARKED' " +

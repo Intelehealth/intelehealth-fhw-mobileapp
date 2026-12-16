@@ -61,6 +61,8 @@ internal class DefaultWalletModule(
 
     override suspend fun globalErasure(principal: PrincipalId): CmsResult<String> {
         if (!isGateway) return gatewayOnly()
+        // Earlier revocations go first, so they reach the CMS even if the erasure is refused later.
+        deps.sendWithdrawals(principal)
         return when (val result = deps.client.call(SYNC, body(principal, GLOBAL_ERASURE) {})) {
             is CmsResult.Failure -> result
             is CmsResult.Success -> {

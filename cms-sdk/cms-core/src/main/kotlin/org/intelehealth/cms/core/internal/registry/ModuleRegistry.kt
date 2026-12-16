@@ -1,5 +1,6 @@
 package org.intelehealth.cms.core.internal.registry
 
+import kotlinx.serialization.json.JsonObject
 import org.intelehealth.cms.core.CmsFunction
 import org.intelehealth.cms.core.CmsModule
 import org.intelehealth.cms.core.CmsModuleFactory
@@ -41,6 +42,12 @@ internal class ModuleRegistry(
         @Suppress("UNCHECKED_CAST")
         return instance(factory) as T
     }
+
+    /** True when an installed module (enabled or not) marks this queued item as a withdrawal. */
+    fun isWithdrawal(
+        function: CmsFunction,
+        body: JsonObject,
+    ): Boolean = byType.values.any { it.isWithdrawal(function, body) }
 
     /** Every installed factory's outbox handlers, by function. Built once. */
     val outboxHandlers: Map<CmsFunction, OutboxHandler> by lazy {

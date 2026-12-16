@@ -1,5 +1,7 @@
 package org.intelehealth.cms.core.internal.store
 
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonElement
 import org.intelehealth.cms.core.Clock
@@ -26,14 +28,18 @@ internal class RoomLocalCache(
     // Kept until the app restarts.
     private val erased: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /**
+     * A cache miss when the database cannot be opened (disk full, failed migration): the caller then
+     * goes to the network or reports a failure, instead of the exception crashing the host app.
+     */
     override suspend fun read(
         key: String,
         principal: PrincipalId?,
     ): JsonElement? {
-        val entry = dao().get(cacheKey(key, principal)) ?: return null
+        val entry = storage { dao().get(cacheKey(key, principal)) } ?: return null
         val cutoff = expiryCutoff(clock.nowMillis(), maxAgeDays)
         if (cutoff != null && entry.storedAt < cutoff) {
-            dao().deleteOlderThan(cutoff)
+            storage { dao().deleteOlderThan(cutoff) }
             return null
         }
         return try {
@@ -49,15 +55,29 @@ internal class RoomLocalCache(
         value: JsonElement,
     ) {
         if (principal != null && principal.value in erased) return
-        dao().put(
-            CacheEntity(
-                cacheKey = cacheKey(key, principal),
-                principal = principal?.value,
-                value = CmsJson.json.encodeToString(JsonElement.serializer(), value),
-                storedAt = clock.nowMillis(),
-            ),
-        )
+        // Not cached when the database cannot be opened; the next read goes to the network.
+        storage {
+            dao().put(
+                CacheEntity(
+                    cacheKey = cacheKey(key, principal),
+                    principal = principal?.value,
+                    value = CmsJson.json.encodeToString(JsonElement.serializer(), value),
+                    storedAt = clock.nowMillis(),
+                ),
+            )
+        }
     }
+
+    @Suppress("TooGenericExceptionCaught") // Room and SQLCipher report storage failures as RuntimeException
+    private suspend fun <T> storage(block: suspend () -> T): T? =
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Local cache unavailable (${e::class.java.simpleName})")
+            null
+        }
 
     override suspend fun clearPrincipal(principal: PrincipalId) {
         dao().deleteForPrincipal(principal.value)
@@ -81,3 +101,4 @@ internal fun expiryCutoff(
 ): Long? = maxAgeDays?.let { nowMillis - it * MILLIS_PER_DAY }
 
 private const val MILLIS_PER_DAY = 24L * 60 * 60 * 1000
+private const val TAG = "CmsCache"

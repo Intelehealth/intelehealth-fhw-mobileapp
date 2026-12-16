@@ -113,6 +113,34 @@ internal class SyncEngine(
             if (run.retry) DrainResult.RETRY else DrainResult.DONE
         }
 
+    /**
+     * Before an erasure request: sends only [principal]'s pending withdrawals ([isWithdrawal]), in
+     * queue order, skipping everything else queued for them (it is discarded with their data, so it
+     * never recreates data on the server). Stops at the first that must wait (e.g. offline). True
+     * when none is left waiting.
+     */
+    suspend fun sendWithdrawals(
+        principal: String,
+        isWithdrawal: (CmsFunction, JsonObject) -> Boolean,
+    ): Boolean =
+        mutex.withLock {
+            val signedIn = signedInPrincipal?.invoke()
+            if (signedInPrincipal != null && signedIn != principal) return@withLock false
+            val withdrawals =
+                dao().pending().filter { item ->
+                    item.principal == principal &&
+                        (CmsJson.json.parseToJsonElement(item.body) as? JsonObject)
+                            ?.let { isWithdrawal(item.function(), it) } == true
+                }
+            val waiting =
+                withdrawals.firstOrNull { snapshot ->
+                    val item = dao().stillPending(snapshot.id)
+                    item != null && sendSafely(item) == Outcome.RETRY
+                }
+            publish()
+            waiting == null
+        }
+
     private enum class Outcome { SENT, RETRY, FAILED }
 
     /** State of one drain. */
@@ -199,7 +227,14 @@ internal class SyncEngine(
             }
             error.waitsAndRetries() && !givesUp(item, error) -> {
                 lastError.value = error
-                dao().finishSend(item.id, OutboxState.PENDING, item.errorKey, item.errorStatus, clock.nowMillis())
+                dao().finishSend(
+                    item.id,
+                    OutboxState.PENDING,
+                    item.errorKey,
+                    item.errorStatus,
+                    clock.nowMillis(),
+                    serverErrors(error),
+                )
                 Outcome.RETRY
             }
             else -> {
@@ -213,14 +248,24 @@ internal class SyncEngine(
 
     /**
      * A retry ends in FAILED, so it stops holding back the principal's later items, once the server
-     * answered 5xx on [MAX_SERVER_ATTEMPTS] tries. No age limit: being offline, waiting for sign-in
-     * or a lockout is the phone's state, not the item's, and a consent may wait weeks (parked for an
-     * OpenMRS ID, then offline) before it can go.
+     * answered 5xx on [MAX_SERVER_ATTEMPTS] tries; only those count ([serverErrors]). No age limit:
+     * being offline, waiting for sign-in or a lockout is the phone's state, not the item's, and a
+     * consent may wait weeks (parked for an OpenMRS ID, then offline) before it can go.
+     * [retryFailed] requeues what failed.
      */
     private fun givesUp(
         item: OutboxEntity,
         error: CmsError,
     ): Boolean = error is CmsError.Server && item.attempts + 1 >= MAX_SERVER_ATTEMPTS
+
+    /** Only the server's 5xx answers count towards [MAX_SERVER_ATTEMPTS]. */
+    private fun serverErrors(error: CmsError): Int = if (error is CmsError.Server) 1 else 0
+
+    /**
+     * Puts every failed item back in the queue with a fresh count (e.g. after a long gateway
+     * outage). Items that fail for good fail again; returns how many were requeued.
+     */
+    suspend fun retryFailed(): Int = mutex.withLock { dao().retryFailed(clock.nowMillis()) }
 
     private suspend fun markFailed(
         item: OutboxEntity,
@@ -229,7 +274,8 @@ internal class SyncEngine(
         lastError.value = error
         val (key, status) = ErrorMapper.toStored(error)
         // 0 rows: erased or discarded during the send; it stays that way and nothing is announced.
-        if (dao().finishSend(item.id, OutboxState.FAILED, key, status, clock.nowMillis()) == 0) return
+        val now = clock.nowMillis()
+        if (dao().finishSend(item.id, OutboxState.FAILED, key, status, now, serverErrors(error)) == 0) return
         events.emit(CmsEvent.OutboxItemFailed(item.id, item.function(), error))
     }
 
@@ -239,7 +285,7 @@ internal class SyncEngine(
     ) {
         val now = clock.nowMillis()
         lastSuccess.value = now
-        if (dao().finishSend(item.id, OutboxState.SYNCED, null, null, now) == 0) return
+        if (dao().finishSend(item.id, OutboxState.SYNCED, null, null, now, serverErrors = 0) == 0) return
         events.emit(CmsEvent.OutboxItemSynced(item.id, function))
     }
 

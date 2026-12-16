@@ -1,5 +1,6 @@
 package org.intelehealth.cms.consent.internal
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -177,7 +178,17 @@ internal class DefaultConsentModule(
                     deps.acceptedConsent(answers, keys, gesture(answers)),
                 )
         if (failure != null) {
-            deps.outbox.discard(bindingKey)
+            // Undo what was queued. If the database cannot be opened, nothing was queued and the
+            // failure is returned as it is, not replaced by a crash.
+            try {
+                deps.outbox.discard(bindingKey)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (
+                @Suppress("TooGenericExceptionCaught") ignored: RuntimeException,
+            ) {
+                // Nothing was queued, so there is nothing to undo.
+            }
             return failure
         }
         val now = deps.clock.nowMillis()

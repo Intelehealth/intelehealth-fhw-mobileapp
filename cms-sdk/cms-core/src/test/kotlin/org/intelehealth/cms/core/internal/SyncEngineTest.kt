@@ -22,6 +22,7 @@ import org.intelehealth.cms.core.PrincipalId
 import org.intelehealth.cms.core.internal.config.ConfigLayer
 import org.intelehealth.cms.core.internal.config.ConfigResolver
 import org.intelehealth.cms.core.internal.config.Layer
+import org.intelehealth.cms.core.internal.store.OutboxDao
 import org.intelehealth.cms.core.internal.store.OutboxState
 import org.intelehealth.cms.core.internal.sync.DrainResult
 import org.intelehealth.cms.core.internal.sync.RoomOutbox
@@ -170,6 +171,28 @@ class SyncEngineTest {
             assertEquals("10045-6", body["user_id"]!!.jsonPrimitive.content)
             engine(client).drain()
             assertEquals(1, client.sent.size)
+        }
+
+    @Test
+    fun aDiscardBetweenReadingAndBindingIsNotUndone() =
+        runTest {
+            enqueue("a", principal = null, binding = Binding("reg-7", listOf("user_id")))
+            // The discard lands right after bind() has read the parked rows.
+            val racing =
+                object : OutboxDao by dao {
+                    override suspend fun parked(key: String) =
+                        dao.parked(key).also { dao.discardUnsent(key, clock.now) }
+                }
+
+            val bound = RoomOutbox(racing, clock, SequentialIds(), scheduler).bind("reg-7", PrincipalId("10045-6"))
+
+            assertEquals(0, bound)
+            assertEquals(
+                OutboxState.DISCARDED,
+                dao.rows.values
+                    .single()
+                    .state,
+            )
         }
 
     @Test
@@ -325,6 +348,54 @@ class SyncEngineTest {
             engine.drain()
 
             assertEquals(OutboxState.PENDING, dao.rows.getValue(id).state)
+        }
+
+    @Test
+    fun onlyServerErrorsCountTowardsTheCap() =
+        runTest {
+            val id = enqueue("a")
+            val answers = mutableMapOf<String, CmsResult<JsonElement>>("a" to CmsResult.Failure(CmsError.Network(null)))
+            val engine = engine(ScriptedClient(answers))
+            repeat(25) { engine.drain() }
+
+            answers["a"] = CmsResult.Failure(CmsError.Server(503))
+            engine.drain()
+
+            assertEquals(OutboxState.PENDING, dao.rows.getValue(id).state)
+            assertEquals(1, dao.rows.getValue(id).attempts)
+        }
+
+    @Test
+    fun failedItemsCanBeRetriedWithAFreshCount() =
+        runTest {
+            val id = enqueue("a")
+            val answers = mutableMapOf<String, CmsResult<JsonElement>>("a" to CmsResult.Failure(CmsError.Server(503)))
+            val engine = engine(ScriptedClient(answers))
+            repeat(20) { engine.drain() }
+            assertEquals(OutboxState.FAILED, dao.rows.getValue(id).state)
+
+            assertEquals(1, engine.retryFailed())
+            assertEquals(0, dao.rows.getValue(id).attempts)
+            answers.clear()
+            engine.drain()
+
+            assertEquals(OutboxState.SYNCED, dao.rows.getValue(id).state)
+        }
+
+    @Test
+    fun beforeAnErasureOnlyThatPatientsWithdrawalsAreSent() =
+        runTest {
+            enqueue("record", principal = "P1")
+            val withdraw = enqueue("withdraw", principal = "P1")
+            enqueue("other", principal = "P2")
+            val client = ScriptedClient(emptyMap())
+
+            val done =
+                engine(client).sendWithdrawals("P1") { _, body -> body["n"]?.jsonPrimitive?.content == "withdraw" }
+
+            assertTrue(done)
+            assertEquals(listOf("withdraw"), client.sent.map { it.first })
+            assertEquals(OutboxState.SYNCED, dao.rows.getValue(withdraw).state)
         }
 
     @Test

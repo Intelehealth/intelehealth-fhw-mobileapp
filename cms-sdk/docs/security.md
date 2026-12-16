@@ -15,7 +15,7 @@ Checked against the architecture doc's "Security, privacy and compliance" table,
 | Error text | Server message never reaches the UI | Met. Screens and the sample show `cms.messages.forError`. |
 | Data residency | Refuse a base URL outside the pack's allowed hosts at init | **Partly.** The SDK refuses a declared region the pack does not allow and any non-HTTPS URL, but does not check the host itself. Needs the list of allowed hosts (B26). |
 | Code integrity | R8 consumer rules per module; optional Play Integrity token to the gateway | R8: core keeps every module factory, SQLCipher and the sync worker; the FHW plugin is kept by `features/consent-api` rules. The minified release build of the FHW app succeeds (14 Dec 2026); running it on a phone is still to do. Play Integrity not added (P18). |
-| Audio and order photos | Encrypted in app-private storage, SHA-256, never in shared storage | Met (`FileVault`, `cms-evidence`; photo is the camera preview, P11). Photos are JPEG with EXIF (GPS), XMP and comments removed; once released only a marker (id, kind, time, state) is kept. |
+| Audio and order photos | Encrypted in app-private storage, SHA-256, never in shared storage | Met (`FileVault`, `cms-evidence`; photo is the camera preview, P11). Photos are JPEG with EXIF (GPS), XMP and comments removed (also between progressive scans), and anything after the image dropped; once released only a marker (id, kind, time, state) is kept. |
 
 ## Still to do before 1.0.0
 

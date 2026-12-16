@@ -92,25 +92,21 @@ internal class RoomOutbox(
         principal: PrincipalId,
     ): Int {
         val parked = dao().parked(bindingKey)
-        parked.forEach { item ->
-            val fields =
-                item.bindingFields
-                    ?.split(FIELD_SEPARATOR)
-                    ?.filter(String::isNotEmpty)
-                    .orEmpty()
-            val body = CmsJson.json.parseToJsonElement(item.body) as JsonObject
-            val bound = JsonObject(body + fields.associateWith { JsonPrimitive(principal.value) as JsonElement })
-            dao().update(
-                item.copy(
-                    body = CmsJson.json.encodeToString(JsonObject.serializer(), bound),
-                    principal = principal.value,
-                    state = OutboxState.PENDING,
-                    updatedAt = clock.nowMillis(),
-                ),
-            )
-        }
-        if (parked.isNotEmpty()) scheduler.scheduleSync(immediate = false)
-        return parked.size
+        // Each row is bound only while still parked, so a discard landing meanwhile is not undone.
+        val bound =
+            parked.sumOf { item ->
+                val fields =
+                    item.bindingFields
+                        ?.split(FIELD_SEPARATOR)
+                        ?.filter(String::isNotEmpty)
+                        .orEmpty()
+                val body = CmsJson.json.parseToJsonElement(item.body) as JsonObject
+                val filled = JsonObject(body + fields.associateWith { JsonPrimitive(principal.value) as JsonElement })
+                val json = CmsJson.json.encodeToString(JsonObject.serializer(), filled)
+                dao().bindParked(item.id, json, principal.value, clock.nowMillis())
+            }
+        if (bound > 0) scheduler.scheduleSync(immediate = false)
+        return bound
     }
 
     override suspend fun discard(bindingKey: String): Int = dao().discardUnsent(bindingKey, clock.nowMillis())

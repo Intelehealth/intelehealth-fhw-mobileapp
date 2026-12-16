@@ -118,17 +118,18 @@ internal class OkHttpEngine(
         val JSON = "application/json; charset=utf-8".toMediaType()
 
         /**
-         * One bad entry (config validation should already have dropped it) is skipped and logged,
-         * so it cannot make every connection fail until an app update.
+         * One bad entry (validation should already have refused it) is skipped and logged, pin by pin,
+         * so it cannot make every connection fail, nor drop the good pins next to it.
          */
-        @Suppress("SpreadOperator") // runs once per engine, on a handful of pins
         fun pinner(pins: Map<String, Set<String>>): CertificatePinner {
             val builder = CertificatePinner.Builder()
             pins.forEach { (host, hostPins) ->
-                try {
-                    builder.add(host, *hostPins.toTypedArray())
-                } catch (_: IllegalArgumentException) {
-                    Log.w(TAG, "Certificate pins for an invalid host were skipped")
+                hostPins.forEach { pin ->
+                    try {
+                        builder.add(host, pin)
+                    } catch (_: IllegalArgumentException) {
+                        Log.w(TAG, "An invalid certificate pin was skipped")
+                    }
                 }
             }
             return builder.build()

@@ -1,5 +1,6 @@
 package org.intelehealth.cms.core
 
+import org.intelehealth.cms.core.internal.config.ConfigKeys
 import org.intelehealth.cms.core.internal.runtime.Services
 import org.intelehealth.cms.core.internal.runtime.Settings
 import org.intelehealth.cms.jurisdiction.JurisdictionPack
@@ -81,6 +82,11 @@ public class CmsBuilder internal constructor() {
             requireHttps("environment.baseUrl", env.baseUrl)
             (auth as? AuthMode.Gateway)?.let { requireHttps("gateway baseUrl", it.baseUrl) }
             configSources.remote?.let { requireHttps("remote config url", it.url) }
+        }
+        // A bad pin is the host app's own mistake: fail at start, not by silently pinning nothing.
+        certificatePins.forEach { (host, pins) ->
+            val problem = ConfigKeys.pinProblem(host, pins) ?: "no pins for $host".takeIf { pins.isEmpty() }
+            require(problem == null) { "certificatePins: $problem" }
         }
         return Settings(
             environment = env,

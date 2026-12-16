@@ -2,11 +2,11 @@ package org.intelehealth.cms.core
 
 /**
  * After the CMS accepts an erasure: deletes everything the SDK holds for [principal] on the
- * phone. First it sends what is already queued (e.g. a withdrawal made offline): the CMS just
- * answered, so the phone is online, and the patient's earlier instructions must not be lost if the
- * erasure is later refused. Only what still cannot be sent is discarded. Then it deletes the
- * cached reads, queued writes, each module's vault files and, when it is the signed-in
- * principal, the session token, and emits [CmsEvent.PrincipalDataErased]
+ * phone. Nothing is sent first: the caller sent the patient's queued withdrawals before the
+ * erasure request ([CoreDependencies.sendWithdrawals]), and anything else still queued for them
+ * (consents, audio uploads, wallet grants) is discarded, so it never recreates their data on the
+ * server. Then it deletes the cached reads, queued writes, each module's vault files and, when it
+ * is the signed-in principal, the session token, and emits [CmsEvent.PrincipalDataErased]
  * (architecture doc, "Erasure on device").
  */
 @InternalCmsApi
@@ -14,7 +14,6 @@ public suspend fun CoreDependencies.erasePrincipalLocally(
     principal: PrincipalId,
     requestId: String,
 ) {
-    sendQueued()
     cache.erasePrincipal(principal)
     outbox.clearPrincipal(principal)
     eraseModuleData(principal)

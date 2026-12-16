@@ -18,17 +18,25 @@ versions follow [Semantic Versioning](https://semver.org/). Every change to a pu
 - A witnessed gesture is recorded with `consent_mechanism` `WITNESSED_GESTURE` and the witness's
   name (`witness_name`), not as a spoken affirmation (provisional values, open question B28).
   `EvidenceInfo` carries the witness name.
-- Erasure first sends queued withdrawals (`CoreDependencies.sendQueued`, new), so a withdrawal
-  made before an erasure request still reaches the CMS; erasure also reaches every installed module,
-  including ones switched off by config.
+- Before an erasure request, only that patient's queued withdrawals and revocations are sent
+  (`CoreDependencies.sendWithdrawals` and `CmsModuleFactory.isWithdrawal`, new), so they reach the
+  CMS even if the erasure is refused. Nothing else is sent: their queued consents, audio uploads and
+  wallet grants are discarded with their data, never recreated on the server after the erasure, and
+  other patients' queues are not touched. Erasure also reaches every installed module, including
+  ones switched off by config.
 - An age mismatch found after binding discards the consent if it was not yet recorded;
   `AgeCheck.Mismatch.discarded` (new) says whether that happened.
 - The guardian order's issuing body must be one of the pack's lawful authorities (DPDP: court,
   RPwD designated authority, Local Level Committee); `ConsentSession.detailOptions` (new) lists
   them and the consent screen shows them as a choice. A parent or lawful guardian must give an
   ID type and its last digits whenever the pack requires an identity check.
-- A failing item stops retrying after 20 server (5xx) errors. Being offline, signed out or locked
-  out never gives up: that is the phone's state, and a consent may wait weeks to go.
+- A failing item stops retrying after 20 server (5xx) errors; only those count, so time spent
+  offline, signed out or locked out never uses up its tries, and a consent may wait weeks to go.
+  `IntelehealthCms.retryFailed()` (new) puts failed items back in the queue, e.g. after a long
+  server outage.
+- A local database that cannot be opened no longer crashes the host app: cache reads are misses,
+  cache writes are skipped, a failed accept returns its failure, the consent screen shows an error,
+  and the FHW consent plugin logs background failures and still answers its age-check callback.
 - Certificate pins for an invalid host name are refused by config validation, and skipped by the
   HTTP client, so one bad entry cannot stop every call.
 - HW app: the consent SDK is bundled in debug builds only until the CMS gateway exists (B20);
@@ -71,6 +79,20 @@ versions follow [Semantic Versioning](https://semver.org/). Every change to a pu
 - HW app: a re-consent that fails the age check gives the patient back their earlier consent, so the
   next visit still asks for re-consent. Leaving ABHA registration without saving releases the moved
   consent against the stored age (it is discarded on a mismatch) instead of leaving it parked.
+- Photo metadata is also removed between the scans of a progressive JPEG, and anything after the
+  end of the image (Motion Photo video, Ultra HDR gain map) is dropped; fill bytes before a marker
+  are accepted. A file without an end-of-image marker is refused.
+- Certificate pins set in the builder are checked at start (host name, `sha256/` format, at least
+  one pin); a bad one stops `initialize` instead of silently pinning nothing. The HTTP client skips
+  a bad pin on its own, keeping the host's other pins.
+- Binding a parked consent updates only rows still parked, so a discard landing meanwhile is not
+  undone.
+- HW app: an ABHA match with no date of birth releases the moved consent (nothing to check it
+  against) instead of leaving it parked. A consent replaced before its link was stored keeps its
+  entry until it syncs, so its link is stored (unless a newer link is) and its audio is released.
+  An age mismatch on a consent that was already recorded keeps its entry for withdrawal.
+- CI also runs on changes to the registration screens, the sync hook and the ABDM modules, and
+  checks that the release build compiles without the SDK and does not bundle it.
 - Parked: purposes chosen after the recording (B30), screen translations (B31) and keeping an
   in-progress consent across process death (B32).
 

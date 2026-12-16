@@ -319,11 +319,13 @@ public abstract interface class org/intelehealth/cms/core/CmsModuleFactory {
 	public abstract fun getId-yHhzndM ()Ljava/lang/String;
 	public abstract fun getProvides ()Ljava/util/Set;
 	public abstract fun getType ()Lkotlin/reflect/KClass;
+	public abstract fun isWithdrawal (Lorg/intelehealth/cms/core/CmsFunction;Lkotlinx/serialization/json/JsonObject;)Z
 	public abstract fun outboxHandlers (Lorg/intelehealth/cms/core/CoreDependencies;)Ljava/util/List;
 }
 
 public final class org/intelehealth/cms/core/CmsModuleFactory$DefaultImpls {
 	public static fun getProvides (Lorg/intelehealth/cms/core/CmsModuleFactory;)Ljava/util/Set;
+	public static fun isWithdrawal (Lorg/intelehealth/cms/core/CmsModuleFactory;Lorg/intelehealth/cms/core/CmsFunction;Lkotlinx/serialization/json/JsonObject;)Z
 	public static fun outboxHandlers (Lorg/intelehealth/cms/core/CmsModuleFactory;Lorg/intelehealth/cms/core/CoreDependencies;)Ljava/util/List;
 }
 
@@ -369,13 +371,13 @@ public abstract interface class org/intelehealth/cms/core/CoreDependencies {
 	public abstract fun getPack ()Lorg/intelehealth/cms/jurisdiction/JurisdictionPack;
 	public abstract fun getVault ()Lorg/intelehealth/cms/core/FileVault;
 	public abstract fun installedCapability (Lkotlin/reflect/KClass;)Ljava/lang/Object;
-	public abstract fun sendQueued (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun sendWithdrawals-mSyT1R4 (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class org/intelehealth/cms/core/CoreDependencies$DefaultImpls {
 	public static fun eraseModuleData-mSyT1R4 (Lorg/intelehealth/cms/core/CoreDependencies;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun installedCapability (Lorg/intelehealth/cms/core/CoreDependencies;Lkotlin/reflect/KClass;)Ljava/lang/Object;
-	public static fun sendQueued (Lorg/intelehealth/cms/core/CoreDependencies;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun sendWithdrawals-mSyT1R4 (Lorg/intelehealth/cms/core/CoreDependencies;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class org/intelehealth/cms/core/EncodingKt {
@@ -485,6 +487,7 @@ public final class org/intelehealth/cms/core/IntelehealthCms {
 	public final fun moduleOrNull (Lkotlin/reflect/KClass;)Lorg/intelehealth/cms/core/CmsModule;
 	public final fun refreshConfig (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun require (Lkotlin/reflect/KClass;)Lorg/intelehealth/cms/core/CmsModule;
+	public final fun retryFailed (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun syncNow ()V
 }
 

@@ -48,9 +48,14 @@ public interface CoreDependencies {
     @InternalCmsApi
     public suspend fun eraseModuleData(principal: PrincipalId) {}
 
-    /** Sends what is queued now, waiting for a sync already running. Used before an erasure. */
+    /**
+     * Sends [principal]'s queued withdrawals and revocations now (see
+     * [CmsModuleFactory.isWithdrawal]), waiting for a sync already running. Called before an
+     * erasure request, so the patient's earlier instructions reach the CMS; nothing else queued for
+     * them is sent. True when none is left waiting (e.g. offline).
+     */
     @InternalCmsApi
-    public suspend fun sendQueued() {}
+    public suspend fun sendWithdrawals(principal: PrincipalId): Boolean = true
 
     /** Raw HTTP, for calls outside the CMS such as S3 uploads; adds no credentials. */
     @InternalCmsApi

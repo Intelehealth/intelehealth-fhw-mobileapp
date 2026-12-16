@@ -1,5 +1,6 @@
 package org.intelehealth.cms.ui.internal.consent
 
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -284,7 +285,7 @@ internal class ConsentFlow(
     private fun discardSession() {
         val session = session ?: return
         this.session = null
-        cleanupScope.launch { session.discard() }
+        cleanupScope.launch(crashGuard) { session.discard() }
     }
 
     /** Stops a running recording and deletes a saved clip that was not used. */
@@ -294,7 +295,7 @@ internal class ConsentFlow(
         recorder = null
         player?.release()
         player = null
-        evidenceId?.let { id -> cleanupScope.launch { services.discardEvidence(id) } }
+        evidenceId?.let { id -> cleanupScope.launch(crashGuard) { services.discardEvidence(id) } }
         evidenceId = null
         set { it.copy(clip = ClipStatus.NONE, clipMillis = 0) }
     }
@@ -307,11 +308,22 @@ internal class ConsentFlow(
 
     private inline fun set(change: (FlowState) -> FlowState) = mutableState.update(change)
 
-    private fun launch(block: suspend CoroutineScope.() -> Unit): Job = scope.launch(block = block)
+    /**
+     * A thrown error (e.g. the local database cannot be opened) shows as a message on the current
+     * step, or as a failed load while loading, instead of crashing the host app.
+     */
+    private val crashGuard =
+        CoroutineExceptionHandler { _, e ->
+            val error = CmsError.Other(0, UNEXPECTED, e)
+            set { it.copy(step = if (it.step == Step.LOADING) Step.LOAD_FAILED else it.step, message = text(error)) }
+        }
+
+    private fun launch(block: suspend CoroutineScope.() -> Unit): Job = scope.launch(crashGuard, block = block)
 
     private companion object {
         fun detailRank(detail: ConsentDetail): Int = DETAIL_ORDER.indexOf(detail).takeIf { it >= 0 } ?: Int.MAX_VALUE
 
+        const val UNEXPECTED = "unexpected"
         const val NOTICE_KEY = "consent.notice"
         const val SCRIPT_KEY = "consent.script"
 

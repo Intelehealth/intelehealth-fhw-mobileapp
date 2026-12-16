@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonElement
 import org.intelehealth.cms.core.Clock
 import org.intelehealth.cms.core.CoreDependencies
 import org.intelehealth.cms.core.IdGenerator
+import org.intelehealth.cms.core.PrincipalId
 import org.intelehealth.cms.core.ResolvedConfig
 import org.intelehealth.cms.core.resolveConfig
 import org.intelehealth.cms.jurisdiction.JurisdictionPack
@@ -41,11 +42,12 @@ public class TestCoreDependencies(
 
     override fun <T : Any> capability(type: KClass<T>): T? = capabilities[type]?.let(type::safeCast)
 
-    /** How often [sendQueued] ran, e.g. before an erasure. */
-    public var queuedSends: Int = 0
+    /** Principals whose withdrawals were sent ([sendWithdrawals]), e.g. before an erasure, in order. */
+    public val withdrawalSends: MutableList<PrincipalId> = mutableListOf()
 
-    override suspend fun sendQueued() {
-        queuedSends++
+    override suspend fun sendWithdrawals(principal: PrincipalId): Boolean {
+        withdrawalSends += principal
+        return true
     }
 }
 

@@ -195,9 +195,8 @@ internal class CoreRuntime(
 
             override suspend fun eraseModuleData(principal: PrincipalId) = registry.erasePrincipal(principal)
 
-            override suspend fun sendQueued() {
-                syncEngine.drain()
-            }
+            override suspend fun sendWithdrawals(principal: PrincipalId): Boolean =
+                syncEngine.sendWithdrawals(principal.value, registry::isWithdrawal)
         }
 
     val registry = ModuleRegistry(ModuleRegistry.discover() + settings.extraModules, deps) { config.value }

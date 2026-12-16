@@ -10,6 +10,11 @@ on:
       - "features/ondemand/consent/**"
       - "app/src/main/java/org/intelehealth/app/consent/**"
       - "app/src/main/java/org/intelehealth/app/activities/onboarding/PersonalConsentActivity.kt"
+      - "app/src/main/java/org/intelehealth/app/activities/patientDetailActivity/PatientDetailActivity2.java"
+      - "app/src/main/java/org/intelehealth/app/ui/patient/**"
+      - "app/src/main/java/org/intelehealth/app/database/dao/SyncDAO.java"
+      - "features/abdm-api/**"
+      - "features/ondemand/abdm/**"
       - "app/build.gradle"
       - "app/whitelabel.gradle"
       - ".github/workflows/cms-sdk.yml"
@@ -21,6 +26,11 @@ on:
       - "features/ondemand/consent/**"
       - "app/src/main/java/org/intelehealth/app/consent/**"
       - "app/src/main/java/org/intelehealth/app/activities/onboarding/PersonalConsentActivity.kt"
+      - "app/src/main/java/org/intelehealth/app/activities/patientDetailActivity/PatientDetailActivity2.java"
+      - "app/src/main/java/org/intelehealth/app/ui/patient/**"
+      - "app/src/main/java/org/intelehealth/app/database/dao/SyncDAO.java"
+      - "features/abdm-api/**"
+      - "features/ondemand/abdm/**"
       - "app/build.gradle"
       - "app/whitelabel.gradle"
       - ".github/workflows/cms-sdk.yml"
@@ -91,7 +101,7 @@ jobs:
           retention-days: 7
 
   # The SDK's own checks never build the app, so this compiles the HW app (ida, debug: the build
-  # that bundles the consent SDK) against it. The app needs google-services.json, which is not in
+  # that bundles the consent SDK) against it, and checks the release build (no SDK) still compiles. The app needs google-services.json, which is not in
   # the repository: add it as the GOOGLE_SERVICES_JSON secret, or this job only warns.
   app:
     runs-on: ubuntu-latest
@@ -124,3 +134,18 @@ jobs:
       - name: Compile the HW app with the consent SDK
         if: steps.firebase.outputs.ready == 'true'
         run: ./gradlew :app:compileIdaDevDebugKotlin --console=plain
+
+      # Release builds fall back to the old consent screen until the CMS gateway exists (B20): they
+      # must compile without the SDK, and must not bundle it.
+      - name: Compile the HW app release build
+        if: steps.firebase.outputs.ready == 'true'
+        run: ./gradlew :app:compileIdaProductionReleaseKotlin --console=plain
+
+      - name: Release build does not bundle the consent SDK
+        if: steps.firebase.outputs.ready == 'true'
+        run: |
+          ./gradlew :app:dependencies --configuration idaProductionReleaseRuntimeClasspath --console=plain > release-deps.txt
+          if grep -E "cms-(core|consent|ui|evidence)|org\.intelehealth\.cms" release-deps.txt; then
+            echo "::error::The idaProduction release build bundles the CMS SDK (lines above)."
+            exit 1
+          fi

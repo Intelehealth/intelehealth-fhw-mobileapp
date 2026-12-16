@@ -132,12 +132,13 @@ internal class MemoryOutboxDao : OutboxDao {
         errorKey: String?,
         errorStatus: Int?,
         now: Long,
+        serverErrors: Int,
     ): Int {
         val row = rows[id]?.takeIf { it.state == OutboxState.PENDING } ?: return 0
         rows[id] =
             row.copy(
                 state = state,
-                attempts = row.attempts + 1,
+                attempts = row.attempts + serverErrors,
                 errorKey = errorKey,
                 errorStatus = errorStatus,
                 updatedAt = now,
@@ -146,8 +147,30 @@ internal class MemoryOutboxDao : OutboxDao {
         return 1
     }
 
+    override suspend fun retryFailed(now: Long): Int {
+        val failed = rows.values.filter { it.state == OutboxState.FAILED }
+        failed.forEach {
+            rows[it.id] =
+                it.copy(state = OutboxState.PENDING, attempts = 0, errorKey = null, errorStatus = null, updatedAt = now)
+        }
+        tick.value++
+        return failed.size
+    }
+
     override suspend fun parked(key: String): List<OutboxEntity> =
         rows.values.filter { it.bindingKey == key && it.state == OutboxState.PARKED }
+
+    override suspend fun bindParked(
+        id: String,
+        body: String,
+        principal: String,
+        now: Long,
+    ): Int {
+        val row = rows[id]?.takeIf { it.state == OutboxState.PARKED } ?: return 0
+        rows[id] = row.copy(body = body, principal = principal, state = OutboxState.PENDING, updatedAt = now)
+        tick.value++
+        return 1
+    }
 
     override suspend fun parkedKeys(
         prefix: String,

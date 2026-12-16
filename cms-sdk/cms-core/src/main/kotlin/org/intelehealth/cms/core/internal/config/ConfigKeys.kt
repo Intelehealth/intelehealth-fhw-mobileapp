@@ -121,11 +121,18 @@ internal object ConfigKeys {
     /** Pins for one host; a bad host name would make OkHttp refuse every connection. */
     private fun pinSpec(host: String) =
         KeySpec(ValueType.STRING_LIST, CONFIG_LAYERS) { value, _ ->
-            when {
-                !HOST.matches(host) -> "\"$host\" is not a host name (e.g. api.example.org or *.example.org)"
-                value.strings().any { !PIN.matches(it) } -> "pins must look like sha256/<base64>"
-                else -> null
-            }
+            pinProblem(host, value.strings())
+        }
+
+    /** Why these pins for [host] cannot be used, or null; for config and for the builder's own pins. */
+    fun pinProblem(
+        host: String,
+        pins: Collection<String>,
+    ): String? =
+        when {
+            !HOST.matches(host) -> "\"$host\" is not a host name (e.g. api.example.org or *.example.org)"
+            pins.any { !PIN.matches(it) } -> "pins must look like sha256/<base64>"
+            else -> null
         }
 
     private val textSpec = KeySpec(ValueType.STRING, CONFIG_LAYERS)

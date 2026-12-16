@@ -33,6 +33,26 @@ class JpegMetadataTest {
     }
 
     @Test
+    fun dropsMetadataBetweenScansAndAnythingAfterTheImage() {
+        // Image data with a stuffed 0xFF and a restart marker, which belong to the data.
+        val data = byteArrayOf(5, 0xFF.toByte(), 0x00, 0xFF.toByte(), 0xD0.toByte(), 6)
+        val firstScan = segment(0xDA, ByteArray(6) { 2 }) + data
+        val comment = segment(0xFE, "GPS between scans".encodeToByteArray())
+        val motionPhoto = "ftypmp42 video".encodeToByteArray()
+
+        val stripped = JpegMetadata.strip(START + JFIF + TABLE + firstScan + comment + TABLE + SCAN + motionPhoto)
+
+        assertArrayEquals(START + JFIF + TABLE + firstScan + TABLE + SCAN, stripped)
+    }
+
+    @Test
+    fun acceptsFillBytesBeforeAMarker() {
+        val fill = byteArrayOf(0xFF.toByte(), 0xFF.toByte())
+
+        assertArrayEquals(START + JFIF + TABLE + SCAN, JpegMetadata.strip(START + fill + JFIF + fill + TABLE + SCAN))
+    }
+
+    @Test
     fun refusesWhatItCannotRead() {
         assertNull(JpegMetadata.strip(ByteArray(10) { 7 }))
         assertNull(JpegMetadata.strip(START + segment(0xE1, ByteArray(4)).copyOf(5)))

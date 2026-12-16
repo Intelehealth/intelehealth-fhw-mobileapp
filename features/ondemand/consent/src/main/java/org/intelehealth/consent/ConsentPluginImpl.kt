@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.activity.result.contract.ActivityResultContract
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +39,12 @@ import org.json.JSONObject
 
 /** Loaded by class name from [org.intelehealth.consent.api.ConsentPlugins]. */
 class ConsentPluginImpl : ConsentPlugin {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // A failure in background work (e.g. the SDK database cannot be opened) is logged, never a crash.
+    private val scope =
+        CoroutineScope(
+            SupervisorJob() + Dispatchers.Main.immediate +
+                CoroutineExceptionHandler { _, e -> Log.e(TAG, "Consent task failed (${e::class.java.simpleName})") },
+        )
     private lateinit var config: ConsentConfig
     private lateinit var store: ConsentLinkStore
 
@@ -99,23 +106,46 @@ class ConsentPluginImpl : ConsentPlugin {
         val entry = store.get(patientUuid)?.takeUnless { it.bound }
             ?: return callback.onResult(AgeResult.OK)
         scope.launch {
+            // A thrown error (e.g. the SDK database cannot be opened) still answers, so the screen
+            // waiting on this callback is never stuck; it is treated like a failed check.
             val result =
-                when (val checked = consent.checkAge(entry.sessionId, ageYears)) {
-                    is CmsResult.Success ->
-                        if (checked.value is AgeCheck.Mismatch) {
-                            // The patient keeps any consent they had before this one.
-                            store.discardLatest(patientUuid)
-                            AgeResult.MISMATCH
-                        } else {
-                            store.update(patientUuid) { it.copyWith(ageAtConsent = ageYears) }
-                            AgeResult.OK
-                        }
-                    // The session is gone (e.g. already discarded); nothing left to check.
-                    is CmsResult.Failure -> AgeResult.OK.also { Log.w(TAG, "Age check skipped: ${checked.error}") }
+                try {
+                    ageCheck(patientUuid, entry.sessionId, ageYears)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                    Log.w(TAG, "Age check skipped (${e::class.java.simpleName})")
+                    AgeResult.OK
                 }
             callback.onResult(result)
         }
     }
+
+    private suspend fun ageCheck(patientUuid: String, sessionId: String, ageYears: Int): AgeResult =
+        when (val checked = consent.checkAge(sessionId, ageYears)) {
+            is CmsResult.Success ->
+                when (val check = checked.value) {
+                    is AgeCheck.Mismatch -> {
+                        // Discarded: the patient keeps any consent they had before this one. Not
+                        // discarded (the CMS already recorded it): the entry stays, so that consent
+                        // is still linked and can be withdrawn; a new one is taken either way.
+                        if (check.discarded) {
+                            store.discardLatest(patientUuid)
+                        } else {
+                            // Recorded means released: marked so, it is kept aside when a new one comes.
+                            Log.w(TAG, "Age mismatch on a consent already recorded; kept for withdrawal")
+                            store.update(patientUuid) { it.copyWith(bound = true) }
+                        }
+                        AgeResult.MISMATCH
+                    }
+                    else -> {
+                        store.update(patientUuid) { it.copyWith(ageAtConsent = ageYears) }
+                        AgeResult.OK
+                    }
+                }
+            // The session is gone (e.g. already discarded); nothing left to check.
+            is CmsResult.Failure -> AgeResult.OK.also { Log.w(TAG, "Age check skipped: ${checked.error}") }
+        }
 
     override fun onOpenmrsIdAssigned(patientUuid: String, openmrsId: String) {
         val entry = store.get(patientUuid)?.takeUnless { it.bound } ?: return
@@ -170,20 +200,26 @@ class ConsentPluginImpl : ConsentPlugin {
     private suspend fun onSynced(event: ConsentSynced) {
         val entry = store.bySession(event.sessionId) ?: return
         val ageAtConsent = event.ageAtConsent ?: entry.ageAtConsent
-        store.update(entry.patientUuid) {
+        // Updated where it is kept: the patient's current entry, or an older consent replaced before it synced.
+        store.updateSession(event.sessionId) {
             it.copyWith(consentId = event.consentId, policyVersion = event.policyVersion, ageAtConsent = ageAtConsent)
         }
         val link = ConsentLink(entry.patientUuid, event.consentId, event.policyVersion, ageAtConsent, event.routeId)
+        // An older consent must not overwrite the link of a newer one already stored on the patient;
+        // the CMS has its record, so only its local copy is released.
+        val current = store.get(entry.patientUuid)
+        val superseded = current != null && current.sessionId != entry.sessionId && current.linked
         val saved =
-            withContext(Dispatchers.IO) {
-                runCatching { config.linkWriter.store(link) }
-                    .onFailure { Log.e(TAG, "Consent link not saved", it) }
-                    .getOrDefault(false)
-            }
+            superseded ||
+                withContext(Dispatchers.IO) {
+                    runCatching { config.linkWriter.store(link) }
+                        .onFailure { Log.e(TAG, "Consent link not saved", it) }
+                        .getOrDefault(false)
+                }
         // Without the link in OpenMRS the audio is the only record of consent, so it stays.
         if (!saved) return
         when (val confirmed = consent.confirmLinked(event.consentId)) {
-            is CmsResult.Success -> store.update(entry.patientUuid) { it.copyWith(linked = true) }
+            is CmsResult.Success -> store.updateSession(event.sessionId) { it.copyWith(linked = true) }
             is CmsResult.Failure -> Log.w(TAG, "Link not confirmed: ${confirmed.error}")
         }
     }
