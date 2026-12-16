@@ -5,11 +5,13 @@ import static org.intelehealth.app.utilities.StringUtils.convertCtoF;
 
 import android.text.TextUtils;
 
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.firebase.crashlytics.FirebaseCrashlytics;
 
 import org.intelehealth.app.R;
+import org.intelehealth.app.ayu.visit.ncd.NcdCampNotes;
 import org.intelehealth.app.utilities.AbhaPrescriptionFields;
 import org.intelehealth.app.models.ClsDoctorDetails;
 import org.intelehealth.app.models.Patient;
@@ -32,9 +34,15 @@ public class PrescriptionBuilder {
     String disclaimerStr = "";
     private static String mFileName = CONFIG_FILE_NAME;
     private FeatureActiveStatus mFeatureActiveStatus;
+    private NcdCampNotes mNcdCampNotes;
 
     public PrescriptionBuilder(AppCompatActivity activityContext) {
         this.activityContext = activityContext;
+    }
+
+    // NCD camp message shown below the speciality notes; null for none
+    public void setNcdCampNotes(@Nullable NcdCampNotes ncdCampNotes) {
+        mNcdCampNotes = ncdCampNotes;
     }
 
     public String builder(
@@ -1053,10 +1061,9 @@ public class PrescriptionBuilder {
     }
 
     private String generateSpecialtyNotesData(ClsDoctorDetails details) {
-        if (details == null) return "";
-
-        List<String> notes = SpecialtyNotesProvider.INSTANCE.getNotesFor(activityContext, details.getSpecialization());
-        if (notes == null || notes.isEmpty()) return "";
+        List<String> notes = details == null ? null : SpecialtyNotesProvider.INSTANCE.getNotesFor(activityContext, details.getSpecialization());
+        boolean hasSpecialtyNotes = notes != null && !notes.isEmpty();
+        if (!hasSpecialtyNotes && mNcdCampNotes == null) return "";
 
         String closingDivTag = "</div>";
         String openingDivTag = "<div class=\"col-md-12 px-3 mb-3\">";
@@ -1067,30 +1074,37 @@ public class PrescriptionBuilder {
                 + "</div>";
 
         String dataSectionContentOpeningTag = "<div class=\"data-section-content\">";
-        String unorderedListOpeningTag = "<ul class=\"items-list\">";
-        String unorderedListClosingTag = "</ul>";
         String lineBreak = "<br>";
 
         StringBuilder notesListBuilder = new StringBuilder();
-        for (String note : notes) {
-            notesListBuilder.append("<li>")
-                    .append("<div class=\"d-flex justify-content-between align-items-center\">")
-                    .append("<span>").append(note).append("</span>")
-                    .append("</div>")
-                    .append("</li>");
+        if (hasSpecialtyNotes) notesListBuilder.append(notesListHtml(notes));
+        if (mNcdCampNotes != null) {
+            notesListBuilder.append("<p style=\"margin: 12px 0 4px 0;\"><b>").append(mNcdCampNotes.getTitle()).append("</b></p>")
+                    .append("<p style=\"margin: 0 0 4px 0;\">").append(mNcdCampNotes.getIntro()).append("</p>")
+                    .append(notesListHtml(mNcdCampNotes.getPoints()));
         }
 
         return openingDivTag
                 + dataSectionTag
                 + dataSectionTitleTag
                 + dataSectionContentOpeningTag
-                + unorderedListOpeningTag
                 + notesListBuilder
-                + unorderedListClosingTag
                 + closingDivTag
                 + closingDivTag
                 + closingDivTag
                 + lineBreak;
+    }
+
+    private static String notesListHtml(List<String> notes) {
+        StringBuilder builder = new StringBuilder("<ul class=\"items-list\">");
+        for (String note : notes) {
+            builder.append("<li>")
+                    .append("<div class=\"d-flex justify-content-between align-items-center\">")
+                    .append("<span>").append(note).append("</span>")
+                    .append("</div>")
+                    .append("</li>");
+        }
+        return builder.append("</ul>").toString();
     }
 
     private String generateDoctorSignatureData(ClsDoctorDetails details) {

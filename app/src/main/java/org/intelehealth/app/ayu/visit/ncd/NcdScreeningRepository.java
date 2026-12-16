@@ -58,6 +58,19 @@ public class NcdScreeningRepository {
         }
     }
 
+    // The visit's saved camp result: true Eligible, false Not eligible, null for a visit without one (read only)
+    @Nullable
+    public static Boolean loadCampEligible(String visitUuid) {
+        try {
+            String encounterUuid = new EncounterDAO().getEmergencyEncounters(visitUuid, UuidDictionary.ENCOUNTER_NCD_SCREENING);
+            if (encounterUuid == null || encounterUuid.isEmpty()) return null;
+            return NcdScreeningValues.savedCampEligible(new ObsDAO().getObsValue(encounterUuid, UuidDictionary.NCD_SCREENING_OUTCOME));
+        } catch (DAOException e) {
+            FirebaseCrashlytics.getInstance().recordException(e);
+            return null;
+        }
+    }
+
     // The saved known-case text back to its option id, from the same question file
     private static String knownCaseOptionId(Context context, String text) {
         if (text == null) return null;
