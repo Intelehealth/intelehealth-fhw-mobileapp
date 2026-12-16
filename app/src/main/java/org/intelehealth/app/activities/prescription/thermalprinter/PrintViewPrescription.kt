@@ -11,6 +11,7 @@ import androidx.appcompat.app.AppCompatActivity
 import org.intelehealth.app.R
 import org.intelehealth.app.app.AppConstants.CONFIG_FILE_NAME
 import org.intelehealth.app.ayu.visit.common.VisitUtils
+import org.intelehealth.app.ayu.visit.ncd.NcdCampNotes
 import org.intelehealth.app.knowledgeEngine.Node
 import org.intelehealth.app.models.ClsDoctorDetails
 import org.intelehealth.app.models.Patient
@@ -319,13 +320,16 @@ class PrintViewPrescription(
         return formatted
     }
     private fun formatSpecialtyNotes(): String {
-        var htmlDocument = ""
         val notes = SpecialtyNotesProvider.getNotesFor(context, clsDoctorDetails?.specialization)
-        if (!notes.isNullOrEmpty()) {
-            val notesWeb = stringToWebSms(notes.joinToString("\n"))
-            htmlDocument = "<b id=\"notes_precautions_heading\">* Notes & Precautions </b><br>$notesWeb<br>"
+        // NCD visit with a saved camp result: its message goes below the speciality notes
+        val ncdCampNotes = NcdCampNotes.forVisit(context, dataModel.visitUuid)
+        if (notes.isNullOrEmpty() && ncdCampNotes == null) return ""
+        var notesWeb = if (notes.isNullOrEmpty()) "" else stringToWebSms(notes.joinToString("\n"))
+        if (ncdCampNotes != null) {
+            if (notesWeb.isNotEmpty()) notesWeb += "<br>"
+            notesWeb += "<b>${ncdCampNotes.title}</b><br>${ncdCampNotes.intro}<br>${stringToWebSms(ncdCampNotes.points.joinToString("\n"))}"
         }
-        return htmlDocument
+        return "<b id=\"notes_precautions_heading\">* Notes & Precautions </b><br>$notesWeb<br>"
     }
 
     private fun formatReferredSpecialist(): String {

@@ -29,6 +29,10 @@ public final class NcdScreeningValues {
     static final String VISIT_STAGE_CAMP = "Camp";
     static final String VISIT_STAGE_FOLLOW_UP = "Follow-up";
 
+    // Camp results in the NCD Screening Outcome
+    static final String CAMP_ELIGIBLE = "Eligible for camp";
+    static final String CAMP_NOT_ELIGIBLE = "Not eligible for camp";
+
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 
     // CBAC question ids from the CBAC file → short keys for reports
@@ -109,7 +113,7 @@ public final class NcdScreeningValues {
             json.put("result", "Not referred");
             json.put("reason", endReasonText(plan.getDmSkipReason()));
         } else {
-            json.put("result", campConditions.isEmpty() ? "Not eligible for camp" : "Eligible for camp");
+            json.put("result", campConditions.isEmpty() ? CAMP_NOT_ELIGIBLE : CAMP_ELIGIBLE);
             List<String> names = new ArrayList<>();
             for (NcdCampRules.Condition condition : campConditions) {
                 names.add(condition == NcdCampRules.Condition.DIABETES ? "Diabetes" : "Hypertension");
@@ -143,6 +147,15 @@ public final class NcdScreeningValues {
     public static String savedKnownCaseText(String eligibilityJson) {
         Object text = savedField(eligibilityJson, "knownCase");
         return text instanceof String ? (String) text : null;
+    }
+
+    // Saved outcome JSON → true for Eligible for camp, false for Not eligible for camp, null for any other result
+    @Nullable
+    public static Boolean savedCampEligible(String outcomeJson) {
+        Object result = savedField(outcomeJson, "result");
+        if (CAMP_ELIGIBLE.equals(result)) return Boolean.TRUE;
+        if (CAMP_NOT_ELIGIBLE.equals(result)) return Boolean.FALSE;
+        return null;
     }
 
     // Saved CBAC Score → its number; the server may send it back as "4.0"
