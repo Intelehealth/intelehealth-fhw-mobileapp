@@ -164,7 +164,9 @@ public final class org/intelehealth/cms/testing/TestCoreDependencies : org/intel
 	public synthetic fun getVault ()Lorg/intelehealth/cms/core/FileVault;
 	public fun getVault ()Lorg/intelehealth/cms/testing/MemoryFileVault;
 	public final fun getWithdrawalSends ()Ljava/util/List;
+	public final fun getWithdrawalsWaiting ()Lorg/intelehealth/cms/core/CmsError;
 	public fun installedCapability (Lkotlin/reflect/KClass;)Ljava/lang/Object;
 	public fun sendWithdrawals-mSyT1R4 (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun setWithdrawalsWaiting (Lorg/intelehealth/cms/core/CmsError;)V
 }
 
