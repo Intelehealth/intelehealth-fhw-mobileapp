@@ -28,6 +28,9 @@ import org.intelehealth.app.BuildConfig;
 import org.intelehealth.app.R;
 import org.intelehealth.app.app.AppConstants;
 import org.intelehealth.app.ayu.visit.VisitCreationActionListener;
+import org.intelehealth.app.ayu.visit.ncd.BpReading;
+import org.intelehealth.app.ayu.visit.ncd.BpScreeningRules;
+import org.intelehealth.app.ayu.visit.ncd.NcdScreeningPlan;
 import org.intelehealth.app.ayu.visit.VisitCreationActivity;
 import org.intelehealth.app.ayu.visit.common.DiscardIncompleteVisitUtil;
 import org.intelehealth.app.ayu.visit.common.ManageSummaryScreenTitles;
@@ -206,6 +209,7 @@ public class VitalCollectionSummaryFragment extends Fragment {
                 ((TextView) view.findViewById(R.id.tv_bp)).setText(mVitalsObject.getBpsys() + "/" + mVitalsObject.getBpdia());
             else
                 ((TextView) view.findViewById(R.id.tv_bp)).setText(getString(R.string.ui2_no_information));
+            showNcdBpReadings(view);
             if (mVitalsObject.getPulse() != null && !mVitalsObject.getPulse().isEmpty())
                 ((TextView) view.findViewById(R.id.tv_pulse)).setText(mVitalsObject.getPulse() + " " + getResources().getString(R.string.bpm));
             else
@@ -287,6 +291,24 @@ public class VitalCollectionSummaryFragment extends Fragment {
             }
         });
         return view;
+    }
+
+    // NCD visits with the readings card: "BP reading 1", "BP reading 2", the last one "Final BP Reading", as on the Visit Summary
+    private void showNcdBpReadings(View view) {
+        List<BpReading> readings = mVitalsObject.getBpReadings();
+        NcdScreeningPlan plan = getActivity() instanceof VisitCreationActivity ? ((VisitCreationActivity) getActivity()).getNcdScreeningPlan() : null;
+        if (readings.isEmpty() || !BpScreeningRules.usesMultipleReadings(plan)) return;
+        BpReading last = BpScreeningRules.lastReading(readings);
+        int[][] rows = {{R.id.tv_bp_label, R.id.tv_bp, R.id.ll_bp_container},
+                {R.id.tv_bp_2_label, R.id.tv_bp_2, R.id.ll_bp_2_container},
+                {R.id.tv_bp_3_label, R.id.tv_bp_3, R.id.ll_bp_3_container}};
+        for (BpReading reading : readings) {
+            int[] row = rows[reading.getNumber() - 1];
+            ((TextView) view.findViewById(row[0])).setText(reading.getNumber() == last.getNumber()
+                    ? getString(R.string.visit_summary_bp_final_reading) : getString(R.string.bp_reading_number, reading.getNumber()));
+            ((TextView) view.findViewById(row[1])).setText(reading.toString());
+            if (reading.getNumber() > 1) view.findViewById(row[2]).setVisibility(View.VISIBLE);
+        }
     }
 
     private ObjectAnimator syncAnimator;

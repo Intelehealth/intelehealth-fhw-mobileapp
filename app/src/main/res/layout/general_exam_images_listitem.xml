@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:orientation="horizontal"
+    android:orientation="vertical"
     xmlns:app="http://schemas.android.com/apk/res-auto" >
 
     <androidx.cardview.widget.CardView
@@ -11,7 +11,6 @@
         android:layout_height="@dimen/vs_phsexam_imgview_140dp"
         android:layout_marginTop="@dimen/fu_margin_start"
         android:layout_marginStart="@dimen/fu_margin_start"
-        android:layout_marginBottom="@dimen/fu_margin_start"
         app:cardCornerRadius="@dimen/margin_5">
 
         <ImageView
@@ -24,5 +23,19 @@
 
     </androidx.cardview.widget.CardView>
 
+    <TextView
+        android:id="@+id/tv_image_caption"
+        android:layout_width="@dimen/vs_phsexam_imgview_140dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/fu_margin_start"
+        android:layout_marginTop="@dimen/margin_4"
+        android:layout_marginBottom="@dimen/fu_margin_start"
+        android:ellipsize="end"
+        android:fontFamily="@font/lato_medium"
+        android:gravity="center"
+        android:maxLines="2"
+        android:textColor="@color/cardview_dark_background"
+        android:textSize="12sp"
+        android:visibility="gone" />
 
 </LinearLayout>

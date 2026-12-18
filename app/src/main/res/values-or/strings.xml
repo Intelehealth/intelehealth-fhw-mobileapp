@@ -181,6 +181,7 @@
     <string name="doctor">ଡାକ୍ତର ବିବରଣୀ</string>
     <string name="server_url">ସଭଡର ୟୁଆରଏଲ</string>
     <string name="please_wait">ଦୟାକରିଅସପୋ କରନ୍ତୁ…</string>
+    <string name="voicedoc_waiting_for_result">କଥୋପକଥନର ସାରାଂଶ ପ୍ରସ୍ତୁତ କରାଯାଉଛି…</string>
     <string name="sure_to_logout">ଲଗ୍ ଆଉଟ୍ କରିସବ ସବାଲିନଶ୍ଚିିତ କ?</string>
     <string name="visit_data_failed">ପରିଦଶଡନ ତଥ୍ୟ ବଫି ଳ</string>
     <string name="new_update_available">ନୂଆ ଅପସର୍ଟ୍ ଉପଲବ</string>
@@ -429,4 +430,7 @@
     <string name="diagnosis_required">Diagnosis Required</string>
     <string name="from_9_00_pm_to_6_00_am">From 9:00 PM To 6:00 AM</string>
     <string name="feature_not_found">Feature not found</string>
+    <string name="add_image_label">ଏହି ଛବି ପାଇଁ ଏକ ଲେବଲ୍ ଯୋଡନ୍ତୁ</string>
+    <string name="image_label_hint">ଲେବଲ୍ (ଇଚ୍ଛାଧୀନ)</string>
+    <string name="physical_exam_image_n">ଛବି %1$d</string>
 </resources>

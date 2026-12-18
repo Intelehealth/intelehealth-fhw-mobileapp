@@ -82,6 +82,7 @@ import org.intelehealth.app.ui.householdSurvey.HouseholdSurveyActivity;
 import org.intelehealth.app.ui.rosterquestionnaire.ui.RosterQuestionnaireMainActivity;
 import org.intelehealth.app.ui.rosterquestionnaire.utilities.RosterQuestionnaireStage;
 import org.intelehealth.app.utilities.CustomLog;
+import org.intelehealth.app.utilities.FlavorKeys;
 
 
 import android.util.Log;
@@ -127,6 +128,7 @@ import org.intelehealth.app.app.IntelehealthApplication;
 import org.intelehealth.app.ayu.visit.VisitCreationActivity;
 import org.intelehealth.app.ayu.visit.common.VisitUtils;
 import org.intelehealth.app.ayu.visit.model.CommonVisitData;
+import org.intelehealth.app.ayu.visit.ncd.NcdEligibilityRules;
 import org.intelehealth.app.database.InteleHealthDatabaseHelper;
 import org.intelehealth.app.database.dao.EncounterDAO;
 import org.intelehealth.app.database.dao.ImagesDAO;
@@ -230,6 +232,9 @@ public class PatientDetailActivity2 extends BaseActivity implements NetworkUtils
     //String phistory = "";
 
     String privacy_value_selected;
+    // NCD screening switched on in the admin config; off until the saved config says otherwise
+    private boolean mNcdEnabled;
+    private AlertDialog mVisitTypeDialog;
     String phistory = "";
     String fhistory = "";
     LinearLayout previousVisitsList;
@@ -357,12 +362,14 @@ public class PatientDetailActivity2 extends BaseActivity implements NetworkUtils
                         @Override
                         public void onDialogActionDone(int action) {
                             if (action == DialogUtils.CustomDialogListener.POSITIVE_CLICK) {
-                                Intent in = new Intent(PatientDetailActivity2.this, TeleconsultationConsentActivity.class);
-                                CommonVisitData commonVisitData = new CommonVisitData();
-                                commonVisitData.setPatientUuid(patientDTO.getUuid());
-                                commonVisitData.setPrivacyNote(privacy_value_selected);
-                                in.putExtra("CommonVisitData", commonVisitData);
-                                startActivity(in);
+                                // NAS with NCD on and a patient aged 30+: the HW picks Normal or NCD visit; under 30 it's always a Normal visit
+                                if (BuildConfig.FLAVOR_client == FlavorKeys.NAS && mNcdEnabled && isNcdScreeningAge()) {
+                                    if (mVisitTypeDialog == null || !mVisitTypeDialog.isShowing())
+                                        mVisitTypeDialog = VisitTypeDialog.show(PatientDetailActivity2.this,
+                                                isNcdVisit -> openTeleconsultationConsent(isNcdVisit));
+                                } else {
+                                    openTeleconsultationConsent(false);
+                                }
                                 // startVisit();
                                 // mStartForConsentApproveResult.launch(new Intent(PatientDetailActivity2.this, TeleconsultationConsentActivity.class));
                             }
@@ -3020,7 +3027,25 @@ public class PatientDetailActivity2 extends BaseActivity implements NetworkUtils
             binding.setFamilyMemberActiveStatus(activeStatus.getActiveStatusPatientFamilyMemberRegistration());
             binding.setHouseholdSurveyActiveStatus(activeStatus.getActiveStatusPatientHouseholdSurvey());
             binding.setRosterQuestionnaireActiveStatus(activeStatus.getActiveStatusRosterQuestionnaireSection());
+            mNcdEnabled = activeStatus.getActiveStatusNcd();
         }
+    }
+
+    // Same age rule as the NCD consent: 30+ only; no date of birth means not eligible
+    private boolean isNcdScreeningAge() {
+        String dob = patientDTO.getDateofbirth();
+        return !TextUtils.isEmpty(dob) && NcdEligibilityRules.isScreeningAge(DateAndTimeUtils.getFloat_Age_Year_Month(dob));
+    }
+
+    // isNcdVisit: the HW chose NCD visit; only then can the NCD consent follow the Teleconsultation consent
+    private void openTeleconsultationConsent(boolean isNcdVisit) {
+        Intent in = new Intent(PatientDetailActivity2.this, TeleconsultationConsentActivity.class);
+        CommonVisitData commonVisitData = new CommonVisitData();
+        commonVisitData.setPatientUuid(patientDTO.getUuid());
+        commonVisitData.setPrivacyNote(privacy_value_selected);
+        in.putExtra("CommonVisitData", commonVisitData);
+        in.putExtra(TeleconsultationConsentActivity.EXTRA_NCD_VISIT, isNcdVisit);
+        startActivity(in);
     }
 
     private String getVillageTranslated(String state, String district, String block, String village, String language) {

@@ -70,6 +70,9 @@ class ConfigRepository(
                 activeStatusRosterQuestionnaireSection = config.rosterQuestionnaireSection
                 activeStatusDiagnosticsSection = config.patientDiagnosticsSection
                 activeStatusPatientDraftSurvey = config.patientDraftSurvey
+                activeStatusNcd = config.ncdSection
+                recordTranscribeMobile = config.voiceTranscriptSection == true &&
+                        config.voiceTranscript?.recordTranscribeMobile == true
             }.also { configDb.featureActiveStatusDao().add(it) }
             onCompleted.invoke()
         }

@@ -27,6 +27,7 @@ import android.database.CursorIndexOutOfBoundsException;
 import android.database.SQLException;
 import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
@@ -42,7 +43,10 @@ import android.print.PrintDocumentAdapter;
 import android.print.PrintJob;
 import android.print.PrintManager;
 import android.text.Html;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextUtils;
+import android.text.style.StyleSpan;
 import android.util.DisplayMetrics;
 
 import org.intelehealth.app.activities.prescription.thermalprinter.PrintViewPrescription;
@@ -109,6 +113,8 @@ import org.intelehealth.app.app.IntelehealthApplication;
 import org.intelehealth.app.appointment.dao.AppointmentDAO;
 import org.intelehealth.app.appointment.model.AppointmentInfo;
 import org.intelehealth.app.ayu.visit.model.VisitSummaryData;
+import org.intelehealth.app.ayu.visit.ncd.BpReading;
+import org.intelehealth.app.ayu.visit.ncd.NcdCampNotes;
 import org.intelehealth.app.database.dao.EncounterDAO;
 import org.intelehealth.app.database.dao.ObsDAO;
 import org.intelehealth.app.database.dao.PatientsDAO;
@@ -1541,16 +1547,30 @@ public class PrescriptionActivity extends BaseActivity implements NetworkUtils.I
 
     private void showSpecialtyNotesAndPrecautions(String specialization) {
         List<String> notes = SpecialtyNotesProvider.INSTANCE.getNotesFor(this, specialization);
-        if (notes == null || notes.isEmpty()) {
+        StringBuilder builder = new StringBuilder();
+        if (notes != null) {
+            for (String note : notes) {
+                builder.append("• ").append(note).append("\n");
+            }
+        }
+        // NCD visit with a saved camp result: its message goes below the speciality notes
+        NcdCampNotes ncdCampNotes = NcdCampNotes.forVisit(this, visitID);
+        int titleStart = -1;
+        if (ncdCampNotes != null) {
+            if (builder.length() > 0) builder.append("\n");
+            titleStart = builder.length();
+            builder.append(ncdCampNotes.asText()).append("\n");
+        }
+        if (builder.length() == 0) {
             notesPrecautionsCard.setVisibility(View.GONE);
             return;
         }
-        StringBuilder builder = new StringBuilder();
-        for (String note : notes) {
-            builder.append("• ").append(note).append("\n");
+        builder.setLength(builder.length() - 1);
+        SpannableString text = new SpannableString(builder);
+        if (titleStart >= 0) {
+            text.setSpan(new StyleSpan(Typeface.BOLD), titleStart, titleStart + ncdCampNotes.getTitle().length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        if (builder.length() > 0) builder.setLength(builder.length() - 1);
-        notes_precautions_txt.setText(builder.toString());
+        notes_precautions_txt.setText(text);
         notesPrecautionsCard.setVisibility(View.VISIBLE);
     }
 
@@ -2878,6 +2898,7 @@ public class PrescriptionActivity extends BaseActivity implements NetworkUtils.I
         }
 
         PrescriptionBuilder prescriptionBuilder = new PrescriptionBuilder(this);
+        prescriptionBuilder.setNcdCampNotes(NcdCampNotes.forVisit(this, visitID));
         VitalsObject vitalsData = getAllVitalsData();
         String prescriptionString = prescriptionBuilder.builder(patient, vitalsData, diagnosisReturned, rxReturned, adviceReturned, testsReturned, referredSpeciality, followUpDate, details, mFeatureActiveStatus, AbhaPrescriptionFields.addressForVisit(visitID));
 
@@ -3178,6 +3199,12 @@ public class PrescriptionActivity extends BaseActivity implements NetworkUtils.I
                 }
             } catch (SQLException e) {
                 FirebaseCrashlytics.getInstance().recordException(e);
+            }
+            // On an NCD screening visit the BP shown is the final (last) reading
+            BpReading finalBp = ObsDAO.getFinalBpReading(vitalsUUID);
+            if (finalBp != null) {
+                bpSys.setValue(String.valueOf(finalBp.getSystolic()));
+                bpDias.setValue(String.valueOf(finalBp.getDiastolic()));
             }
         }
 

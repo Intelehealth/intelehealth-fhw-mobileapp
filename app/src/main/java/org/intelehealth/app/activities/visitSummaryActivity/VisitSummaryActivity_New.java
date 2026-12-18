@@ -54,6 +54,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
+import android.os.Looper;
 import android.os.HandlerThread;
 import android.os.LocaleList;
 import android.print.PdfPrint;
@@ -144,6 +145,12 @@ import org.intelehealth.app.ayu.visit.VisitCreationActivity;
 import org.intelehealth.app.ayu.visit.common.VisitUtils;
 import org.intelehealth.app.ayu.visit.common.adapter.SummaryViewAdapter;
 import org.intelehealth.app.ayu.visit.model.CommonVisitData;
+import org.intelehealth.app.ayu.visit.ncd.BpReading;
+import org.intelehealth.app.ayu.visit.ncd.BpScreeningRules;
+import org.intelehealth.app.ayu.visit.ncd.NcdCampRules;
+import org.intelehealth.app.ayu.visit.ncd.NcdScreeningPlan;
+import org.intelehealth.app.ayu.visit.ncd.NcdScreeningRepository;
+import org.intelehealth.app.ayu.visit.ncd.NcdScreeningValues;
 import org.intelehealth.app.ayu.visit.model.HeartLungRecordModel;
 import org.intelehealth.app.ayu.visit.model.VisitSummaryData;
 import org.intelehealth.app.ayu.visit.pocdevice.RecordingData;
@@ -168,6 +175,9 @@ import org.intelehealth.app.models.dto.RTCConnectionDTO;
 import org.intelehealth.app.services.DownloadService;
 import org.intelehealth.app.shared.BaseActivity;
 import org.intelehealth.app.syncModule.SyncUtils;
+import org.intelehealth.jatayu.audiorecording.VisitVoiceRecorder;
+import org.intelehealth.jatayu.audiorecording.debug.JatayuResultViewer; // TEMP Jatayu debug viewer
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.intelehealth.app.ui.billgeneration.models.BillDetails;
 import org.intelehealth.app.ui.patient.activity.PatientRegistrationActivity;
 import org.intelehealth.app.ui.specialization.SpecializationArrayAdapter;
@@ -175,6 +185,7 @@ import org.intelehealth.app.ui2.utils.CheckInternetAvailability;
 import org.intelehealth.app.utilities.AbhaPrescriptionFields;
 import org.intelehealth.app.utilities.AppointmentUtils;
 import org.intelehealth.app.utilities.BitmapUtils;
+import org.intelehealth.app.utilities.PhysicalExamImageLabel;
 import org.intelehealth.app.utilities.CustomLog;
 import org.intelehealth.app.utilities.DateAndTimeUtils;
 import org.intelehealth.app.utilities.DialogUtils;
@@ -946,6 +957,12 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
                 editFamHist.setVisibility(View.VISIBLE);
                 editMedHist.setVisibility(View.VISIBLE);
                 editAddDocs.setVisibility(View.VISIBLE);
+                // NCD: No complaints visits skip Physical exam and Medical history, so nothing to edit there
+                if (NcdScreeningPlan.isNoComplaintsVisit(complaint.getValue())) {
+                    editPhysical.setVisibility(View.GONE);
+                    editFamHist.setVisibility(View.GONE);
+                    editMedHist.setVisibility(View.GONE);
+                }
 
                 add_additional_doc.setVisibility(View.VISIBLE);
 
@@ -1272,6 +1289,63 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
 
     private String complaintLocalString = "", physicalExamLocaleString = "", patientHistoryLocaleString = "", familyHistoryLocaleString = "";
 
+    // NCD Hypertension screening lists every BP reading, the last one as Final BP Reading; other visits keep one BP row
+    private void showNcdBpReadings() {
+        TextView[] labels = {findViewById(R.id.textView_bp_label), findViewById(R.id.textView_bp_2_label), findViewById(R.id.textView_bp_3_label)};
+        TextView[] values = {bpView, findViewById(R.id.textView_bp_2_value), findViewById(R.id.textView_bp_3_value)};
+        View[] rows = {null, findViewById(R.id.ll_bp_2_container), findViewById(R.id.ll_bp_3_container)};
+        labels[0].setText(R.string.visit_summary_bp);
+        rows[1].setVisibility(View.GONE);
+        rows[2].setVisibility(View.GONE);
+        if (encounterVitals == null || visitUuid == null) return;
+        List<BpReading> readings = ObsDAO.getBpReadings(encounterVitals);
+        if (readings.isEmpty()) return;
+        NcdScreeningPlan plan = new NcdScreeningRepository(sessionManager.getProviderID(), sessionManager.getCreatorID()).loadPlan(this, visitUuid);
+        if (!BpScreeningRules.usesMultipleReadings(plan)) return;
+        BpReading last = BpScreeningRules.lastReading(readings);
+        for (BpReading reading : readings) {
+            int row = reading.getNumber() - 1;
+            labels[row].setText(reading.getNumber() == last.getNumber() ? getString(R.string.visit_summary_bp_final_reading) : getString(R.string.bp_reading_number, reading.getNumber()));
+            values[row].setText(reading.toString());
+            if (rows[row] != null) rows[row].setVisibility(View.VISIBLE);
+        }
+    }
+
+    // Camp eligibility of an NCD screening visit from its CBAC, final BP and RBS; hidden otherwise
+    private void showNcdCampBanner() {
+        View banner = findViewById(R.id.ncd_camp_banner);
+        if (banner == null) return;
+        Boolean eligible = null;
+        if (encounterVitals != null && visitUuid != null) {
+            NcdScreeningRepository repository = new NcdScreeningRepository(sessionManager.getProviderID(), sessionManager.getCreatorID());
+            NcdScreeningPlan plan = repository.loadPlan(this, visitUuid);
+            Double rbs = null;
+            try {
+                // Diagnostics such as RBS are saved in the vitals encounter
+                String value = new ObsDAO().getObsValue(encounterVitals, UuidDictionary.BLOOD_GLUCOSE_RANDOM);
+                if (value != null && !value.trim().isEmpty()) rbs = Double.parseDouble(value.trim());
+            } catch (DAOException | NumberFormatException e) {
+                FirebaseCrashlytics.getInstance().recordException(e);
+            }
+            Set<NcdCampRules.Condition> conditions = NcdCampRules.campConditions(plan, ObsDAO.getFinalBpReading(encounterVitals), rbs);
+            // The outcome goes to the server with the visit, also when the screening ended early; a sent visit keeps its own
+            if (!speciality_row_exist_check(visitUuid)) repository.saveOutcome(visitUuid, NcdScreeningValues.outcome(plan, conditions));
+            eligible = conditions == null ? null : !conditions.isEmpty();
+        }
+        if (eligible == null) {
+            banner.setVisibility(View.GONE);
+            return;
+        }
+        banner.setBackgroundResource(eligible ? R.drawable.bg_ncd_camp_eligible : R.drawable.bg_ncd_camp_not_eligible);
+        ImageView icon = banner.findViewById(R.id.iv_ncd_camp_icon);
+        icon.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_ncd_icon_circle).mutate());
+        icon.getBackground().setTint(ContextCompat.getColor(this, eligible ? R.color.ncd_green_light : R.color.ncd_camp_not_eligible_icon_bg));
+        icon.setColorFilter(ContextCompat.getColor(this, eligible ? R.color.ncd_green : R.color.textview_color));
+        ((TextView) banner.findViewById(R.id.tv_ncd_camp_title)).setText(eligible ? R.string.ncd_camp_eligible_title : R.string.ncd_camp_not_eligible_title);
+        ((TextView) banner.findViewById(R.id.tv_ncd_camp_message)).setText(eligible ? R.string.ncd_camp_eligible_message : R.string.ncd_camp_not_eligible_message);
+        banner.setVisibility(View.VISIBLE);
+    }
+
     private void setViewsData() {
         physicalDoumentsUpdates();
 
@@ -1368,6 +1442,8 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
         } else {
             bpView.setText(bpText);
         }
+        showNcdBpReadings();
+        showNcdCampBanner();
 
         if (pulse.getValue() != null) {
             if (pulse.getValue().trim().isEmpty() || pulse.getValue().trim().equals("0"))
@@ -3027,6 +3103,7 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
         });
 
         // Bottom Buttons - end
+        setUpJatayuDebugViewer(); // TEMP Jatayu debug viewer
         refresh.setOnClickListener(v -> {
             syncNow(VisitSummaryActivity_New.this, refresh, syncAnimator);
         });
@@ -3328,7 +3405,7 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
 
         positive_btn.setOnClickListener(v -> {
             alertDialog.dismiss();
-            visitUploadBlock();
+            uploadAfterVoiceDocResult();
         });
 
         if (!isFinishing() && !isDestroyed()) {
@@ -3564,6 +3641,88 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
             uploadButton.setAlpha(1f);
         }
     }*/
+
+    // TEMP Jatayu debug viewer - start. Remove together with JatayuResultViewer and btn_jatayu_debug.
+    private void setUpJatayuDebugViewer() {
+        View btn = findViewById(R.id.btn_jatayu_debug);
+        if (btn == null || !VisitVoiceRecorder.isEnabled()) return;
+        btn.setVisibility(View.VISIBLE);
+        btn.setOnClickListener(v -> new Thread(() -> {
+            String value = null, comments = null;
+            try (Cursor c = IntelehealthApplication.inteleHealthDatabaseHelper.getReadableDatabase().rawQuery(
+                    "SELECT o.value, o.comments FROM tbl_obs o JOIN tbl_encounter e ON o.encounteruuid = e.uuid"
+                            + " WHERE e.visituuid = ? AND e.encounter_type_uuid = ? AND o.conceptuuid = ?"
+                            + " AND IFNULL(o.voided, '0') = '0' ORDER BY o.modified_date DESC LIMIT 1",
+                    new String[]{visitUuid, UuidDictionary.ENCOUNTER_ADULTINITIAL,
+                            UuidDictionary.PATIENT_HW_TALK_AUDIO_SUMMARY_CONCEPT_UUID})) {
+                if (c.moveToFirst()) {
+                    value = c.getString(0);
+                    comments = c.getString(1);
+                }
+            } catch (Exception e) {
+                Logger.logE(TAG, "Jatayu debug viewer: obs read failed", e);
+            }
+            String finalValue = value, finalComments = comments;
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed())
+                    JatayuResultViewer.show(VisitSummaryActivity_New.this, visitUuid, finalValue, finalComments);
+            });
+        }).start());
+    }
+    // TEMP Jatayu debug viewer - end
+
+    /** Longest the visit upload waits for this visit's Jatayu VoiceDoc result to be saved. */
+    private static final long VOICEDOC_RESULT_WAIT_MS = 60_000L;
+
+    /**
+     * Jatayu VoiceDoc: the recording stops when the visit is created and its result (transcript +
+     * summaries) arrives some time later. If it's still on its way, wait for it to be saved to the
+     * obs - at most {@link #VOICEDOC_RESULT_WAIT_MS} - so it goes up with the visit, then upload as
+     * usual. A result that comes after the wait is still saved and uploaded on a later sync.
+     * Offline there's no wait: VoiceDoc can't finish without internet and the upload fails anyway.
+     */
+    private void uploadAfterVoiceDocResult() {
+        if (!NetworkConnection.isOnline(getApplication()) || !VisitVoiceRecorder.isResultPending(visitUuid)) {
+            visitUploadBlock();
+            return;
+        }
+        final CustomProgressDialog waitDialog = new CustomProgressDialog(context);
+        final Handler handler = new Handler(Looper.getMainLooper());
+        final LocalBroadcastManager broadcastManager = LocalBroadcastManager.getInstance(this);
+        final AtomicBoolean finished = new AtomicBoolean(false);
+        final BroadcastReceiver[] resultSavedReceiver = new BroadcastReceiver[1];
+        final Runnable proceed = new Runnable() {
+            @Override
+            public void run() {
+                if (!finished.compareAndSet(false, true)) return;
+                handler.removeCallbacks(this);
+                broadcastManager.unregisterReceiver(resultSavedReceiver[0]);
+                if (waitDialog.isShowing()) waitDialog.dismiss();
+                CustomLog.d("VoiceDoc", "upload continues for visit " + visitUuid
+                        + ", result pending=" + VisitVoiceRecorder.isResultPending(visitUuid));
+                if (isFinishing() || isDestroyed()) return;
+                visitUploadBlock();
+            }
+        };
+        resultSavedReceiver[0] = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context ctx, Intent intent) {
+                if (visitUuid != null && visitUuid.equals(intent.getStringExtra(VisitVoiceRecorder.EXTRA_VISIT_UUID)))
+                    proceed.run();
+            }
+        };
+        broadcastManager.registerReceiver(resultSavedReceiver[0], new IntentFilter(VisitVoiceRecorder.ACTION_RESULT_SAVED));
+        // Saved between the check above and registering: its broadcast is already gone.
+        if (!VisitVoiceRecorder.isResultPending(visitUuid)) {
+            proceed.run();
+            return;
+        }
+        CustomLog.d("VoiceDoc", "waiting for the conversation result of visit " + visitUuid + " before upload");
+        waitDialog.setCancelable(false);
+        waitDialog.show(getString(R.string.voicedoc_waiting_for_result));
+        handler.postDelayed(proceed, VOICEDOC_RESULT_WAIT_MS);
+    }
+
     private void visitUploadBlock() {
         SQLiteDatabase db = IntelehealthApplication.inteleHealthDatabaseHelper.getWritableDatabase();
         CustomLog.d("visitUUID", "upload_click: " + visitUUID);
@@ -4151,20 +4310,30 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
 
     private void physicalDoumentsUpdates() {
         ImagesDAO imagesDAO = new ImagesDAO();
-        ArrayList<String> fileuuidList = new ArrayList<String>();
         ArrayList<File> fileList = new ArrayList<File>();
+        ArrayList<String> captionList = new ArrayList<String>();
+        ArrayList<String> fullLabelList = new ArrayList<String>();
         try {
-            fileuuidList = imagesDAO.getImageUuid(encounterUuidAdultIntial, UuidDictionary.COMPLEX_IMAGE_PE);
-            for (String fileuuid : fileuuidList) {
-                String filename = AppConstants.IMAGE_PATH + fileuuid + ".jpg";
+            // comments = "<exam node trace>[ | <user label>]" (see PhysicalExamImageLabel);
+            // older images and images synced down from the server may have no comments.
+            List<ObsDTO> peImageObsList = imagesDAO.getImageObs(encounterUuidAdultIntial, UuidDictionary.COMPLEX_IMAGE_PE);
+            for (ObsDTO obsDTO : peImageObsList) {
+                String filename = AppConstants.IMAGE_PATH + obsDTO.getUuid() + ".jpg";
                 if (new File(filename).exists()) {
                     fileList.add(new File(filename));
+                    String comments = obsDTO.getComments() == null ? "" : obsDTO.getComments().trim();
+                    String caption = PhysicalExamImageLabel.getShortCaption(comments, 3);
+                    if (caption.isEmpty()) {
+                        caption = getString(R.string.physical_exam_image_n, fileList.size());
+                    }
+                    captionList.add(caption);
+                    fullLabelList.add(comments);
                 }
             }
             if (fileList.size() == 0) {
                 physcialExaminationDownloadText.setVisibility(View.GONE);
             }
-            HorizontalAdapter horizontalAdapter = new HorizontalAdapter(fileList, this);
+            HorizontalAdapter horizontalAdapter = new HorizontalAdapter(fileList, captionList, fullLabelList, this);
             mPhysicalExamsLayoutManager = new LinearLayoutManager(VisitSummaryActivity_New.this, LinearLayoutManager.HORIZONTAL, false);
             mPhysicalExamsRecyclerView.setLayoutManager(mPhysicalExamsLayoutManager);
             mPhysicalExamsRecyclerView.setAdapter(horizontalAdapter);
@@ -4659,6 +4828,12 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
                 }
             } catch (SQLException e) {
                 FirebaseCrashlytics.getInstance().recordException(e);
+            }
+            // On an NCD screening visit the BP shown is the final (last) reading
+            BpReading finalBp = ObsDAO.getFinalBpReading(encounterVitals);
+            if (finalBp != null) {
+                bpSys.setValue(String.valueOf(finalBp.getSystolic()));
+                bpDias.setValue(String.valueOf(finalBp.getDiastolic()));
             }
         }
         //Diagnostics code kaveri
