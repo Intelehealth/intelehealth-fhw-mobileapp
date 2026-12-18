@@ -32,7 +32,7 @@ public class NcdConsentActivity extends BaseActivity implements WebViewStatus {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_teleconsultation_consent);
         mCommonVisitData = getIntent().getExtras().getParcelable("CommonVisitData");
-        ((TextView) findViewById(R.id.tv_consent_title)).setText(R.string.ncd_consent_title);
+        ((TextView) findViewById(R.id.title_tv)).setText(R.string.ncd_consent_title);
 
         loadingDialog = new DialogUtils().showCommonLoadingDialog(this, getString(R.string.loading), getString(R.string.please_wait));
         // The consent text is HTML with its own paragraphs and lists
