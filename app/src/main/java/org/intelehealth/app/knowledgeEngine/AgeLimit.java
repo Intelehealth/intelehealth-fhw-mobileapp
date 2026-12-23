@@ -70,10 +70,13 @@ public class AgeLimit implements Serializable {
     }
 
     private static AgeLimit fromJson(JSONObject json) {
-        if (!json.has("year") && !json.has("month") && !json.has("days")) return null;
+        // Fix for the months of an age limit being ignored: newer mind maps write {"year", "months", "value"}
+        // (e.g. physExam.json Hydration > Depressed fontanelle), older ones {"year", "month", "days"}
+        String monthKey = json.has("month") ? "month" : "months";
+        if (!json.has("year") && !json.has(monthKey) && !json.has("days")) return null;
 
         int years = readPart(json, "year");
-        int months = readPart(json, "month");
+        int months = readPart(json, monthKey);
         int days = readPart(json, "days");
         if (years < 0 || months < 0 || days < 0) return null;
 

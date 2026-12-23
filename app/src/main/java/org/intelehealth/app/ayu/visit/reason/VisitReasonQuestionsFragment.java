@@ -99,6 +99,55 @@ public class VisitReasonQuestionsFragment extends Fragment {
     private QuestionsListingAdapter mQuestionsListingAdapter;
     private HashMap<Integer, ComplainBasicInfo> mRootComplainBasicInfoHashMap = new HashMap<>();
 
+    // Fix for question numbers not matching the protocol index: the protocol's question number of the
+    // Associated symptoms section when it is shown inside the first complaint (0 = shown at the end, as
+    // before), and its position in the question list once it is shown (-1 = not shown yet).
+    private int mInlineAssociateSymptomsQuestionNumber = 0;
+    private int mInlineAssociateSymptomsAdapterPosition = -1;
+
+    /**
+     * @return the protocol's question number for the Associated symptoms section when it should be shown in
+     * its place among the first complaint's questions, or 0 to show it after all the questions as before.
+     * It is shown in its place only when the protocol numbers it ("index") and puts it after the first
+     * question and before the last one; with several complaints, the combined section is shown in the
+     * first complaint.
+     */
+    private int findInlineAssociateSymptomsQuestionNumber() {
+        if (mChiefComplainRootNodeList == null || mChiefComplainRootNodeList.size() < 2) return 0;
+        Node firstComplain = mChiefComplainRootNodeList.get(0);
+        Node lastRoot = mChiefComplainRootNodeList.get(mChiefComplainRootNodeList.size() - 1);
+        if (!Node.ASSOCIATE_SYMPTOMS.equalsIgnoreCase(lastRoot.getText())
+                || lastRoot.getOptionsList() == null || lastRoot.getOptionsList().isEmpty()) return 0;
+        if (Node.ASSOCIATE_SYMPTOMS.equalsIgnoreCase(firstComplain.getText())) return 0;
+        int number = firstComplain.getAssociateSymptomsQuestionNumber();
+        int questionCount = firstComplain.getOptionsList() == null ? 0 : firstComplain.getOptionsList().size();
+        return number >= 2 && number <= questionCount ? number : 0;
+    }
+
+    /**
+     * Converts a position in the question list to the position of that question in its complaint, as the
+     * rest of this fragment counts them. With the Associated symptoms section shown in its place, the list
+     * holds one extra item: the questions after it sit one place lower in the list, and the section itself
+     * counts as the question before it (so its Submit goes on to the question after it).
+     */
+    /**
+     * @return true when the first complaint's next question is the one the protocol puts right after the
+     * Associated symptoms section, and that section has not been shown yet
+     */
+    private boolean isTimeToShowAssociateSymptomsInline() {
+        return mInlineAssociateSymptomsQuestionNumber > 0
+                && mCurrentComplainNodeIndex == 0
+                && mInlineAssociateSymptomsAdapterPosition < 0
+                && !mQuestionsListingAdapter.isIsAssociateSymptomsLoaded()
+                && mCurrentComplainNodeOptionsIndex == mInlineAssociateSymptomsQuestionNumber - 1;
+    }
+
+    private int toComplainQuestionIndex(int adapterPosition) {
+        if (mInlineAssociateSymptomsAdapterPosition < 0) return adapterPosition;
+        if (adapterPosition >= mInlineAssociateSymptomsAdapterPosition) return adapterPosition - 1;
+        return adapterPosition;
+    }
+
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container,
                              Bundle savedInstanceState) {
@@ -151,13 +200,24 @@ public class VisitReasonQuestionsFragment extends Fragment {
             complainBasicInfo.setComplainName(mChiefComplainRootNodeList.get(i).getText());
             complainBasicInfo.setComplainNameByLocale(mChiefComplainRootNodeList.get(i).findDisplay());
             complainBasicInfo.setOptionSize(mChiefComplainRootNodeList.get(i).getOptionsList().size());
+            // Fix for question numbers not matching the protocol index: pass on the Associated symptoms
+            // question number so the question counter can skip it.
+            complainBasicInfo.setAssociateSymptomsQuestionNumber(mChiefComplainRootNodeList.get(i).getAssociateSymptomsQuestionNumber());
             if (complainBasicInfo.getComplainName().equalsIgnoreCase(Node.ASSOCIATE_SYMPTOMS)) {
                 complainBasicInfo.setComplainNameByLocale(getString(R.string.associated_symptoms_header_visit_creation));
                 complainBasicInfo.setAssociateSymptom(true);
             }
             mRootComplainBasicInfoHashMap.put(i, complainBasicInfo);
         }
+        // Fix for question numbers not matching the protocol index: show the Associated symptoms section at
+        // the position the protocol gives it in the first complaint (e.g. question 6 of Abdominal distention)
+        // instead of after all the questions.
+        mInlineAssociateSymptomsQuestionNumber = findInlineAssociateSymptomsQuestionNumber();
+        mInlineAssociateSymptomsAdapterPosition = -1;
+        if (mInlineAssociateSymptomsQuestionNumber > 0)
+            mRootComplainBasicInfoHashMap.get(0).setAssociateSymptomsShownInline(true);
         mQuestionsListingAdapter = new QuestionsListingAdapter(recyclerView, getActivity(), false, false, null, mCurrentComplainNodeIndex, mRootComplainBasicInfoHashMap, mIsEditMode, itemSelectionListener);
+        mQuestionsListingAdapter.setAssociateSymptomsInline(mInlineAssociateSymptomsQuestionNumber > 0);
 //        mQuestionsListingAdapter = new QuestionsListingAdapter(recyclerView, getActivity(), false, false, null, mCurrentComplainNodeIndex, mRootComplainBasicInfoHashMap, mIsEditMode, new OnItemSelection() {
 //            @Override
 //            public void onSelect(Node node, int index, boolean isSkipped, Node parentNode) {
@@ -297,7 +357,18 @@ public class VisitReasonQuestionsFragment extends Fragment {
             CustomLog.v("onSelect", "parentRootQuestionId - " + parentRootQuestionId);
             CustomLog.v("onSelect", "parentRootQuestionDisplay - " + parentRootQuestionDisplay);
 
-            if (mCurrentComplainNodeOptionsIndex - index >= 1) {
+            // Submit of the Associated symptoms section shown in its place, after all the questions were
+            // already listed (it was changed and submitted again): it finishes the questions, as it does
+            // when shown at the end.
+            if (index == mInlineAssociateSymptomsAdapterPosition
+                    && mRootComplainBasicInfoHashMap.get(mCurrentComplainNodeIndex).isAssociateSymptom()) {
+                onAllAnswered(true);
+                return;
+            }
+            // The fragment counts questions by their position in their complaint; with the Associated
+            // symptoms section shown in its place, the list positions after it are one higher.
+            int questionIndex = toComplainQuestionIndex(index);
+            if (mCurrentComplainNodeOptionsIndex - questionIndex >= 1) {
 //                mLoadedIds.add(parentRootQuestionId);
 //                Log.v("onSelect", "Scrolling index - " + index);
 //                VisitUtils.scrollNow(recyclerView, 100, 0, 1000, mIsEditMode, mLoadedIds.contains(parentRootQuestionId));
@@ -331,7 +402,7 @@ public class VisitReasonQuestionsFragment extends Fragment {
             }
 
 
-            completeProcess(this, index);
+            completeProcess(this, questionIndex);
 //            if (mCurrentComplainNodeOptionsIndex < mCurrentNode.getOptionsList().size() - 1)
 //                mCurrentComplainNodeOptionsIndex++;
 //            else {
@@ -416,12 +487,33 @@ public class VisitReasonQuestionsFragment extends Fragment {
         }
         if (mRootComplainBasicInfoHashMap.get(mCurrentComplainNodeIndex).isAssociateSymptom()) {
             //linearLayoutManager.setStackFromEnd(false);
+            if (mInlineAssociateSymptomsAdapterPosition >= 0) {
+                // The section was already shown in its place and submitted before the questions after it,
+                // so the last question finishes the visit reason questions (that section's Submit did this
+                // when it was shown at the end).
+                if (!mIsEditMode && mCurrentNode.isDataCaptured()
+                        && mCurrentNode.checkAllRequiredAnsweredRootNode(requireContext()).result) {
+                    itemSelection.onAllAnswered(true);
+                }
+                return false;
+            }
             if (!mQuestionsListingAdapter.isIsAssociateSymptomsLoaded())
                 mQuestionsListingAdapter.addItem(mCurrentNode, mChiefComplainRootNodeList.get(mCurrentComplainNodeIndex).getEngineVersion());
             mQuestionsListingAdapter.setAssociateSymptomsLoaded(true);
             return false;
         } else {
             //linearLayoutManager.setStackFromEnd(false);
+            if (mCurrentComplainNodeOptionsIndex != index && isTimeToShowAssociateSymptomsInline()) {
+                // Fix for question numbers not matching the protocol index: the next question comes after
+                // the Associated symptoms section in the protocol, so show the section here first. The
+                // question index steps back so that the section's Submit brings up that next question.
+                Node associateSymptoms = mChiefComplainRootNodeList.get(mChiefComplainRootNodeList.size() - 1);
+                mInlineAssociateSymptomsAdapterPosition = mQuestionsListingAdapter.geItems().size();
+                mQuestionsListingAdapter.addItem(associateSymptoms, mChiefComplainRootNodeList.get(mCurrentComplainNodeIndex).getEngineVersion());
+                mQuestionsListingAdapter.setAssociateSymptomsLoaded(true);
+                mCurrentComplainNodeOptionsIndex--;
+                return true;
+            }
             if (mCurrentComplainNodeOptionsIndex != index) {
                 mQuestionsListingAdapter.addItem(mCurrentNode.getOptionsList().get(mCurrentComplainNodeOptionsIndex),
                         mChiefComplainRootNodeList.get(mCurrentComplainNodeIndex).getEngineVersion());

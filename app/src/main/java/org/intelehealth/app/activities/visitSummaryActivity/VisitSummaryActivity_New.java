@@ -5727,6 +5727,10 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
                 } else {
                     if (valueArray.length > 1)
                         physFindingsView.setText(Html.fromHtml(valueArray[1]));//.replaceFirst("<b>", "<br/><b>")));
+                    else
+                        // No general exams were asked by the protocol, so there is no "General exams:"
+                        // heading to split at - show the findings as they are instead of the placeholder
+                        physFindingsView.setText(Html.fromHtml(valueArray[0]));
                 }
 
             } else {

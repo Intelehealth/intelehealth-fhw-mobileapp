@@ -22,6 +22,10 @@ import org.intelehealth.klivekit.data.PreferenceHelper
 import org.intelehealth.klivekit.model.RtcArgs
 import org.intelehealth.klivekit.socket.SocketManager
 import org.intelehealth.klivekit.utils.RTC_ARGS
+
+import android.app.NotificationManager
+import com.google.gson.Gson
+import kotlin.random.Random
 import kotlin.system.exitProcess
 
 /**
@@ -52,12 +56,42 @@ object CallHandlerUtils {
         } else if (callArgs.isBusyCall()) {
             // cancel notification with busy message
         } else if (callArgs.isIncomingCall() or callArgs.isCallAccepted() or callArgs.isOutGoingCall()) {
-            IntentUtils.getHeadsUpNotificationServiceIntent(callArgs, context).also {
-                ContextCompat.startForegroundService(context, it)
+            try {
+                IntentUtils.getHeadsUpNotificationServiceIntent(callArgs, context).also {
+                    ContextCompat.startForegroundService(context, it)
+                }
+            } catch (e: Exception) {
+                // Android can refuse a foreground-service start from the background
+                // (e.g. ForegroundServiceStartNotAllowedException). Without this the
+                // process crashes and the incoming call is lost - show a call
+                // notification instead.
+                Timber.e { "Could not start HeadsUpNotificationService: ${e.message}" }
+                if (callArgs.isIncomingCall() && !callArgs.isCallAccepted()) {
+                    showIncomingCallFallback(callArgs, context)
+                }
             }
         }
     }
-
+    private fun showIncomingCallFallback(callArgs: RtcArgs, context: Context) {
+        try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(CallNotificationHandler.getNotificationChannel(context, 1))
+            }
+            callArgs.notificationId = Random(System.currentTimeMillis()).nextInt(CallConstants.MAX_INT)
+            callArgs.callMode = CallMode.INCOMING
+            // same hand-off the service does, so the call screen can read the args
+            PreferenceHelper(context).save(PreferenceHelper.MESSAGE_BODY, Gson().toJson(callArgs))
+            manager.notify(
+                callArgs.notificationId,
+                CallNotificationHandler.getIncomingNotificationBuilder(context, callArgs)
+                    .setTimeoutAfter(60_000L) // no service timer in this path, so expire it here
+                    .build()
+            )
+        } catch (e: Exception) {
+            Timber.e { "Incoming call fallback notification failed: ${e.message}" }
+        }
+    }
     /**
      * Operate all incoming, outgoing and ongoing call action
      * @param context Context of current scope

@@ -147,6 +147,12 @@ class HeadsUpNotificationService : Service(), SensorEventListener {
             rtcArgs = IntentCompat.getParcelableExtra(intent, RTC_ARGS, RtcArgs::class.java)
             rtcArgs?.let {
                 it.notificationId = notificationId
+                // When started from a killed-app push no screen has connected the socket yet.
+                // Without this the "caller cancelled / no answer" events never arrive while
+                // ringing, and Decline can't reach the caller.
+                if (!SocketManager.instance.isConnected()) {
+                    SocketManager.instance.connect(it.socketUrl)
+                }
                 Timber.d { "Message call type **** ${it.callType}" }
                 Timber.d { "Message call mode **** ${it.callMode}" }
                 Timber.d { "Message call status **** ${it.callStatus}" }

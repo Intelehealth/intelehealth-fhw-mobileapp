@@ -102,9 +102,9 @@ public class PastMedicalHistoryFragment extends Fragment {
 
         if (mIsEditMode) {
             view.findViewById(R.id.ll_footer).setVisibility(View.VISIBLE);
-            if (!((VisitCreationActivity) requireActivity()).isEditTriggerFromVisitSummary()) {
-                view.findViewById(R.id.btn_cancel).setVisibility(View.INVISIBLE);
-            }
+            // Fix for the Back button missing in edit mode: it was hidden unless the history was opened from
+            // the Visit summary, so after "Change" on the history summary there was no way back. It is shown
+            // in both cases now (see the click handler below).
             view.findViewById(R.id.btn_submit).setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View view) {
@@ -119,6 +119,9 @@ public class PastMedicalHistoryFragment extends Fragment {
                     if (mIsEditMode && ((VisitCreationActivity) requireActivity()).isEditTriggerFromVisitSummary()) {
                         requireActivity().setResult(Activity.RESULT_OK);
                         requireActivity().finish();
+                    } else if (mIsEditMode) {
+                        // opened with "Change" on the history summary: back to that summary, as it was
+                        ((VisitCreationActivity) requireActivity()).cancelPastMedicalHistoryEdit();
                     }
                 }
             });

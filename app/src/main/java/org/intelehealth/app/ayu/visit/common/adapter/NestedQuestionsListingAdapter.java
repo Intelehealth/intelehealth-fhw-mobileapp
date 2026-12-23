@@ -50,6 +50,7 @@ import org.intelehealth.app.ayu.visit.common.VisitUtils;
 import org.intelehealth.app.ayu.visit.model.ComplainBasicInfo;
 import org.intelehealth.app.ayu.visit.reason.adapter.OptionsChipsGridAdapter;
 import org.intelehealth.app.knowledgeEngine.Node;
+import org.intelehealth.app.knowledgeEngine.OptionSelection;
 import org.intelehealth.app.knowledgeEngine.PhysicalExam;
 import org.intelehealth.app.shared.FirstLetterUpperCaseInputFilter;
 import org.intelehealth.app.ui.filter.EmojiExcludeFilter;
@@ -83,6 +84,10 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
     //private int mTotalQuery = 0;
     RecyclerView mRecyclerView, mRootRecyclerView;
     private int mLastImageCaptureSelectedNodeIndex = 0;
+    /**
+     * The "Take a picture" node whose picture box asked for the camera (see {@link #addImageInLastNode}).
+     */
+    private Node mLastImageCaptureNode;
     private boolean mIsEditMode;
     private String engineVersion;
     private Set<String> mLoadedIds = new HashSet<String>();
@@ -98,16 +103,39 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
     }
 
 
+    /**
+     * Fix for captured pictures not shown (Pimples / Skin Examination: Skin &gt; Skin lesions present &gt; Take a
+     * picture, and every protocol asking for that exam): the picture was added to the row of this list, but
+     * the picture box draws the pictures of the "Take a picture" node. Where the picture is one of the
+     * row's follow-up questions (the row is "Skin lesions present", shown with its questions as chips) those
+     * are two nodes, so the picture was kept where it is never drawn. It is now kept on the "Take a picture"
+     * node that asked for it; where the row is that node itself (Oedema &gt; Yes &gt; Take a picture) nothing
+     * changes. The exam question keeps its own copy, which is saved (QuestionsListingAdapter).
+     */
     public void addImageInLastNode(String image) {
-        mItemList.get(mLastImageCaptureSelectedNodeIndex).getImagePathList().add(image);
+        if (mLastImageCaptureSelectedNodeIndex < 0 || mLastImageCaptureSelectedNodeIndex >= mItemList.size()) return;
+        Node pictureNode = pictureNodeOfLastCapture();
+        if (pictureNode.getImagePathList() == null) pictureNode.setImagePathList(new ArrayList<>());
+        if (!pictureNode.getImagePathList().contains(image)) pictureNode.getImagePathList().add(image);
         CustomLog.v("showCameraView", "ImageCaptured mLastImageCaptureSelectedNodeIndex - " + mLastImageCaptureSelectedNodeIndex);
         CustomLog.v("showCameraView", "ImageCaptured - " + new Gson().toJson(mItemList.get(mLastImageCaptureSelectedNodeIndex)));
         notifyItemChanged(mLastImageCaptureSelectedNodeIndex);
     }
 
     public void removeImageInLastNode(int index, String image) {
-        mItemList.get(mLastImageCaptureSelectedNodeIndex).getImagePathList().remove(index);
+        if (mLastImageCaptureSelectedNodeIndex < 0 || mLastImageCaptureSelectedNodeIndex >= mItemList.size()) return;
+        // the picture removed from the box is on the node the box draws (see addImageInLastNode)
+        List<String> images = pictureNodeOfLastCapture().getImagePathList();
+        if (images != null) {
+            if (image != null && images.contains(image)) images.remove(image);
+            else if (index >= 0 && index < images.size()) images.remove(index);
+        }
         notifyItemChanged(mLastImageCaptureSelectedNodeIndex);
+    }
+
+    /** The node the picture box of the last camera request draws: the requesting node, else the row. */
+    private Node pictureNodeOfLastCapture() {
+        return mLastImageCaptureNode != null ? mLastImageCaptureNode : mItemList.get(mLastImageCaptureSelectedNodeIndex);
     }
 
     public void setSuperNodeList(List<Node> nodes) {
@@ -248,6 +276,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
 
 
             genericViewHolder.tvQuestion.setText(genericViewHolder.node.findDisplay());
+            genericViewHolder.tvQuestion.setVisibility(View.VISIBLE); // see isAnswerTitleRepeatedByFollowUp
             CustomLog.v(TAG, "onBindViewHolder - rawPosition - " + rawPosition);
             CustomLog.v(TAG, "onBindViewHolder - instance - " + this);
             for (int i = 0; i < mItemList.size(); i++) {
@@ -323,6 +352,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
                 } else {
                     genericViewHolder.skipButton.setVisibility(View.VISIBLE);
                 }
+                showSkippedState(genericViewHolder.skipButton, currentNode);
             }
         }
 
@@ -371,13 +401,49 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
                 // check for end node or custom input node
                 if (currentNode.getOptionsList().size() == 1 &&
                         (currentNode.getOptionsList().get(0).getOptionsList() == null || currentNode.getOptionsList().get(0).getOptionsList().isEmpty())) {
+                    if (isFollowUpQuestionWithOwnWording(currentNode))
+                        genericViewHolder.tvQuestion.setText(currentNode.getOptionsList().get(0).findDisplay());
                     routeByType(genericViewHolder, currentNode, currentNode.getOptionsList().get(0), position, isSuperNested, false);
                 } else {
+                    if (isAnswerTitleRepeatedByFollowUp(currentNode))
+                        genericViewHolder.tvQuestion.setVisibility(View.GONE);
                     showOptionsData(currentNode, genericViewHolder, currentNode.getOptionsList(), position, isSuperNested, isGotFromChipSelected);
                 }
                 break;
         }
         VisitUtils.scrollNow(mRootRecyclerView, 1000, 0, 300, mIsEditMode, mLoadedIds.contains(mItemList.get(position).getId()));
+    }
+
+    /**
+     * Fix for Patient History > Menstrual history "Did you attain menarche?" &gt; Yes (also "Did you attain
+     * menopause?" &gt; Yes): choosing Yes adds it as its own row, and its only follow-up, "At what age did your
+     * periods begin (in years)?", is a number field drawn inside that row. The row kept the answer's name, so
+     * the user saw "Yes" above the field instead of the question. When an answer marked "havingNestedQuestion"
+     * leads to a single question that has its own wording ("display"), the row shows that question.
+     * Follow-ups without their own wording (e.g. "Any treatment sought" &gt; Yes &gt; Describe) keep "Yes".
+     */
+    private static boolean isFollowUpQuestionWithOwnWording(Node answer) {
+        if (!answer.isHavingNestedQuestion()) return false;
+        Node followUp = answer.getOptionsList().get(0);
+        String display = followUp.getDisplay();
+        return display != null && !display.trim().isEmpty() && !display.trim().equalsIgnoreCase(followUp.getText().trim());
+    }
+
+    /**
+     * Fix for "Yes" shown above its follow-up question (Anxiety, physical exam Nervous System: Upper limbs &gt;
+     * Tremors &gt; Yes &gt; "If yes, which side of upper limb is affected?"; likewise Strength &gt; Weak, Coordination
+     * &gt; Abnormal): choosing Yes adds it as its own row, titled "Yes", and its only follow-up, a question with
+     * its own wording and answers, is drawn inside that row as a card of its own, with that wording. So "Yes"
+     * stood as a heading above the question. Such a row shows no title of its own; the follow-up's card
+     * right under it carries the question. Like {@link #isFollowUpQuestionWithOwnWording(Node)} (the same
+     * case where the follow-up is a single field), answers with several follow-ups, or with a follow-up
+     * without its own wording, keep their title.
+     */
+    private static boolean isAnswerTitleRepeatedByFollowUp(Node answer) {
+        if (answer.getOptionsList() == null || answer.getOptionsList().size() != 1) return false;
+        if (!isFollowUpQuestionWithOwnWording(answer)) return false;
+        Node followUp = answer.getOptionsList().get(0);
+        return followUp.getOptionsList() != null && !followUp.getOptionsList().isEmpty();
     }
 
     private int getCount(int adapterPosition, int rootIndex) {
@@ -764,14 +830,20 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
             // *****************
             for (int i = 0; i < options.size(); i++) {
                 options.get(i).setNestedLeve(options.get(i).getNestedLeve() + 1);
-                addInputVisibilityTag(options.get(i), selectedNode, holder.singleComponentContainer);
             }
+            syncInputVisibilityTag(selectedNode, options, holder.singleComponentContainer);
 
             OptionsChipsGridAdapter optionsChipsGridAdapter = new OptionsChipsGridAdapter(holder.optionRecyclerView, mContext, mItemList.get(index), options,
                     (node, isLoadingForNestedEditData) -> {
                         CustomLog.d(TAG, "onSelect: isLoadingForNestedEditData - " + isLoadingForNestedEditData + "\n" + mItemList.toString());
                         //CustomLog.d(TAG, "onSelect selectedNode: " + new Gson().toJson(selectedNode));
                         if (index == mItemList.size()) return;
+                        // Fix for the Describe field staying on screen after another answer is picked (e.g. Skin
+                        // Examination > Type of skin lesions? > Other): picking another answer unselects the
+                        // exclusive "Other", but the container was still marked as showing a text input, so the
+                        // Describe field was kept. Mark it again from the answers selected now.
+                        syncInputVisibilityTag(selectedNode, options, holder.singleComponentContainer);
+                        if (!isLoadingForNestedEditData) removeUnselectedAnswerRows(index, options);
                         if (!isLoadingForNestedEditData)
                             VisitUtils.scrollNow(mRootRecyclerView, 1000, 0, 300, mIsEditMode, mItemList.size() <= index || mLoadedIds.contains(mItemList.get(index).getId()));
                         if (!isLoadingForNestedEditData) {
@@ -928,8 +1000,8 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
                                                     found = true;
                                                     // remove all the next nodes of the selected node - nested options.
                                                     //while (mItemList.size() > i) {
-                                                        mItemList.remove(i);
-                                                        notifyItemRemoved(i);
+                                                    mItemList.remove(i);
+                                                    notifyItemRemoved(i);
                                                     //}
                                                     //break;
                                                 }
@@ -943,7 +1015,9 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
 
                             return;
                         } else if (!type.isEmpty() && node.isSelected()) {
-                            if (node.isExcludedFromMultiChoice() || !mItemList.get(index).isMultiChoice()) {
+                            // Fix for "None" not unselecting the other answers: also for a "None" the protocol
+                            // does not mark (see Node.isExcludedFromMultiChoiceInMultiChoice)
+                            if (node.isExcludedFromMultiChoiceInMultiChoice() || !mItemList.get(index).isMultiChoice()) {
                                 for (int i = 0; i < options.size(); i++) {
                                     if (!options.get(i).getText().equals(node.getText())) {
                                         options.get(i).unselectAllNestedNode();
@@ -953,14 +1027,13 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
                             mItemList.remove(1);
                             notifyItemRemoved(1);
                         }*/
-                                // start
-                                for (int i = 0; i < mItemList.size(); i++) {  // Note: here if the node - Option A is selected than for those which are not selected those nested questions will be removed making the previous options to disapper in case of single choice options. - Prajwal
-                                    if (!mItemList.get(i).isSelected()) { // here, all those that are not selected nested - options those will be removed thus, keeping only the current selection options - nested options visible.
-                                        mItemList.remove(i);
-                                        notifyItemRemoved(i);
-                                    }
-                                }
-                                // end
+                                // Fix for the next question not shown after choosing "Other" (Oedema protocol and every
+                                // protocol with General Signs: Oedema > Yes > "Where did you see oedema?" > Other): this
+                                // removed every row of the list that was not selected, also the protocol's next questions
+                                // ("What type of oedema?", Take a picture) already on screen but not answered yet. The flow
+                                // still counted them as asked, so they never came back. Only the rows of this question's
+                                // answers that are no longer selected are removed.
+                                removeUnselectedAnswerRows(index, options);
                             }
                             //holder.singleComponentContainer.removeAllViews();
                             //holder.singleComponentContainer.setVisibility(View.VISIBLE);
@@ -995,7 +1068,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
                         checkAndHideSkipButton(holder.skipButton);
                         if (type.equals("options")) {
                             CustomLog.v(TAG, "Option got!");
-                            addItem(TAG, node);
+                            addAnswerRow(index, options, node);
                             //showNestedItemsV2(node, holder, node.getOptionsList(), index, false, false);
                         } else {
                             routeByType(holder, selectedNode, node, index, true, true);
@@ -1016,6 +1089,60 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
 
     }
 
+    /**
+     * Fix for the Describe field staying on screen in a nested question (Parotid swelling physical exam
+     * Oedema &gt; Yes &gt; "Where did you see oedema?" &gt; Other; also e.g. Any associated pain &gt; Yes &gt; Radiates
+     * to &gt; Other): choosing "Other" adds it as its own row below the question (that row shows Describe).
+     * The row was only removed when "Other" itself was tapped again and only by its name; choosing another
+     * answer (which unselects "Other") never removed it. After every tap, remove the rows below the question
+     * that belong to one of its answers that is no longer selected (OptionSelection has already cleared what
+     * was answered under it), so Describe is shown exactly while "Other" is selected.
+     */
+    private void removeUnselectedAnswerRows(int questionIndex, List<Node> options) {
+        int firstRemoved = -1;
+        for (int i = mItemList.size() - 1; i > questionIndex; i--) {
+            Node row = mItemList.get(i);
+            if (row.isSelected() || !isUnderAnyOption(options, row)) continue;
+            mItemList.remove(i);
+            notifyItemRemoved(i);
+            firstRemoved = i;
+        }
+        // the rows after a removed one moved up: bind them again so their taps use their new position
+        if (firstRemoved >= 0 && firstRemoved < mItemList.size())
+            notifyItemRangeChanged(firstRemoved, mItemList.size() - firstRemoved);
+    }
+
+    /**
+     * Shows an answer that has its own follow-up (e.g. "Other" &gt; Describe) as a row right below its question
+     * and that question's other answer rows, so it stays above the protocol's next questions already on screen
+     * ("What type of oedema?", Take a picture) instead of being added after them.
+     */
+    private void addAnswerRow(int questionIndex, List<Node> options, Node answer) {
+        for (Node row : mItemList) {
+            if (row.getId() != null && row.getId().equalsIgnoreCase(answer.getId())) return;
+        }
+        int position = questionIndex + 1;
+        while (position < mItemList.size() && isUnderAnyOption(options, mItemList.get(position))) position++;
+        if (position >= mItemList.size()) {
+            addItem(TAG, answer);
+            return;
+        }
+        mItemList.add(position, answer);
+        mIndexMappingHashMap.put(mItemList.size() - 1, mRootIndex);
+        notifyItemInserted(position);
+        // the rows after it moved down: bind them again so their taps use their new position
+        notifyItemRangeChanged(position + 1, mItemList.size() - position - 1);
+    }
+
+    /** Whether the node is one of the options, or anywhere below one of them. */
+    private static boolean isUnderAnyOption(List<Node> options, Node node) {
+        if (options == null) return false;
+        for (Node option : options) {
+            if (option == node || isUnderAnyOption(option.getOptionsList(), node)) return true;
+        }
+        return false;
+    }
+
     private void changeInputVisibility(boolean multiChoice, LinearLayout view) {
         if (!getInputVisibility(multiChoice, view)) view.removeAllViews();
     }
@@ -1025,15 +1152,27 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
         return false;
     }
 
-    private void addInputVisibilityTag(Node node, Node selectedNode, View view) {
-        Timber.tag(TAG).d(" ChildNested Parent => %s", selectedNode.getText());
-        Timber.tag(TAG).d(" ChildNested => %s", node.getText());
-        Timber.tag(TAG).d(" ChildNested Type => %s", node.getInputType());
-        Timber.tag(TAG).d(" ChildNested selected => %s", node.isSelected());
-        if (node.getInputType().equals("text") && selectedNode.isMultiChoice()) {
-            Timber.tag(TAG).d("ChildNested %s => %s", node.getText(), node.isSelected());
-            view.setTag(node.isSelected());
-        }
+    /**
+     * Keeps the text input (e.g. "Other" > Describe) of a multi-choice question shown only while a text
+     * answer is still selected (see OptionSelection.hasSelectedTextInput). The answers under an option
+     * that was unselected are cleared by OptionSelection when it is unselected.
+     */
+    private void syncInputVisibilityTag(Node selectedNode, List<Node> options, LinearLayout view) {
+        if (!selectedNode.isMultiChoice()) return;
+        view.setTag(OptionSelection.hasSelectedTextInput(options));
+    }
+
+    /**
+     * Fix for Skip on a nested question (e.g. Skin lesions present > Type of skin lesions?) not showing that
+     * it was skipped: the button was drawn as untapped again, so it could be tapped again and again. A skipped
+     * question without an answer shows Skip ticked, like the other questions, and the tap is not repeated;
+     * choosing an answer and submitting it undoes the skip.
+     */
+    private static void showSkippedState(Button skipButton, Node question) {
+        if (!question.isSkipped() || question.isSelected()) return;
+        skipButton.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_baseline_check_18_white, 0);
+        skipButton.setBackgroundResource(R.drawable.ui2_common_primary_bg);
+        skipButton.setClickable(false);
     }
 
     private void checkAndHideSkipButton(Button skipButton) {
@@ -1363,6 +1502,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
             public void onClick(View view) {
                 //openCamera(getImagePath(), "");
                 mLastImageCaptureSelectedNodeIndex = index;
+                mLastImageCaptureNode = node;
                 mOnItemSelection.onCameraRequest();
             }
         });
@@ -1374,6 +1514,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
                 node.setImageUploaded(false);
                 node.setDataCaptured(false);
                 mLastImageCaptureSelectedNodeIndex = index;
+                mLastImageCaptureNode = node;
                 mOnItemSelection.onCameraRequest();
             }
         });
@@ -1402,6 +1543,8 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
                 public void onImageRemoved(int imageIndex, String image) {
                     node.setImageUploaded(false);
                     node.setDataCaptured(false);
+                    mLastImageCaptureSelectedNodeIndex = index;
+                    mLastImageCaptureNode = node;
                     mOnItemSelection.onImageRemoved(index, imageIndex, image);
                 }
 
@@ -1410,6 +1553,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
                     node.setImageUploaded(false);
                     node.setDataCaptured(false);
                     mLastImageCaptureSelectedNodeIndex = index;
+                    mLastImageCaptureNode = node;
                     mOnItemSelection.onCameraRequest();
                 }
             });
@@ -2230,6 +2374,9 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
 
             submitButton.setOnClickListener(view -> {
                 if (mItemList.get(index).isSelected()) {
+                    // Fix for Confirm not showing a validation message after an answer was changed: the
+                    // nested question is submitted, so its changes no longer wait for Submit
+                    Node.clearAwaitingSubmit(mItemList.get(index));
                     mItemList.get(index).setSkipped(false);
                     AdapterUtils.setToDisable(skipButton);
                     mItemList.get(index).setSelected(true);
@@ -2249,6 +2396,12 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
             skipButton.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View view) {
+                    // already skipped (a second tap): skipping again would ask the next question twice
+                    if (mItemList.get(index).isSkipped() && !mItemList.get(index).isSelected()) return;
+                    skipButton.setClickable(false);
+                    // Fix for Confirm not showing a validation message after an answer was changed: a
+                    // skipped nested question has nothing left to submit
+                    Node.clearAwaitingSubmit(mItemList.get(index));
 
                     mItemList.get(index).setSelected(false);
                     mItemList.get(index).setDataCaptured(false);

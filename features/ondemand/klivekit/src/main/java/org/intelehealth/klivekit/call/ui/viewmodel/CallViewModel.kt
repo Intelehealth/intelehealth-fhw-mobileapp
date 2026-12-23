@@ -234,34 +234,34 @@ open class CallViewModel(
         }
     }
 
-   /* private fun onParticipantReconnected(it: RoomEvent.Reconnected) {
+    /* private fun onParticipantReconnected(it: RoomEvent.Reconnected) {
+         Timber.e { "onParticipantReconnected =>" + it.room.name }
+         remoteParticipant?.let { remote ->
+             getVideoTrack(remote)?.let { track ->
+                 updateParticipantVideoTrack(track)
+             }
+         }
+     }*/
+    private fun onParticipantReconnected(it: RoomEvent.Reconnected) {
         Timber.e { "onParticipantReconnected =>" + it.room.name }
+        isRoomReconnecting = false
         remoteParticipant?.let { remote ->
             getVideoTrack(remote)?.let { track ->
                 updateParticipantVideoTrack(track)
             }
         }
-    }*/
-   private fun onParticipantReconnected(it: RoomEvent.Reconnected) {
-       Timber.e { "onParticipantReconnected =>" + it.room.name }
-       isRoomReconnecting = false
-       remoteParticipant?.let { remote ->
-           getVideoTrack(remote)?.let { track ->
-               updateParticipantVideoTrack(track)
-           }
-       }
-       if (remoteLeftWhileReconnecting) {
-           remoteLeftWhileReconnecting = false
-           // Give the remote participant time to reappear; only report that they left
-           // if they are still missing after the grace period.
-           viewModelScope.launch {
-               delay(REMOTE_REJOIN_GRACE_MS)
-               if (room.remoteParticipants.isEmpty()) {
-                   mutableRemoteParticipantDisconnected.postValue(true)
-               }
-           }
-       }
-   }
+        if (remoteLeftWhileReconnecting) {
+            remoteLeftWhileReconnecting = false
+            // Give the remote participant time to reappear; only report that they left
+            // if they are still missing after the grace period.
+            viewModelScope.launch {
+                delay(REMOTE_REJOIN_GRACE_MS)
+                if (room.remoteParticipants.isEmpty()) {
+                    mutableRemoteParticipantDisconnected.postValue(true)
+                }
+            }
+        }
+    }
     /*private fun onParticipantReconnecting(it: RoomEvent.Reconnecting) {
         Timber.e { "onParticipantReconnecting =>" + it.room.name }
     }*/

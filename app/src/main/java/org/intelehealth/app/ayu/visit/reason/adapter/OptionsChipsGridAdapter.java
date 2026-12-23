@@ -15,6 +15,8 @@ import com.google.gson.Gson;
 
 import org.intelehealth.app.R;
 import org.intelehealth.app.knowledgeEngine.Node;
+import org.intelehealth.app.knowledgeEngine.OptionSelection;
+import org.intelehealth.app.knowledgeEngine.PictureAnswers;
 import org.intelehealth.app.utilities.CustomLog;
 
 import java.util.ArrayList;
@@ -74,8 +76,8 @@ public class OptionsChipsGridAdapter extends RecyclerView.Adapter<RecyclerView.V
                     genericViewHolder.tvName.setEnabled(false);
                     genericViewHolder.tvName.setBackgroundResource(R.drawable.ui2_chip_type_inactive_bg);
                     genericViewHolder.tvName.setTextColor(ContextCompat.getColor(mContext,R.color.ui2_black_text_color));
-                    genericViewHolder.node.setSelected(false);
-                    genericViewHolder.node.setDataCaptured(false);
+                    // a hidden (duplicate) option is unselected: clear its answers too, like any unselected option
+                    OptionSelection.clearAnswers(genericViewHolder.node);
                 } else {
                     genericViewHolder.tvName.setBackgroundResource(R.drawable.ui2_common_button_bg_submit);
                     genericViewHolder.tvName.setTextColor(ContextCompat.getColor(mContext,R.color.white));
@@ -96,6 +98,11 @@ public class OptionsChipsGridAdapter extends RecyclerView.Adapter<RecyclerView.V
                 genericViewHolder.tvName.setBackgroundResource(R.drawable.edittext_border_blue);
                 genericViewHolder.tvName.setTextColor(ContextCompat.getColor(mContext,R.color.ui2_black_text_color));
 
+                // "Take a picture" after "Normal" (Nutrition status, Face, Ears, Neck, Mouth, ...) or "No" / "None"
+                // (Surgical scars, Swelling) is unselected, with its normal look (no grey background). Tapping it
+                // unselects that answer and selects the picture, so the two are never selected together (see
+                // OptionSelection, PictureAnswers.isPictureBlockingAnswer); only hidden (duplicate) options are
+                // greyed.
                 if (genericViewHolder.node.isNeedToHide()) {
                     genericViewHolder.tvName.setEnabled(false);
                     genericViewHolder.tvName.setBackgroundResource(R.drawable.ui2_chip_type_inactive_bg);
@@ -127,39 +134,13 @@ public class OptionsChipsGridAdapter extends RecyclerView.Adapter<RecyclerView.V
                 CustomLog.v("node", "isExcludedFromMultiChoice - " + node.isExcludedFromMultiChoice());
                 CustomLog.v("node", "enableExclusiveOption - " + node.isEnableExclusiveOption());
                 CustomLog.v("node", "isExclusiveOption - " + node.isExclusiveOption());
-                if (!mParentNode.isMultiChoice()) {
-                    if (mParentNode.isEnableExclusiveOption()) {
-                        if (!node.isExclusiveOption()) {
-                            for (int i = 0; i < mItemList.size(); i++) {
-                                if (!mItemList.get(i).isExclusiveOption())
-                                    mItemList.get(i).setSelected(false);
-                            }
-                        }
-                        mItemList.get(index).setSelected(!mItemList.get(index).isSelected());
-                    } else {
-                        for (int i = 0; i < mItemList.size(); i++) {
-                            if (i == index) {
-                                //mItemList.get(i).setSelected(i == index);
-                                mItemList.get(index).setSelected(!mItemList.get(index).isSelected());
-                            } else {
-                                mItemList.get(i).setSelected(false);
-                            }
-                        }
-                    }
-                } else {
-                    if (node.isExcludedFromMultiChoice()) {
-                        for (int i = 0; i < mItemList.size(); i++) {
-                            if (i != index && !mItemList.get(i).isExclusiveOption())
-                                mItemList.get(i).setSelected(false);
-                        }
-                    } else {
-                        for (int i = 0; i < mItemList.size(); i++) {
-                            if (mItemList.get(i).isExcludedFromMultiChoice() && !node.isExclusiveOption())
-                                mItemList.get(i).setSelected(false);
-                        }
-                    }
-                    mItemList.get(index).setSelected(!mItemList.get(index).isSelected());
-                }
+                // Common fix for every protocol: the selection rules, and clearing the answers (e.g. the
+                // "Other" > Describe text) under every option this tap unselects, live in OptionSelection.
+                OptionSelection.toggle(mParentNode, mItemList, index);
+                // Fix for Confirm not showing a validation message after an answer was changed (e.g. Painful
+                // periods, edit mode): a multi-choice question is answered with its Submit, so remember that
+                // it was changed until then; Confirm asks for it to be submitted first.
+                if (mParentNode.isMultiChoice()) mParentNode.setAwaitingSubmit(true);
                 mOnItemSelection.onSelect(mItemList.get(index), false);
                 notifyDataSetChanged();
             });

@@ -2,6 +2,8 @@ package org.intelehealth.app.ayu.visit.common;
 
 import androidx.recyclerview.widget.RecyclerView;
 
+import org.json.JSONException;
+import org.json.JSONObject;
 import org.intelehealth.app.knowledgeEngine.AgeLimit;
 import org.intelehealth.app.knowledgeEngine.Node;
 import org.intelehealth.app.utilities.CustomLog;
@@ -185,6 +187,97 @@ AB NEGATIVE = 1231*/
             if (node != null && node.getText() != null && node.getText().equals(target.getText())) return node;
         }
         return null;
+    }
+
+    /**
+     * Fix for Vomiting under Associated symptoms (e.g. Abdominal distention, Abdominal pain): the app already
+     * asks Yes / No for every Associated symptom, but these protocols also give the symptom its own "No" and
+     * "Yes" options, with follow-up questions under "Yes" ("How does the vomited particles look?"). The user
+     * was asked Yes / No a second time and then shown those child options. Expected: only the app's Yes / No,
+     * with nothing more after Yes or No. So a symptom whose only options are a "No" without follow-ups and a
+     * "Yes" becomes a plain Yes / No symptom: both options, and the follow-ups under "Yes", are removed.
+     * Symptoms with any other options (e.g. Cough: Dry / Productive) are left as they are.
+     */
+    public static void removeYesNoOptionsFromAssociatedSymptoms(Node associateSymptoms) {
+        if (associateSymptoms == null || associateSymptoms.getOptionsList() == null) return;
+        for (Node symptom : associateSymptoms.getOptionsList()) {
+            List<Node> options = symptom.getOptionsList();
+            if (options == null || options.size() != 2) continue;
+            Node yesOption = null;
+            Node noOption = null;
+            for (Node option : options) {
+                String text = option.getText() == null ? "" : option.getText().trim();
+                if (text.equalsIgnoreCase("Yes")) yesOption = option;
+                else if (text.equalsIgnoreCase("No")) noOption = option;
+            }
+            if (yesOption == null || noOption == null) continue;
+            if (noOption.getOptionsList() != null && !noOption.getOptionsList().isEmpty()) continue;
+            // No options left: the symptom is answered with the app's own Yes / No only
+            symptom.setOptionsList(new ArrayList<>());
+        }
+    }
+
+    /**
+     * An "Other" answer is followed by a "Describe" text field in the protocols. Some protocols (e.g.
+     * "Other associated symptoms" in Abdominal distention) leave "Other" without it, so the user could not
+     * say what the other problem is. Add the missing "Describe" to every "Other" that has no follow-up and
+     * no input type of its own, at any level below the given question. It copies a "Describe" found in the
+     * same protocol, so it takes that field's labels (translated only if that field is translated).
+     */
+    public static void addMissingDescribeToOther(Node question, Node describeTemplate) {
+        if (question == null || question.getOptionsList() == null) return;
+        for (Node option : question.getOptionsList()) {
+            boolean isOther = option.getText() != null && option.getText().trim().equalsIgnoreCase("Other");
+            boolean hasNoFollowUp = option.getOptionsList() == null || option.getOptionsList().isEmpty();
+            boolean hasNoInputType = option.getInputType() == null || option.getInputType().trim().isEmpty();
+            if (isOther && hasNoFollowUp && hasNoInputType) {
+                List<Node> describeOptions = new ArrayList<>();
+                describeOptions.add(createDescribeNode(option.getId() + "_describe", describeTemplate));
+                option.setOptionsList(describeOptions);
+            } else {
+                addMissingDescribeToOther(option, describeTemplate);
+            }
+        }
+    }
+
+    /**
+     * @return the first free text "Describe" field at any level below the given node, or null
+     */
+    public static Node findDescribeNode(Node node) {
+        if (node == null || node.getOptionsList() == null) return null;
+        for (Node option : node.getOptionsList()) {
+            boolean isLeaf = option.getOptionsList() == null || option.getOptionsList().isEmpty();
+            if (isLeaf && option.getText() != null && option.getText().trim().equalsIgnoreCase("Describe")
+                    && "text".equalsIgnoreCase(option.getInputType())) {
+                return option;
+            }
+            Node found = findDescribeNode(option);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private static Node createDescribeNode(String id, Node template) {
+        Node describe;
+        if (template != null) {
+            describe = new Node(template);
+        } else {
+            try {
+                JSONObject json = new JSONObject();
+                json.put("id", id);
+                json.put("text", "Describe");
+                json.put("language", "%");
+                json.put("input-type", "text");
+                describe = new Node(json);
+            } catch (JSONException e) {
+                CustomLog.e("VisitUtils", "createDescribeNode: " + e.getMessage());
+                describe = new Node(new JSONObject());
+            }
+        }
+        describe.setId(id);
+        describe.setOptionsList(new ArrayList<>());
+        describe.setDataCaptured(false);
+        return describe;
     }
 
     public static void scrollNow(RecyclerView recyclerView, long delayMills, int dx, int dy, boolean isEditMode, boolean isAlreadyLoaded) {

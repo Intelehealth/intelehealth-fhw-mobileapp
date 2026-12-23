@@ -91,6 +91,21 @@ public class Node implements Serializable {
     private boolean enableExclusiveOption;
     private boolean isExclusiveOption;
     private boolean havingNestedQuestion;
+    // Fix for question numbers not matching the protocol index (e.g. Abdominal distention, Heartburn).
+    // True when the protocol numbers this question with an "index" field; only such protocols get the
+    // numbering fix, so protocols without "index" keep their current numbering.
+    private boolean hasConfiguredIndex;
+    // Fix for question numbers not matching the protocol index. On a chief complaint root node: the
+    // 1-based question number the protocol gives its "Associated symptoms" question, which the app moves
+    // out to a common section at the end. The question counter skips this number.
+    // 0 when there is no such question, or the protocol does not number its questions (also the value
+    // Gson leaves for visits cached before this field existed, so those keep the old numbering).
+    private int associateSymptomsQuestionNumber;
+    // Fix for Confirm not showing a validation message after an answer was changed (e.g. Painful periods,
+    // physical exam "If yes, where did you see enlarged lymph nodes?", edit mode): true once an option of this
+    // multi-choice question was tapped, until the question's Submit or Skip. Kept only while the screen is
+    // open: transient, so it is never cached or saved with the visit.
+    private transient boolean awaitingSubmit;
     private boolean isDataCaptured;
     private boolean isSkipped;
     private boolean isImageUploaded;
@@ -380,6 +395,7 @@ public class Node implements Serializable {
             this.required = jsonNode.optBoolean("isRequired");
             this.optional = jsonNode.optBoolean("optional");
             this.havingNestedQuestion = jsonNode.optBoolean("havingNestedQuestion");
+            this.hasConfiguredIndex = jsonNode.has("index");
             this.enableExclusiveOption = jsonNode.optBoolean("enable-exclusive-option");
             this.isExclusiveOption = jsonNode.optBoolean("is-exclusive-option");
             this.compareDuplicateNode = jsonNode.optString("compare-duplicate-node");
@@ -442,6 +458,8 @@ public class Node implements Serializable {
         this.optional = source.optional;
         this.isDataCaptured = source.isDataCaptured;
         this.havingNestedQuestion = source.havingNestedQuestion;
+        this.hasConfiguredIndex = source.hasConfiguredIndex;
+        this.associateSymptomsQuestionNumber = source.associateSymptomsQuestionNumber;
         this.enableExclusiveOption = source.enableExclusiveOption;
         this.isExclusiveOption = source.isExclusiveOption;
         this.compareDuplicateNode = source.compareDuplicateNode;
@@ -2241,9 +2259,11 @@ public class Node implements Serializable {
         if (value == null || value == JSONObject.NULL) return "";
         if (value instanceof JSONObject) {
             JSONObject age = (JSONObject) value;
-            if (!age.has("year") && !age.has("month") && !age.has("days")) return "";
+            // newer mind maps write "months" (with "value"), older ones "month"
+            String monthKey = age.has("month") ? "month" : "months";
+            if (!age.has("year") && !age.has(monthKey) && !age.has("days")) return "";
             int years = age.optInt("year", 0);
-            int months = age.optInt("month", 0);
+            int months = age.optInt(monthKey, 0);
             return months > 0 ? years + "." + months : String.valueOf(years);
         }
         return value.toString().trim();
@@ -2299,6 +2319,9 @@ public class Node implements Serializable {
             for (int i = 0; i < mOptions.size(); i++) {
                 if (mOptions.get(i).isSelected()) {
                     String test = mOptions.get(i).getLanguage();
+                    // A picture answer reads "Picture taken", not its "Take a picture" prompt
+                    if ("camera".equals(mOptions.get(i).getInputType()))
+                        test = cameraSummaryLabel(mOptions.get(i));
                     if (!test.isEmpty()) {
                         if (test.equals("%")) {
                         } else if (test.substring(0, 1).equals("%")) {
@@ -2637,8 +2660,31 @@ public class Node implements Serializable {
         }
     }
 
+    /**
+     * Whether the question is "select one or more".
+     * <p>
+     * Fix for Yes and No both selectable, and No not moving on to the next question (Ankle swelling and
+     * every protocol asking for Musculoskeletal Examination: Deformity of joint): the mind map marks that
+     * Yes / No question "multi-choice", the only one of the Yes / No questions to be marked so. Yes and No
+     * cannot both be the answer, so such a question is always "select any one", like the other Yes / No
+     * questions: choosing one unselects the other, No moves on to the next question, Yes opens its
+     * follow-up questions. Every other question keeps what the protocol says.
+     */
     public boolean isMultiChoice() {
-        return isMultiChoice;
+        return isMultiChoice && !isYesNoQuestion();
+    }
+
+    /** Whether the answers are only Yes and No (with, at most, "Take a picture" next to them). */
+    private boolean isYesNoQuestion() {
+        if (optionsList == null || optionsList.isEmpty()) return false;
+        boolean yes = false, no = false;
+        for (Node option : optionsList) {
+            String name = option.getText() == null ? "" : option.getText().trim();
+            if (name.equalsIgnoreCase("Yes")) yes = true;
+            else if (name.equalsIgnoreCase("No")) no = true;
+            else if (!"camera".equalsIgnoreCase(option.getInputType())) return false;
+        }
+        return yes && no;
     }
 
     public void setMultiChoice(boolean multiChoice) {
@@ -2647,6 +2693,26 @@ public class Node implements Serializable {
 
     public boolean isExcludedFromMultiChoice() {
         return isExcludedFromMultiChoice;
+    }
+
+    /**
+     * Fix for "None" not unselecting the other answers (e.g. Heavy Periods, Pelvic pain, Absence of
+     * menstruation, Vomiting): in a "select one or more" question, "None" clears the other answers (and any
+     * other answer clears "None") only when the protocol marks it "exclude-from-multi-choice". Protocols do not
+     * always set it (e.g. Abnormal Bleeding, Red or painful eye, physical exam Organomegaly, and protocol copies
+     * downloaded from the server), so "None" then stayed selected together with the other answers. An answer
+     * named exactly "None" (or "None of the above") always means no other answer applies, so in a "select one or
+     * more" question it is treated as marked; every other answer keeps what the protocol says.
+     * Used where the question is known to be "select one or more"; elsewhere nothing changes.
+     */
+    public boolean isExcludedFromMultiChoiceInMultiChoice() {
+        return isExcludedFromMultiChoice || isNoneAnswer();
+    }
+
+    private boolean isNoneAnswer() {
+        if (text == null) return false;
+        String name = text.trim().replaceAll("\\s+", " ");
+        return name.equalsIgnoreCase("None") || name.equalsIgnoreCase("None of the above");
     }
 
     public void setExcludedFromMultiChoice(boolean excludedFromMultiChoice) {
@@ -2770,6 +2836,18 @@ public class Node implements Serializable {
     }
 
     /**
+     * Fix for square brackets in the patient history summary (e.g. Painful periods): protocols name their
+     * input fields with a bracketed placeholder ("[Describe]", "Yes [Describe]", "Other [Describe]",
+     * "[Enter Name]"). The summary's question lines already drop the "[...]" part, but an answer line that
+     * falls back to the field's own name (nothing typed, or a label shown as the answer) printed it with
+     * the brackets. Removes every "[...]" part and the extra spaces left behind.
+     */
+    private static String withoutPlaceholders(String label) {
+        if (label == null) return "";
+        return label.replaceAll("\\[(.*?)\\]", "").replaceAll("\\s{2,}", " ").trim();
+    }
+
+    /**
      * Whether the option's own value should be written to the summary instead of recursing into it.
      * Protocols often send leaves as "options": [], which parses as non-terminal, so the typed
      * duration/text was dropped and only the label ("Duration", "Describe") was shown. Same for a
@@ -2786,6 +2864,25 @@ public class Node implements Serializable {
             if (child.isSelected()) return false;
         }
         return true;
+    }
+
+    /** Summary wording for a picture that was taken; VisitCreationActivity translates it for other languages. */
+    public static final String PICTURE_TAKEN = "Picture taken";
+
+    /**
+     * Fix for the Physical Examination summary showing "Take a picture" instead of "Picture taken":
+     * newer protocols give a camera option only its prompt ("Take a picture") and no "language", so
+     * the summary showed the prompt. Use the protocol's own summary wording when it has one (older
+     * protocols use "[picture taken]"), else "Picture taken".
+     */
+    private static String cameraSummaryLabel(Node cameraNode) {
+        String language = cameraNode.getLanguage();
+        String text = cameraNode.getText();
+        if (language == null || language.trim().isEmpty() || language.trim().equals("%")
+                || (text != null && language.trim().equalsIgnoreCase(text.trim()))) {
+            return PICTURE_TAKEN;
+        }
+        return language;
     }
 
     public String formQuestionAnswer(int level, boolean isAssociateSymptomsType) {
@@ -2843,7 +2940,9 @@ public class Node implements Serializable {
                     if (mOptions.get(i).getInputType() != null && !mOptions.get(i).getInputType().trim().isEmpty()) {
 
                         if (mOptions.get(i).getInputType().equals("camera")) {
-                            stringsList.add(bullet_hollow + answer + next_line);
+                            // Fix for the Physical Examination summary showing "Take a picture": a
+                            // picture answer reads "Picture taken", not the option's prompt
+                            stringsList.add(bullet_hollow + cameraSummaryLabel(mOptions.get(i)) + next_line);
                         } else {
                             if (!answer.isEmpty()) {
                                 if (isAssociateSymptomsType) {
@@ -2858,7 +2957,11 @@ public class Node implements Serializable {
                                 } else {
                                     if (answer.equals("%")) {
                                     } else if (mOptions.get(i).getText().trim().equals(mOptions.get(i).getLanguage().trim())) {
-                                        stringsList.add((level > 1 ? right_pointing : bullet_hollow) + answer + next_line);
+                                        // Nothing was typed, so the "answer" is the field's own name, e.g.
+                                        // "Yes [Describe]": show it without its "[...]" placeholder
+                                        String label = withoutPlaceholders(answer);
+                                        if (!label.isEmpty())
+                                            stringsList.add((level > 1 ? right_pointing : bullet_hollow) + label + next_line);
                                     } else if (answer.charAt(0) == '%') {
                                         stringsList.add(bullet_hollow + answer.substring(1) + next_line);
                                     } else {
@@ -2876,11 +2979,15 @@ public class Node implements Serializable {
                             }
 
                         } else {
-                            if (level == 0) {
-                                stringsList.add(bullet_hollow + mOptions.get(i).findDisplay() + next_line);
+                            // An option shown by its label: drop a "[...]" placeholder in that label
+                            String label = withoutPlaceholders(mOptions.get(i).findDisplay());
+                            if (label.isEmpty()) {
+                                // the label was only a placeholder: nothing to show
+                            } else if (level == 0) {
+                                stringsList.add(bullet_hollow + label + next_line);
                             } else {
                                 //stringsList.add(bullet_hollow + mOptions.get(i).findDisplay() + "," + next_line);
-                                stringsList.add((level > 1 ? right_pointing : bullet_hollow) + mOptions.get(i).findDisplay() + next_line);
+                                stringsList.add((level > 1 ? right_pointing : bullet_hollow) + label + next_line);
 
                             }
 
@@ -3326,10 +3433,24 @@ public class Node implements Serializable {
         return false;
     }
 
+    /**
+     * Fix for Confirm not showing a validation message (e.g. Painful periods, edit mode): a nested
+     * question node (e.g. "Where exactly do you feel the pain?" under "Part of lower abdomen") stays
+     * marked selected after its last option is unselected, so counting any selected node below as an
+     * answer let Confirm go through with that question empty. A selected node now only counts when it is
+     * an answer itself (a leaf, or an option that takes its own input) or has such an answer below it.
+     */
     private static boolean anyDescendantSelected(Node node) {
         if (node.optionsList == null) return false;
         for (Node option : node.optionsList) {
-            if (option.isSelected() || anyDescendantSelected(option)) return true;
+            if (option.isSelected()) {
+                boolean isLeaf = option.optionsList == null || option.optionsList.isEmpty();
+                boolean takesOwnValue = option.getInputType() != null && !option.getInputType().trim().isEmpty();
+                if (isLeaf || takesOwnValue || anyDescendantSelected(option)) return true;
+            } else if (anyDescendantSelected(option)) {
+                // the intermediate question node is not always marked selected, so look further down
+                return true;
+            }
         }
         return false;
     }
@@ -3472,11 +3593,126 @@ public class Node implements Serializable {
     }
 
     public boolean isHavingNestedQuestion() {
+        // Fix for options not showing (e.g. Knee pain, physical exam "Joint tenderness" > Yes > "If yes, which
+        // joint?"): the protocol marks that question "havingNestedQuestion", but its options (the joints) are
+        // plain answers with nothing below them. The app then showed each joint as a question of its own, with
+        // nothing to choose. "havingNestedQuestion" only has a meaning when an option leads on to more, so it is
+        // ignored when every option is a plain answer (no follow-up and no input of its own); those are shown
+        // as answers to choose from. Nodes whose options lead on (e.g. "Yes" > questions) are unchanged.
+        if (havingNestedQuestion && hasOnlyPlainAnswerOptions()) return false;
         return havingNestedQuestion;
+    }
+
+    private boolean hasOnlyPlainAnswerOptions() {
+        if (optionsList == null || optionsList.isEmpty()) return false;
+        for (Node option : optionsList) {
+            if (option.optionsList != null && !option.optionsList.isEmpty()) return false;
+            if (option.inputType != null && !option.inputType.trim().isEmpty()) return false;
+        }
+        return true;
     }
 
     public void setHavingNestedQuestion(boolean havingNestedQuestion) {
         this.havingNestedQuestion = havingNestedQuestion;
+    }
+
+    public boolean hasConfiguredIndex() {
+        return hasConfiguredIndex;
+    }
+
+    public boolean isAwaitingSubmit() {
+        return awaitingSubmit;
+    }
+
+    public void setAwaitingSubmit(boolean awaitingSubmit) {
+        this.awaitingSubmit = awaitingSubmit;
+    }
+
+    /**
+     * Fix for Confirm not showing a validation message after an answer was changed: the question (or the
+     * section) was submitted or skipped, so nothing in it is waiting for its Submit any more.
+     */
+    public static void clearAwaitingSubmit(Node node) {
+        if (node == null) return;
+        node.awaitingSubmit = false;
+        if (node.optionsList == null) return;
+        for (Node option : node.optionsList) clearAwaitingSubmit(option);
+    }
+
+    /**
+     * Fix for Confirm not showing a validation message after an answer was changed: adds the name of every
+     * question under this node whose answer was changed and not submitted.
+     */
+    public static void collectAwaitingSubmit(Node node, List<String> questionNames) {
+        if (node == null) return;
+        if ((node.awaitingSubmit && isAnsweredWithItsOwnSubmit(node)) || hasUnsubmittedTypedAnswer(node))
+            questionNames.add(withoutPlaceholders(node.findDisplay()));
+        if (node.optionsList == null) return;
+        for (Node option : node.optionsList) collectAwaitingSubmit(option, questionNames);
+    }
+
+    /**
+     * Whether the question shows its own Submit in its current state, so the user can submit it: a
+     * multi-choice question without exclusive options whose selected options are plain answers. When a
+     * selected option has its own follow-up or input (e.g. "Other" with "Describe"), the question's Submit is
+     * hidden and that follow-up's Submit is used instead, so the question is not asked for (it could not be
+     * submitted, and Confirm would stay blocked).
+     */
+    /**
+     * Fix for Confirm not showing a validation message after "Other" was selected (e.g. Painful periods,
+     * Relieving / Aggravating factors: Other &gt; Describe, in edit mode): such an answer is submitted with the
+     * Submit of its own text field, not the question's, so {@link #isAnsweredWithItsOwnSubmit(Node)} leaves
+     * the question out, and nothing checked that the field was submitted. Confirm then went through with an
+     * empty "Other". Whether a selected answer of this question takes typed input (itself, or its only
+     * follow-up, as "Describe") that was not submitted. Unselecting the answer clears it
+     * (OptionSelection.clearAnswers), so only answers still selected count.
+     */
+    static boolean hasUnsubmittedTypedAnswer(Node question) {
+        if (question.optionsList == null) return false;
+        for (Node option : question.optionsList) {
+            if (!option.isSelected() || option.isSkipped()) continue;
+            Node input = typedInputOf(option);
+            if (input == null) continue;
+            if (!option.isDataCaptured() && !input.isDataCaptured()) return true;
+        }
+        return false;
+    }
+
+    /** The node whose typed input answers this option (the option itself, or its only follow-up), or null. */
+    private static Node typedInputOf(Node option) {
+        boolean hasFollowUps = option.optionsList != null && !option.optionsList.isEmpty();
+        if (hasFollowUps) {
+            if (option.optionsList.size() != 1) return null;
+            Node followUp = option.optionsList.get(0);
+            boolean followUpHasOptions = followUp.optionsList != null && !followUp.optionsList.isEmpty();
+            return !followUpHasOptions && takesTypedInput(followUp) ? followUp : null;
+        }
+        return takesTypedInput(option) ? option : null;
+    }
+
+    private static boolean takesTypedInput(Node node) {
+        String type = node.getInputType() == null ? "" : node.getInputType().trim();
+        return !type.isEmpty() && !type.equalsIgnoreCase("camera");
+    }
+
+    private static boolean isAnsweredWithItsOwnSubmit(Node question) {
+        if (!question.isMultiChoice() || question.isEnableExclusiveOption()) return false;
+        if (question.optionsList == null) return false;
+        for (Node option : question.optionsList) {
+            if (!option.isSelected()) continue;
+            boolean hasFollowUp = option.optionsList != null && !option.optionsList.isEmpty();
+            boolean takesOwnInput = option.getInputType() != null && !option.getInputType().trim().isEmpty();
+            if (hasFollowUp || takesOwnInput) return false;
+        }
+        return true;
+    }
+
+    public int getAssociateSymptomsQuestionNumber() {
+        return associateSymptomsQuestionNumber;
+    }
+
+    public void setAssociateSymptomsQuestionNumber(int associateSymptomsQuestionNumber) {
+        this.associateSymptomsQuestionNumber = associateSymptomsQuestionNumber;
     }
 
     public boolean isEnableExclusiveOption() {

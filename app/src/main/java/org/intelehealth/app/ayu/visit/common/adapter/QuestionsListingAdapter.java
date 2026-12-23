@@ -58,6 +58,8 @@ import org.intelehealth.app.ayu.visit.common.VisitUtils;
 import org.intelehealth.app.ayu.visit.model.ComplainBasicInfo;
 import org.intelehealth.app.ayu.visit.reason.adapter.OptionsChipsGridAdapter;
 import org.intelehealth.app.knowledgeEngine.Node;
+import org.intelehealth.app.knowledgeEngine.OptionSelection;
+import org.intelehealth.app.knowledgeEngine.PictureAnswers;
 import org.intelehealth.app.knowledgeEngine.PhysicalExam;
 import org.intelehealth.app.models.AnswerResult;
 import org.intelehealth.app.shared.FirstLetterUpperCaseInputFilter;
@@ -107,9 +109,32 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
         this.engineVersion = engineVersion;
     }
 
+    /**
+     * Fix for Physical Examination (Oedema > Yes > Take a picture): the nested list whose picture
+     * question asked for the camera, so the captured picture is shown there; null for this list's own.
+     */
+    private NestedQuestionsListingAdapter mPendingNestedImageAdapter;
+
     public void addImageInLastNode(String image) {
 
         mItemList.get(mLastImageCaptureSelectedNodeIndex).getImagePathList().add(image);
+        if (mPendingNestedImageAdapter != null) {
+            // Fix for Physical Examination (Oedema > Yes > Take a picture): the picture belongs to a nested
+            // picture question. Keep it on this question too (it is saved from here, with its section tag),
+            // but show it only in the nested list: redrawing this whole question restarted its nested
+            // questions from the first one.
+            NestedQuestionsListingAdapter nestedAdapter = mPendingNestedImageAdapter;
+            mPendingNestedImageAdapter = null;
+            mItemList.get(mLastImageCaptureSelectedNodeIndex).setImageUploaded(false);
+            if (mIsForPhysicalExam) {
+                String parent_name = BuildConfig.FLAVOR_client == FlavorKeys.NAS
+                        ? mPhysicalExam.getExamParentNodeName_NAS(mLastImageCaptureSelectedNodeIndex)
+                        : mPhysicalExam.getExamParentNodeNameForImage(mLastImageCaptureSelectedNodeIndex);
+                mItemList.get(mLastImageCaptureSelectedNodeIndex).getImagePathListWithSectionTag().put(image, parent_name);
+            }
+            nestedAdapter.addImageInLastNode(image);
+            return;
+        }
         if (mIsForPhysicalExam) {
             final String parent_name;
             if (BuildConfig.FLAVOR_client == FlavorKeys.NAS)
@@ -162,6 +187,16 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
     private HashMap<Integer, ComplainBasicInfo> mRootComplainBasicInfoHashMap = new HashMap<>();
     private int mRootIndex = 0;
     private boolean mIsAssociateSymptomsLoaded = false;
+
+    // Fix for question numbers not matching the protocol index: true when the Associated symptoms section
+    // is shown at its protocol position among the first complaint's questions (e.g. question 6 of
+    // Abdominal distention) instead of after all the questions. Its Submit then goes on to the next
+    // question instead of finishing the visit reason questions.
+    private boolean mAssociateSymptomsInline = false;
+
+    public void setAssociateSymptomsInline(boolean associateSymptomsInline) {
+        mAssociateSymptomsInline = associateSymptomsInline;
+    }
     private boolean mIsAssociateSymptomsNestedQuery = false;
     private HashMap<Integer, Integer> mIndexMappingHashMap = new HashMap<>();
     private boolean mIsEditMode;
@@ -305,12 +340,21 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
         //genericViewHolder.nextRelativeLayout.setVisibility(View.GONE);
         //genericViewHolder.superNestedContainerLinearLayout.setVisibility(View.GONE);
 
+        // Fix for pictures taken but not shown (and taken again, so shown twice) in edit mode, e.g. Skin >
+        // Skin lesions present > Take a picture: the nested "Take a picture" draws them, so it must hold them
+        if (mIsForPhysicalExam) PictureAnswers.showQuestionPicturesInNestedList(mItemList.get(position));
 
         if (mIsForPhysicalExam) {
             genericViewHolder.tvQuestionCounter.setText(String.format("%d %s %d %s", position + 1, mContext.getString(R.string.of), mPhysicalExam.getTotalNumberOfExams(), mContext.getString(R.string.questions))); //"1 of 10 questions"
 
         } else {
-            genericViewHolder.tvQuestionCounter.setText(String.format("%d %s %d %s", getCount(genericViewHolder.index, mIndexMappingHashMap.get(genericViewHolder.index)), mContext.getString(R.string.of), mRootComplainBasicInfoHashMap.get(mIndexMappingHashMap.get(genericViewHolder.index)).getOptionSize(), mContext.getString(R.string.questions))); //"1 of 10 questions"
+            // Fix for question numbers not matching the protocol index: the question number and the total
+            // skip the number of the Associated symptoms question, which is asked in its own section at the
+            // end (e.g. Abdominal distention index 7 now shows as "7 of 9", not "6 of 8").
+            // For complaints with nothing to skip, both values are the same as before.
+            ComplainBasicInfo complainBasicInfo = mRootComplainBasicInfoHashMap.get(mIndexMappingHashMap.get(genericViewHolder.index));
+            int questionNumber = complainBasicInfo.getQuestionNumber(getCount(genericViewHolder.index, mIndexMappingHashMap.get(genericViewHolder.index)));
+            genericViewHolder.tvQuestionCounter.setText(String.format("%d %s %d %s", questionNumber, mContext.getString(R.string.of), complainBasicInfo.getQuestionCount(), mContext.getString(R.string.questions))); //"1 of 10 questions"
 
         }
         genericViewHolder.submitButton.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, genericViewHolder.node.isDataCaptured() ? R.drawable.ic_baseline_check_18_white : 0, 0);
@@ -378,7 +422,9 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
         if (genericViewHolder.node.getText().equalsIgnoreCase(Node.ASSOCIATE_SYMPTOMS)) {
             //mOnItemSelection.needTitleChange("2/4 Visit reason : Associated symptoms");
             showAssociateSymptoms(genericViewHolder.node, genericViewHolder, position);
-            genericViewHolder.tvQuestionCounter.setText("");
+            // Shown at its protocol position, the section is one of the complaint's numbered questions
+            // (e.g. "6 of 9"), so keep its counter; at the end it has none, as before.
+            if (!isInlineAssociateSymptoms(position)) genericViewHolder.tvQuestionCounter.setText("");
         } else {
             //mOnItemSelection.needTitleChange("");
 
@@ -395,6 +441,15 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
             // input instead hid the answers and their nested questions, and the required check then
             // failed on the final Submit. Questions with a single answer keep their input as before.
             if (genericViewHolder.node.getOptionsList() != null && genericViewHolder.node.getOptionsList().size() > 1) {
+                type = "options";
+            }
+            // Fix for two Submit buttons and a "please answer" alert although the question was answered (e.g.
+            // Red eye "When did the problem start?"): a few protocols give the question the same input-type as
+            // its only answer ("Since" > "Duration", both "duration"). The input was then drawn for the question
+            // itself, next to the question's own Submit, and the value was saved on the question, while the
+            // required check looks for the answer ("Duration") to be selected. Such a question is shown like
+            // every other one: its single answer takes the input.
+            if (hasOnlyOneInputAnswer(genericViewHolder.node)) {
                 type = "options";
             }
             switch (type) {
@@ -445,13 +500,57 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                     break;
             }
         }
-        if (!mItemList.get(position).getImagePathList().isEmpty()) {
+        // Fix for two Upload buttons for one picture (e.g. Oedema / Joint swelling > Yes, Skin lesions present >
+        // Take a picture): such a picture is drawn, with its Upload, by the nested question list. Draw this
+        // question's own picture box only for its own pictures (see PictureAnswers.isShownInNestedList).
+        if (!mItemList.get(position).getImagePathList().isEmpty()
+                && !PictureAnswers.isShownInNestedList(mItemList.get(position))) {
             CustomLog.v(TAG, "found images");
             showCameraView(mItemList.get(position), genericViewHolder, position);
         }
+        relayoutAfterFill(genericViewHolder);
+    }
+
+    /**
+     * Fix for a question shown as an empty box until the screen is scrolled (e.g. Dry eyes physical exam,
+     * "Skin Examination : Skin" / "Joint tenderness" right after a picture was uploaded for the exam before):
+     * a question's views are filled 0.1-0.8 s after its row is shown (see onBindViewHolder), in a row that
+     * may be reused from an earlier, larger question. The answers were added to the reused row, but the row
+     * kept the size and empty look it had while it was being filled. Measure and draw the row, and its list
+     * of answers, again once it is filled, for every question of every protocol.
+     */
+    private void relayoutAfterFill(GenericViewHolder holder) {
+        holder.itemView.post(() -> {
+            holder.recyclerView.requestLayout();
+            holder.nestedRecyclerView.requestLayout();
+            holder.itemView.requestLayout();
+            holder.itemView.invalidate();
+        });
+    }
+
+    /**
+     * @return true when the item at this position is the Associated symptoms section shown at its protocol
+     * position inside a complaint, rather than as the last section
+     */
+    private boolean isInlineAssociateSymptoms(int position) {
+        if (!mAssociateSymptomsInline || position < 0 || position >= mItemList.size()) return false;
+        Node node = mItemList.get(position);
+        if (node.getText() == null || !node.getText().equalsIgnoreCase(Node.ASSOCIATE_SYMPTOMS)) return false;
+        ComplainBasicInfo info = mRootComplainBasicInfoHashMap.get(mIndexMappingHashMap.getOrDefault(position, 0));
+        return info != null && !info.isAssociateSymptom();
     }
 
     private int getCount(int adapterPosition, int rootIndex) {
+        // Fix for question numbers not matching the protocol index: with the Associated symptoms section shown
+        // inside the first complaint, the list holds one more item than that complaint's own questions, so
+        // count the items that belong to this complaint instead of subtracting the earlier complaints' sizes.
+        if (mAssociateSymptomsInline) {
+            int itemsOfThisComplain = 0;
+            for (int i = 0; i <= adapterPosition; i++) {
+                if (mIndexMappingHashMap.getOrDefault(i, 0) == rootIndex) itemsOfThisComplain++;
+            }
+            return itemsOfThisComplain;
+        }
         int count = 0;
         //> mRootComplainBasicInfoHashMap.get(mRootIndex).getOptionSize() ? position - mRootComplainBasicInfoHashMap.get(mRootIndex).getOptionSize() - 1 : position + 1)
         if (rootIndex == 0) {
@@ -823,11 +922,19 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                 AnswerResult answerResult = mItemList.get(position).checkAllRequiredAnsweredRootNode(mContext);
                 if (answerResult.result) {
                     node.setSkipped(false);
+                    // Fix for Confirm not showing a validation message after an answer was changed: the
+                    // Associated symptoms section is submitted, including its symptoms' follow-up questions
+                    Node.clearAwaitingSubmit(mItemList.get(position));
                     AdapterUtils.buttonProgressAnimation(mContext, submitButton, true, new AdapterUtils.OnFinishActionListener() {
                         @Override
                         public void onFinish() {
                             mItemList.get(position).setDataCaptured(true);
-                            mOnItemSelection.onAllAnswered(true);
+                            // Shown at its protocol position, the section is followed by more questions:
+                            // go on to the next one. Shown at the end, it finishes the questions as before.
+                            if (isInlineAssociateSymptoms(position))
+                                mOnItemSelection.onSelect(mItemList.get(position), position, false, null);
+                            else
+                                mOnItemSelection.onAllAnswered(true);
 
                         }
                     });
@@ -1061,7 +1168,35 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                     CustomLog.v(TAG, "NestedQuestionsListingAdapter onSelect selectedNode - " + selectedNode.getId());
                     CustomLog.v(TAG, "NestedQuestionsListingAdapter onSelect node - " + node.findDisplay());
                     CustomLog.v(TAG, "NestedQuestionsListingAdapter onSelect options.size() - " + options.size());
-                    if (!node.isSelected()) return;
+                    // Fix for Physical Examination (Oedema > Yes > Take a picture): the nested picture's Upload
+                    // reports the picture node, which is never marked selected, so the flow stopped here. The
+                    // pictures are saved from this question (VisitCreationActivity reads its images and
+                    // isImageUploaded), so mark both as done.
+                    if (isNestedPictureUploaded(node)) {
+                        node.setSelected(true);
+                        node.setDataCaptured(true);
+                        mItemList.get(index).setImageUploaded(true);
+                    }
+                    // Fix for Skip not working on a nested question (e.g. Skin lesions present > Type of skin
+                    // lesions?): Skip unselects the question it skips, so the flow stopped here and the next
+                    // nested question was never asked. A skip moves the flow on like a Submit.
+                    if (!node.isSelected() && !isSkipped) return;
+                    // In edit mode every nested question is already on screen: the skipped one is redrawn
+                    // as skipped by its own list, nothing more to add or report
+                    if (isSkipped && mIsEditMode && options.size() > 1) return;
+                    // Fix for Physical Examination (Heavy Periods, General Signs: Oedema > Yes): an answer marked
+                    // "havingNestedQuestion" asks its questions one after another ("Oedema of", "Oedema type",
+                    // "Take a picture"). Each time an answered question is redrawn, its selected option is
+                    // reported here again (OptionsChipsGridAdapter, isLoadingForNestedEditData), and that was
+                    // counted as a new answer: the next question was added too early and the last one was
+                    // treated as done, so the exam moved on before "Take a picture". Only an answer to the
+                    // question currently asked moves the flow on.
+                    if (!mIsEditMode && selectedNode.isHavingNestedQuestion() && options.size() > 1
+                            && holder.selectedNestedOptionIndex >= 0 && holder.selectedNestedOptionIndex < options.size()
+                            && !isNodeOrDescendant(options.get(holder.selectedNestedOptionIndex), node)) {
+                        CustomLog.v(TAG, "NestedQuestionsListingAdapter onSelect ignored, not the current question - " + node.findDisplay());
+                        return;
+                    }
                     holder.isParallelMultiNestedNode = false;
                     if (selectedNode != null) {
                         holder.isParallelMultiNestedNode = selectedNode.isHavingMoreNestedQuestion();
@@ -1087,6 +1222,10 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                         }
 
                     }
+                    // Fix for Skip on a nested question unanswering the whole exam: when one of several nested
+                    // questions is skipped, the answer above it (e.g. Skin lesions present) still stands, so the
+                    // exam is reported answered; only skipping a lone nested question clears the answer (above)
+                    boolean reportSkipped = isSkipped && options.size() == 1;
 
                     CustomLog.v(TAG, "NestedQuestionsListingAdapter onSelect mOnItemSelection.onSelect holder.selectedNestedOptionIndex - " + holder.selectedNestedOptionIndex);
                     CustomLog.v(TAG, "NestedQuestionsListingAdapter onSelect selectedNode.isContainsTheQuestionBeforeOptions() - " + selectedNode.isContainsTheQuestionBeforeOptions());
@@ -1098,10 +1237,10 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                         holder.nestedQuestionsListingAdapter.addItem(TAG, options.get(holder.selectedNestedOptionIndex));
 
                     } else if (!selectedNode.isContainsTheQuestionBeforeOptions()) {
-                        mOnItemSelection.onSelect(node, index, isSkipped, selectedNode);
+                        mOnItemSelection.onSelect(node, index, reportSkipped, selectedNode);
                     } else {
                         if (!holder.isParallelMultiNestedNode || isLastNodeSubmit)
-                            mOnItemSelection.onSelect(node, index, isSkipped, selectedNode);
+                            mOnItemSelection.onSelect(node, index, reportSkipped, selectedNode);
                         else {
                             holder.selectedNestedOptionIndex += 1;
                             holder.nestedQuestionsListingAdapter.addItem(TAG, options.get(holder.selectedNestedOptionIndex));
@@ -1122,12 +1261,19 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
 
                 @Override
                 public void onCameraRequest() {
-
+                    // Fix for Physical Examination (Oedema > Yes > Take a picture): a picture asked inside a
+                    // nested question never opened the camera because this request was dropped. Open it like
+                    // this question's own picture, and remember the nested list so the picture is shown there.
+                    mPendingNestedImageAdapter = holder.nestedQuestionsListingAdapter;
+                    mLastImageCaptureSelectedNodeIndex = index;
+                    mOnItemSelection.onCameraRequest();
                 }
 
                 @Override
                 public void onImageRemoved(int nodeIndex, int imageIndex, String image) {
-
+                    // Fix for Physical Examination (Oedema > Yes > Take a picture): remove a nested picture
+                    // from the nested picture node and from this question, where it is saved from.
+                    removeNestedImage(holder.nestedQuestionsListingAdapter, mItemList.get(index), imageIndex, image);
                 }
 
                 @Override
@@ -1274,8 +1420,10 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                             AdapterUtils.setToDefault(holder.skipButton);
                         }
 
-                        if (node.getInputType().equalsIgnoreCase("text"))
-                            holder.singleComponentContainer.setTag(node.isSelected());
+                        // Common fix (see OptionSelection): keep the "Other" > Describe text field only while a
+                        // text option is still selected. Setting this only when the tapped option was a text
+                        // option left it set after another option unselected "Other", so the field came back.
+                        holder.singleComponentContainer.setTag(OptionSelection.hasSelectedTextInput(options));
                         //holder.submitButton.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, selectedNode.isDataCaptured() ? R.drawable.ic_baseline_check_18_white : 0, 0);
                         //holder.submitButton.setBackgroundResource(selectedNode.isDataCaptured() ? R.drawable.ui2_common_primary_bg : R.drawable.ui2_common_button_bg_submit);
 
@@ -1312,6 +1460,24 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                             }
                         }
                         CustomLog.v(TAG, "foundUserInputs - " + foundUserInputs);
+
+                        // Fix for "Take a picture" staying on screen after answering No (e.g. Back pain, physical
+                        // exam "Pallor": Yes > Take a picture): the picture box is drawn in its own container,
+                        // which choosing No did not clear. When no selected answer asks for a picture any more,
+                        // remove the box and, like unselecting a "Take a picture" option, the pictures taken
+                        // for it, so they are not saved with the "No" answer.
+                        if (!isLoadingForNestedEditData && !isAnySelectedOptionAskingForPicture(options)) {
+                            holder.otherContainerLinearLayout.removeAllViews();
+                            holder.otherContainerLinearLayout.setVisibility(View.GONE);
+                            if (!mItemList.get(index).getImagePathList().isEmpty())
+                                mItemList.get(index).removeImagesAllNestedNode();
+                        } else if (!isLoadingForNestedEditData && !PictureAnswers.isCamera(node)
+                                && PictureAnswers.selectedPictureAnswer(mItemList.get(index)) != null) {
+                            // Fix for the Upload button and No (Surgical scars, Swelling): "Take a picture" stays
+                            // selected while the answer changes; when the answer asks for a picture again (No ->
+                            // Yes), show its picture box again
+                            showCameraView(PictureAnswers.selectedPictureAnswer(mItemList.get(index)), holder, index);
+                        }
 
                         if (!node.isSelected()) {
                             node.unselectAllNestedNode();
@@ -1379,7 +1545,10 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                         } else if (!type.isEmpty() && node.isSelected()) {
                             Timber.tag(TAG).d("mItemList.get(index)::child=>%s", mItemList.get(index).findDisplay());
 
-                            if (!mItemList.get(index).isMultiChoice()) {
+                            // "Take a picture" goes with the answer (see OptionSelection): tapping it keeps the
+                            // answer's follow-up questions (e.g. Surgical scars > Yes > Location)
+                            boolean isPictureTap = PictureAnswers.isCamera(node);
+                            if (!mItemList.get(index).isMultiChoice() && !isPictureTap) {
                                 for (int i = 0; i < mItemList.get(index).getOptionsList().size(); i++) {
                                     if (!mItemList.get(index).getOptionsList().get(i).getText().equals(node.getText())) {
                                         mItemList.get(index).getOptionsList().get(i).unselectAllNestedNode();
@@ -1391,8 +1560,18 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                                 holder.singleComponentContainer.removeAllViews();
                             }
                             holder.singleComponentContainer.setVisibility(View.VISIBLE);
-                            if (!mItemList.get(index).isMultiChoice() && !mItemList.get(index).isEnableExclusiveOption()) {
+                            if (!mItemList.get(index).isMultiChoice() && !mItemList.get(index).isEnableExclusiveOption() && !isPictureTap) {
                                 holder.nestedRecyclerView.setAdapter(null); /** Note: Sr.No.29 - Fix: This code should not trigger in-case of phys exam take picture so use is-exclusive logic. */
+                            }
+                            // Fix for the follow-up questions of other answers staying on screen after "Other" (patient
+                            // history "Do you have a history of any of the following?": Heart Problems > Treatment still
+                            // shown after choosing Other): an exclusive answer of a "select one or more" question
+                            // unselects every other answer (OptionSelection), but the follow-up questions drawn for them
+                            // were only removed in a "select any one" question. "Other" asks only for its Describe text,
+                            // drawn in another container, so the old ones stayed. Remove them; the exclusive answer's own
+                            // follow-ups are drawn again below.
+                            if (mItemList.get(index).isMultiChoice() && node.isExcludedFromMultiChoiceInMultiChoice() && !isPictureTap) {
+                                holder.nestedRecyclerView.setAdapter(null);
                             }
                             Timber.tag(TAG).d("singleComponentContainer::child=>%s", holder.singleComponentContainer.getChildCount());
                         } else {
@@ -1434,7 +1613,9 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                                     if (!mItemList.get(index).isEnableExclusiveOption())
                                         holder.submitButton.setVisibility(View.VISIBLE);
 
-                                if (node.isExcludedFromMultiChoice()) {
+                                // Fix for "None" not unselecting the other answers: also for a "None" the protocol
+                                // does not mark (this question is "select one or more")
+                                if (node.isExcludedFromMultiChoiceInMultiChoice()) {
                                     /*for (int i = 0; i < options.size(); i++) {
                                         if(!options.get(i).getText().equals(node.getText())){
                                             options.get(i).unselectAllNestedNode();
@@ -1581,6 +1762,67 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
             }*/
         }
 
+    }
+
+    /**
+     * Fix for two Submit buttons on a question that has the same input-type as its only answer (e.g. Red eye,
+     * Jaundice, Runny nose "Since" > "Duration"; Heavy Periods "LMP Date"): whether the question's only option
+     * is an answer that takes its own input (and has nothing below it). Camera answers keep their own handling.
+     */
+    private static boolean hasOnlyOneInputAnswer(Node question) {
+        List<Node> options = question.getOptionsList();
+        if (options == null || options.size() != 1) return false;
+        Node answer = options.get(0);
+        String inputType = answer.getInputType() == null ? "" : answer.getInputType().trim();
+        boolean answerHasOptions = answer.getOptionsList() != null && !answer.getOptionsList().isEmpty();
+        return !inputType.isEmpty() && !inputType.equalsIgnoreCase("camera") && !answerHasOptions;
+    }
+
+    /**
+     * Fix for "Take a picture" staying on screen after answering No (e.g. Back pain, Pallor): whether a
+     * selected answer asks for a picture, either itself ("Take a picture") or right below it (Yes > Take a
+     * picture, or a nested question list that ends with one, as in Oedema > Yes).
+     */
+    private static boolean isAnySelectedOptionAskingForPicture(List<Node> options) {
+        // the same rule decides which pictures are kept on Confirm (see PictureAnswers)
+        return PictureAnswers.isAskedForPicture(options);
+    }
+
+    /**
+     * Fix for Physical Examination (Oedema > Yes > Take a picture): whether the node is a nested picture
+     * question whose pictures were uploaded (its Upload button was tapped).
+     */
+    private static boolean isNestedPictureUploaded(Node node) {
+        return node != null && "camera".equalsIgnoreCase(node.getInputType()) && node.isImageUploaded()
+                && node.getImagePathList() != null && !node.getImagePathList().isEmpty();
+    }
+
+    /**
+     * Fix for Physical Examination (Oedema > Yes > Take a picture): removes a nested picture from the nested
+     * picture question and from the question it is saved from.
+     */
+    private static void removeNestedImage(NestedQuestionsListingAdapter nestedAdapter, Node question, int imageIndex, String image) {
+        if (question != null && question.getImagePathList() != null) {
+            question.getImagePathList().remove(image);
+            question.getImagePathListWithSectionTag().remove(image);
+            question.setImageUploaded(false);
+        }
+        if (nestedAdapter != null) nestedAdapter.removeImageInLastNode(imageIndex, image);
+    }
+
+    /**
+     * Fix for Physical Examination (Oedema > Yes) moving on before "Take a picture": whether the answered
+     * node is the given question itself or one of its options (at any depth, e.g. "Other" > "Describe").
+     */
+    private static boolean isNodeOrDescendant(Node question, Node answered) {
+        if (question == null || answered == null) return false;
+        if (question == answered || (question.getId() != null && question.getId().equals(answered.getId())))
+            return true;
+        if (question.getOptionsList() == null) return false;
+        for (Node option : question.getOptionsList()) {
+            if (isNodeOrDescendant(option, answered)) return true;
+        }
+        return false;
     }
 
     private boolean isAnySubChildOpenedWithAction(Node node) {
@@ -2125,6 +2367,14 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
 
     private void showCameraView(Node node, GenericViewHolder holder, int index) {
         Node parentNode = mItemList.get(index);
+        // Fix for the Upload button staying after Yes was changed to No: no picture box (and no Upload) while
+        // the answer is "No" / "None", nor while it is "Normal": the picture is disabled then, so nothing here
+        // may open the camera (see PictureAnswers.isPictureDisabled)
+        if (PictureAnswers.isPictureDisabled(parentNode.getOptionsList())) {
+            holder.otherContainerLinearLayout.removeAllViews();
+            holder.otherContainerLinearLayout.setVisibility(View.GONE);
+            return;
+        }
         CustomLog.v("showCameraView", "QLA parentNode" + new Gson().toJson(parentNode));
         CustomLog.v("showCameraView", "QLA " + new Gson().toJson(node));
         CustomLog.v("showCameraView", "QLA ImagePathList - " + new Gson().toJson(parentNode.getImagePathList()));
@@ -2149,6 +2399,7 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                 node.setDataCaptured(false);
                 parentNode.setImageUploaded(false);
                 parentNode.setDataCaptured(false);
+                mPendingNestedImageAdapter = null; // this question's own picture, not a nested one
                 mLastImageCaptureSelectedNodeIndex = index;
                 mOnItemSelection.onCameraRequest();
             }
@@ -2161,6 +2412,7 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                 node.setDataCaptured(false);
                 parentNode.setImageUploaded(false);
                 parentNode.setDataCaptured(false);
+                mPendingNestedImageAdapter = null; // this question's own picture, not a nested one
                 mLastImageCaptureSelectedNodeIndex = index;
                 mOnItemSelection.onCameraRequest();
             }
@@ -2176,6 +2428,9 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                         parentNode.setImageUploaded(true);
 
                         parentNode.setDataCaptured(true);
+                        // Fix for Confirm blocked after Upload (edit mode): the picture box hides the
+                        // question's Submit, so Upload submits the question's answer too
+                        parentNode.setAwaitingSubmit(false);
                         mOnItemSelection.onSelect(node, index, false, null);
 
                     }
@@ -2215,6 +2470,7 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                     node.setDataCaptured(false);
                     parentNode.setImageUploaded(false);
                     parentNode.setDataCaptured(false);
+                    mPendingNestedImageAdapter = null; // this question's own picture, not a nested one
                     mLastImageCaptureSelectedNodeIndex = index;
                     mOnItemSelection.onCameraRequest();
                 }
@@ -3024,6 +3280,9 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
                 Node question = mItemList.get(index);
                 boolean hasAnswer = question.getOptionsList() == null || question.getOptionsList().isEmpty() || question.anySubSelected();
                 if (question.isSelected() && hasAnswer) {
+                    // Fix for Confirm not showing a validation message after an answer was changed: the
+                    // question is submitted, so its changes no longer wait for Submit
+                    Node.clearAwaitingSubmit(question);
                     AdapterUtils.setToDisable(skipButton);
                     AdapterUtils.buttonProgressAnimation(mContext, submitButton, true, () -> {
                         //if (mIsEditMode) {
@@ -3057,6 +3316,9 @@ public class QuestionsListingAdapter extends RecyclerView.Adapter<RecyclerView.V
             skipButton.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View view) {
+                    // Fix for Confirm not showing a validation message after an answer was changed: a
+                    // skipped question has nothing left to submit
+                    Node.clearAwaitingSubmit(mItemList.get(index));
                     mItemList.get(index).setSelected(false);
                     mItemList.get(index).setDataCaptured(false);
                     if (mItemList.get(index).getOptionsList() != null && mItemList.get(index).getOptionsList().size() > 0)

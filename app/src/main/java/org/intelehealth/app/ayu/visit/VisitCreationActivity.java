@@ -63,6 +63,7 @@ import org.intelehealth.app.database.dao.VisitsDAO;
 import org.intelehealth.app.knowledgeEngine.AgeLimit;
 import org.intelehealth.app.knowledgeEngine.Node;
 import org.intelehealth.app.knowledgeEngine.PhysicalExam;
+import org.intelehealth.app.knowledgeEngine.PictureAnswers;
 import org.intelehealth.app.models.AnswerResult;
 import org.intelehealth.app.models.DiagnosticsModel;
 import org.intelehealth.app.models.VitalsObject;
@@ -191,6 +192,17 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
     // Family History
 
     private boolean mIsEditMode = false;
+    // Fix for Confirm not showing a validation message in edit mode: true while the step being saved was
+    // confirmed from an edit screen (Visit summary edit, or a summary's "Change" during the visit)
+    private boolean mIsSavingFromEditScreen = false;
+
+    /**
+     * @return true when the step being saved was confirmed from an edit screen, where all questions are shown
+     * at once and Confirm can be tapped with answers missing or unsubmitted
+     */
+    private boolean isSavingFromEditScreen() {
+        return mIsEditMode || mIsSavingFromEditScreen;
+    }
     private boolean mIsEditTriggerFromVisitSummary = false;
     private int mEditFor = 0; // STEP_1_VITAL , STEP_2_VISIT_REASON, STEP_3_PHYSICAL_EXAMINATION, STEP_4_PAST_MEDICAL_HISTORY
     private String privacy_value_selected = "";
@@ -475,6 +487,44 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
     public boolean isEditTriggerFromVisitSummary() {
         return mIsEditTriggerFromVisitSummary;
     }
+    /** The physical exam as it was when "Change" on its summary opened it again; null otherwise. */
+    private String mPhysicalExamBeforeEdit;
+
+    /**
+     * Fix for the Back button missing on the physical examination screen in edit mode: Back after "Change"
+     * on the exam's summary. Drops the changes made since (nothing of them was saved) and shows the exam's
+     * summary again, as it was.
+     */
+    public void cancelPhysicalExamEdit() {
+        if (mPhysicalExamBeforeEdit != null) {
+            physicalExamMap = new Gson().fromJson(mPhysicalExamBeforeEdit, PhysicalExam.class);
+            physicalExamMap.refreshOnlyLocaleTitle();
+            mPhysicalExamBeforeEdit = null;
+        }
+        mSummaryFrameLayout.setVisibility(View.VISIBLE);
+        getSupportFragmentManager().beginTransaction().
+                replace(R.id.fl_steps_summary, PhysicalExamSummaryFragment.newInstance(mCommonVisitData, physicalStringLocale, mIsEditMode), PHYSICAL_EXAM_SUMMARY_FRAGMENT).
+                commit();
+    }
+
+    /** The patient history as it was when "Change" on the history summary opened it again; null otherwise. */
+    private String mPastMedicalHistoryBeforeEdit;
+
+    /**
+     * Fix for the Back button missing on the patient history screen in edit mode: Back after "Change" on the
+     * history summary. Drops the changes made since (nothing of them was saved), so the answers chosen and
+     * typed before are kept, and shows the history summary again, as it was.
+     */
+    public void cancelPastMedicalHistoryEdit() {
+        if (mPastMedicalHistoryBeforeEdit != null) {
+            mPastMedicalHistoryNode = new Gson().fromJson(mPastMedicalHistoryBeforeEdit, Node.class);
+            mPastMedicalHistoryBeforeEdit = null;
+        }
+        mSummaryFrameLayout.setVisibility(View.VISIBLE);
+        getSupportFragmentManager().beginTransaction().
+                replace(R.id.fl_steps_summary, MedicalHistorySummaryFragment.newInstance(mCommonVisitData, patientHistoryLocale, familyHistoryLocale, mIsEditMode), PAST_MEDICAL_HISTORY_SUMMARY_FRAGMENT).
+                commit();
+    }
 
     /**
      * The edit cache holds the visit reason questions as they were filtered for the patient's age when the
@@ -487,7 +537,14 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
         mCommonAssociateSymptoms = null;
         try {
             loadChiefComplainNodeForSelectedNames(mSelectedComplainList);
-            return VisitUtils.mergeSavedAnswers(mChiefComplainRootNodeList, savedNodes);
+            List<Node> mergedNodes = VisitUtils.mergeSavedAnswers(mChiefComplainRootNodeList, savedNodes);
+            // Fix for question numbers not matching the protocol index, in edit mode: the merged list
+            // keeps the saved root nodes, which may come from a cache written before the Associated
+            // symptoms question number was recorded on them, so take it from the rebuilt nodes.
+            for (int i = 0; i < mergedNodes.size() && i < mChiefComplainRootNodeList.size(); i++) {
+                mergedNodes.get(i).setAssociateSymptomsQuestionNumber(mChiefComplainRootNodeList.get(i).getAssociateSymptomsQuestionNumber());
+            }
+            return mergedNodes;
         } catch (Exception e) {
             FirebaseCrashlytics.getInstance().recordException(e);
             return savedNodes;
@@ -523,6 +580,8 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
 
         if (!sessionManager.getVisitEditCache(SessionManager.PHY_EXAM + visitUuid).isEmpty()) {
             physicalExamMap = new Gson().fromJson(sessionManager.getVisitEditCache(SessionManager.PHY_EXAM + visitUuid), PhysicalExam.class);
+            // same age limits in edit mode (a visit saved before them); what was already answered is kept
+            physicalExamMap.applyAgeLimits(getPatientAge(), patientGender, true);
             physicalExamMap.refreshOnlyLocaleTitle();
         } else
             loadPhysicalExam();
@@ -594,6 +653,11 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
     @Override
     public void onFormSubmitted(int nextAction, boolean isEditMode, Object object) {
         mCurrentStep = nextAction;
+        // Fix for Confirm not showing a validation message in edit mode (e.g. Painful periods, physical exam):
+        // a step is also edited from its summary's "Change" while the visit is being created. Its screen then
+        // shows Confirm and reports isEditMode here, but mIsEditMode stays false (it is only set when the visit is
+        // edited from the Visit summary), so the edit-mode checks of the save step were skipped.
+        mIsSavingFromEditScreen = isEditMode;
         Timber.tag(TAG).d("first screen=>%s", nextAction);
         switch (nextAction) {
             case STEP_1_VITAL_SUMMARY:
@@ -676,12 +740,16 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
                     Timber.tag(TAG).d("Title case no=>%s", caseNo);
 //                    setTitle(caseNo);
                     if (caseNo == STEP_5_PAST_MEDICAL_HISTORY) {
+                        // kept so the patient history's Back can drop the changes made on that screen
+                        mPastMedicalHistoryBeforeEdit = mPastMedicalHistoryNode == null ? null : new Gson().toJson(mPastMedicalHistoryNode);
                         showPastMedicalHistoryFragment(isEditMode);
                         setTitle(STEP_5_PAST_MEDICAL_HISTORY);
                     } else if (caseNo == STEP_6_FAMILY_HISTORY) {
                         showFamilyHistoryFragment(isEditMode);
                         setTitle(STEP_6_FAMILY_HISTORY);
                     } else if (caseNo == STEP_4_PHYSICAL_EXAMINATION) {
+                        // kept so the exam's Back can drop the changes made on this screen
+                        mPhysicalExamBeforeEdit = physicalExamMap == null ? null : new Gson().toJson(physicalExamMap);
                         mStep4ProgressBar.setProgress(100);
                         mSummaryFrameLayout.setVisibility(View.GONE);
                         //mPhysicalExamNode =
@@ -812,6 +880,8 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
     }
 
     private boolean isSavedVisitReason() {
+        // Fix for Confirm not showing a validation message after an answer was changed (edit mode)
+        if (showUnsubmittedChangesAlert(mChiefComplainRootNodeList)) return false;
 
         // save to cache
         sessionManager.setVisitEditCache(SessionManager.CHIEF_COMPLAIN_LIST + visitUuid, new Gson().toJson(mSelectedComplainList));
@@ -897,8 +967,9 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
         HashMap<String, List<String>> map = new HashMap<String, List<String>>();
         for (String s : exm) {
             if (s.contains(":") && s.split(":").length >= 2) {
-                String rootNodeName = s.split(":")[0];
-                String childNodeName = s.split(":")[1];
+                //  we jsut trim the extra trim
+                String rootNodeName = s.split(":")[0].trim();
+                String childNodeName = s.split(":")[1].trim();
 
                 List<String> list = new ArrayList<>();
                 if (map.containsKey(rootNodeName)) {
@@ -913,6 +984,10 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
         ArrayList<String> selectedExamsList = new ArrayList<>(selectedExams);
         CustomLog.v(TAG, "selectedExamsList- " + new Gson().toJson(selectedExamsList));
         physicalExamMap = new PhysicalExam(FileUtils.encodeJSON(this, fileLocation), selectedExamsList);
+        // Fix for exams and answers shown for every age (Orientation from 5 years, Hydration > "Depressed
+        // fontanelle" up to 1 year): they follow their age limits ("age-min" / "age-max"), like the complaint
+        // and history questions
+        physicalExamMap.applyAgeLimits(getPatientAge(), patientGender, false);
         physicalExamMap.refreshOnlyLocaleTitle();
         physicalExamMap.setEngineVersion(filterNode.getEngineVersion());
         List<Node> optionsList = new ArrayList<>();
@@ -922,7 +997,13 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
             }*/
             if (map.containsKey(filterNode.getOptionsList().get(i).getText()) && filterNode.getOptionsList().get(i).getOptionsList() != null) {
                 for (int j = 0; j < filterNode.getOptionsList().get(i).getOptionsList().size(); j++) {
-                    optionsList.add(filterNode.getOptionsList().get(i).getOptionsList().get(j).getOptionsList().get(0));
+                    // Fix for a crash on Submit (Injury, Swelling, Vertigo, ...: "Other Examination"): this reads
+                    // physExam.json as exported from the MindMap tool, where an item may have nothing under it
+                    // ("Other Examination" > Describe / Take a picture). The exams themselves come from
+                    // PhysicalExam, which reshapes the file first; skip such items here.
+                    List<Node> examChildren = filterNode.getOptionsList().get(i).getOptionsList().get(j).getOptionsList();
+                    if (examChildren == null || examChildren.isEmpty()) continue;
+                    optionsList.add(examChildren.get(0));
                 }
             }
         }
@@ -996,8 +1077,27 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
             List<Node> optionList = new ArrayList<>();
             Node associateSymptoms = null;
             CustomLog.v(TAG, "optionList  mainNode- " + mainNode.getText());
+            // Fix for "Other" without a Describe field (e.g. Abdominal distention): an existing "Describe"
+            // of this protocol is copied under such an "Other" further below, so the user can type what
+            // the other problem is.
+            Node describeTemplate = VisitUtils.findDescribeNode(mainNode);
             for (int j = 0; j < mainNode.getOptionsList().size(); j++) {
                 if (mainNode.getOptionsList().get(j).getText().equalsIgnoreCase(Node.ASSOCIATE_SYMPTOMS)) {
+                    Node complainAssociateSymptoms = mainNode.getOptionsList().get(j);
+                    // Fix for Vomiting under Associated symptoms (e.g. Abdominal distention): the app already
+                    // asks Yes/No for every associated symptom, so drop the protocol's own extra "No"/"Yes"
+                    // options and their child options. Vomiting is then answered with Yes / No only.
+                    VisitUtils.removeYesNoOptionsFromAssociatedSymptoms(complainAssociateSymptoms);
+                    // Fix for question numbers not matching the protocol index (e.g. Abdominal distention:
+                    // index 7 was shown as question 6; Heartburn: index 11 was shown as 10).
+                    // Associated symptoms are asked in a common section after all the complaints' questions,
+                    // so they are taken out of this list and every later question moved up one number.
+                    // Remember the question number the protocol gives Associated symptoms, so the counter
+                    // can skip it and the questions after it keep their protocol numbers.
+                    // Only for protocols that number their questions with "index"; others are unchanged.
+                    if (complainAssociateSymptoms.hasConfiguredIndex() && mainNode.getAssociateSymptomsQuestionNumber() == 0) {
+                        mainNode.setAssociateSymptomsQuestionNumber(optionList.size() + 1);
+                    }
                     if (mCommonAssociateSymptoms == null)
                         mCommonAssociateSymptoms = mainNode.getOptionsList().get(j);
                     else {
@@ -1008,6 +1108,9 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
                     Node question = mainNode.getOptionsList().get(j);
                     if (VisitUtils.checkNodeValidByGenderAndAge(patientGender, getPatientAge(), question.getGender(), question.getMinAgeLimit(), question.getMaxAgeLimit())) {
                         VisitUtils.removeNodesInvalidByGenderAndAge(question.getOptionsList(), patientGender, getPatientAge());
+                        // Fix for "Other" without a Describe field: add the missing Describe text field.
+                        // An "Other" that already has a follow-up or an input type is left as it is.
+                        VisitUtils.addMissingDescribeToOther(question, describeTemplate);
                         optionList.add(question);
                     }
                 }
@@ -1380,10 +1483,27 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
 
     private boolean savePhysicalExamData() {
         CustomLog.v(TAG, "savePhysicalExamData");
+        // Fix for Confirm not showing a validation message after an answer was changed (edit mode, e.g. the
+        // enlarged lymph nodes sites in Painful periods' physical exam)
+        if (physicalExamMap != null) {
+            List<Node> exams = new ArrayList<>();
+            for (int i = 0; i < physicalExamMap.getTotalNumberOfExams(); i++) exams.add(physicalExamMap.getExamNode(i));
+            if (showUnsubmittedChangesAlert(exams)) return false;
+        }
+        // Common fix for picture answers (see PictureAnswers): a picture that was taken counts as answered
+        // ("Picture taken" in the summary), a "Take a picture" without a picture does not
+        if (physicalExamMap != null) physicalExamMap.syncPictureAnswers();
         // save to cache
         sessionManager.setVisitEditCache(SessionManager.PHY_EXAM + visitUuid, new Gson().toJson(physicalExamMap));
         //**********
         complaintConfirmed = physicalExamMap.areRequiredAnswered();
+        List<Node> unansweredExams = physicalExamMap.getUnansweredExams(true);
+        // Fix for Confirm not showing a validation message in edit mode (e.g. Painful periods): no exam is
+        // marked required, so also ask for every exam to be answered or skipped, as the normal flow does.
+        if (complaintConfirmed && isSavingFromEditScreen()) {
+            complaintConfirmed = physicalExamMap.areAllExamsAnsweredOrSkipped();
+            unansweredExams = physicalExamMap.getUnansweredExams(false);
+        }
 
         if (complaintConfirmed) {
 
@@ -1405,7 +1525,8 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
                     List<String> imagePathList = l2Node.getImagePathList();
                     CustomLog.v(TAG, "savePhysicalExamData, imagePathList " + imagePathList);
                     if (imagePathList != null && imagePathList.size() > 0) {
-                        if (l2Node.isImageUploaded()) {
+                        // Also accepts a picture asked in a nested question whose own Upload was tapped
+                        if (PictureAnswers.isUploaded(l2Node)) {
 
                             for (String imagePath : imagePathList) {
                                 String comments = l2Node.getImagePathListWithSectionTag().get(imagePath);
@@ -1428,7 +1549,8 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
                 physicalStringLocale = VisitUtils.replaceEnglishCommonString(physicalStringLocale, sessionManager.getAppLanguage());
                 if (physicalStringLocale != null && !sessionManager.getAppLanguage().equals("en")) {
                     Timber.tag(TAG).v("physicalStringLocale - %s", physicalStringLocale);
-                    physicalStringLocale = physicalStringLocale.replaceAll("picture taken", getString(R.string.picture_taken));
+                    // case-insensitive: the summary now also writes "Picture taken" (Node.PICTURE_TAKEN)
+                    physicalStringLocale = physicalStringLocale.replaceAll("(?i)picture taken", getString(R.string.picture_taken));
                     Timber.tag(TAG).v("physicalStringLocale - %s", physicalStringLocale);
                 }
                 String[] matchDate = DateAndTimeUtils.findDateFromStringDDMMMYYY(physicalStringLocale);
@@ -1449,7 +1571,7 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
             }
 
         } else {
-            questionsMissing();
+            questionsMissing(unansweredExams);
             return false;
         }
         return insertDbPhysicalExam(physicalStringWithLocaleJsonString);
@@ -1471,6 +1593,22 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
         sessionManager.setVisitEditCache(SessionManager.PATIENT_HISTORY + visitUuid, new Gson().toJson(mPastMedicalHistoryNode));
         sessionManager.setVisitEditCache(SessionManager.FAMILY_HISTORY + visitUuid, new Gson().toJson(mFamilyHistoryNode));
         //**********
+        // Fix for Confirm not showing a validation message after an answer was changed (edit mode)
+        if (showUnsubmittedChangesAlert(Arrays.asList(mPastMedicalHistoryNode, mFamilyHistoryNode))) return false;
+        // Fix for Confirm not showing a validation message (e.g. Painful periods): the patient history
+        // questions were never checked here, only that family history was not empty, so Confirm went through
+        // with a required question unanswered (an answer unselected in edit mode). Check them the same way
+        // the visit reason questions are checked.
+        if (mPastMedicalHistoryNode != null) {
+            AnswerResult patientHistoryAnswers = mPastMedicalHistoryNode.checkAllRequiredAnswered(this);
+            if (!patientHistoryAnswers.result) {
+                new DialogUtils().showCommonDialog(VisitCreationActivity.this, 0, getString(R.string.alert_label_txt),
+                        patientHistoryAnswers.requiredStrings, true, getResources().getString(R.string.generic_ok),
+                        getResources().getString(R.string.cancel), action -> {
+                        });
+                return false;
+            }
+        }
         patientHistory = mPastMedicalHistoryNode.generateLanguage();
         patientHistoryLocale = mPastMedicalHistoryNode.formQuestionAnswer(0, false);
         while (patientHistory != null && patientHistory.contains("[Describe"))
@@ -1719,9 +1857,46 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
         return isInserted;
     }
 
+    /**
+     * Fix for Confirm not showing a validation message after an answer was changed (e.g. Painful periods,
+     * physical exam "If yes, where did you see enlarged lymph nodes?"): in edit mode all questions are shown
+     * at once, and changing a multi-choice answer resets that question's Submit. Confirm went through anyway,
+     * saving or dropping the change without asking. Now, like the Associated symptoms section, every changed
+     * multi-choice question has to be submitted (or skipped) first. The normal flow is unchanged: there a
+     * question has to be submitted before the next one is shown.
+     *
+     * @return true when the alert listing the questions to submit was shown, so Confirm has to stop
+     */
+    private boolean showUnsubmittedChangesAlert(List<Node> nodes) {
+        if (!isSavingFromEditScreen() || nodes == null) return false;
+        List<String> questionNames = new ArrayList<>();
+        for (Node node : nodes) Node.collectAwaitingSubmit(node, questionNames);
+        if (questionNames.isEmpty()) return false;
+        StringBuilder message = new StringBuilder(getString(R.string.please_submit_to_proceed_next_step));
+        for (String name : questionNames) message.append("\n").append(Node.bullet).append(" ").append(name);
+        new DialogUtils().showCommonDialog(VisitCreationActivity.this, 0, getString(R.string.alert_label_txt),
+                message.toString(), true, getResources().getString(R.string.generic_ok),
+                getResources().getString(R.string.cancel), action -> {
+                });
+        return true;
+    }
+
     public void questionsMissing() {
+        questionsMissing(null);
+    }
+
+    /**
+     * Fix for the "Please answer all general exam questions" alert not saying which question is missing
+     * (physical examination, e.g. Dry eyes in edit mode: Hydration without an answer while the last questions
+     * were on screen): the alert now lists the exams to answer or skip, e.g. "• Hydration".
+     */
+    private void questionsMissing(List<Node> unansweredExams) {
+        StringBuilder message = new StringBuilder(getResources().getString(R.string.question_answer_all_phy_exam));
+        if (unansweredExams != null) {
+            for (Node exam : unansweredExams) message.append("\n").append(Node.bullet).append(" ").append(exam.findDisplay());
+        }
         DialogUtils dialogUtils = new DialogUtils();
-        dialogUtils.showCommonDialog(VisitCreationActivity.this, 0, getString(R.string.alert_label_txt), getResources().getString(R.string.question_answer_all_phy_exam), true, getResources().getString(R.string.generic_ok), getResources().getString(R.string.cancel), new DialogUtils.CustomDialogListener() {
+        dialogUtils.showCommonDialog(VisitCreationActivity.this, 0, getString(R.string.alert_label_txt), message.toString(), true, getResources().getString(R.string.generic_ok), getResources().getString(R.string.cancel), new DialogUtils.CustomDialogListener() {
             @Override
             public void onDialogActionDone(int action) {
 
