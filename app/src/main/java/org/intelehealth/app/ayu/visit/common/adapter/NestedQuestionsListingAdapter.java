@@ -331,7 +331,8 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
             if (!isGotFromChipSelected) {
                 if (currentNode.isMultiChoice()) {
                     genericViewHolder.tvQuestionDesc.setText(mContext.getString(R.string.select_one_or_more));
-                    genericViewHolder.submitButton.setVisibility(View.VISIBLE);
+                    // see showOptionsDataV2: the Describe field under the selected "Other" brings its own Submit
+                    genericViewHolder.submitButton.setVisibility(OptionSelection.hasSelectedTextInput(currentNode.getOptionsList()) ? View.GONE : View.VISIBLE);
                     genericViewHolder.submitButton.setBackgroundResource(currentNode.isDataCaptured() ? R.drawable.ui2_common_primary_bg : R.drawable.ui2_common_button_bg_submit);
                     if (currentNode.isDataCaptured()) {
                         AdapterUtils.setToDisable(genericViewHolder.skipButton);
@@ -540,6 +541,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
                 rangeTextView.setText(String.format(x + " " + mContext.getString(R.string.to) + " " + y));
             }
         });
+        checkAndHideSkipButton(skipButton, parentNode, node);
         containerLayout.addView(view);
     }
 
@@ -623,6 +625,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
             }
         });
 
+        checkAndHideSkipButton(skipButton, parentNode, node);
         containerLayout.addView(view);
     }
 
@@ -922,7 +925,13 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
 
                         if (mItemList.get(index).isMultiChoice()) {
                             holder.tvQuestionDesc.setText(mContext.getString(R.string.select_one_or_more));
-                            if (!isAnyOtherOptionSelected || isRequiredToShowParentActionButtons) {
+                            // Fix for two Submit buttons (Oedema > Yes > "If yes, where did you see oedema?": Left foot +
+                            // Other): the plain answers have "options": [] in the protocol, so they do not count as
+                            // terminal and showed the question's Submit again, while the Describe field under "Other"
+                            // already has one. While a selected answer has its own input field, only that field's
+                            // Submit is shown, below it; it submits the whole question (see completeQuestionOfAnswer).
+                            if ((!isAnyOtherOptionSelected || isRequiredToShowParentActionButtons)
+                                    && !OptionSelection.hasSelectedTextInput(options)) {
                                 holder.submitButton.setVisibility(View.VISIBLE);
                                 holder.submitButton.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, mItemList.get(index).isDataCaptured() ? R.drawable.ic_baseline_check_18_white : 0, 0);
                                 holder.submitButton.setBackgroundResource(mItemList.get(index).isDataCaptured() ? R.drawable.ui2_common_primary_bg : R.drawable.ui2_common_button_bg_submit);
@@ -959,6 +968,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
                                 holder.skipButton.setVisibility(View.VISIBLE);
 
                             checkAndHideSkipButton(holder.skipButton);
+                            hideSkipAboveTypedField(holder.skipButton, options);
                             // remove child nodes views on deselect of same option - end
 
 
@@ -1063,9 +1073,14 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
                             }
 
                             checkAndHideSkipButton(holder.skipButton);
+                            hideSkipAboveTypedField(holder.skipButton, options);
                             return;
                         }
+                        // a follow-up without a typed field: the question's own Skip is back
+                        if (!mItemList.get(index).isRequired())
+                            holder.skipButton.setVisibility(View.VISIBLE);
                         checkAndHideSkipButton(holder.skipButton);
+                        hideSkipAboveTypedField(holder.skipButton, options);
                         if (type.equals("options")) {
                             CustomLog.v(TAG, "Option got!");
                             addAnswerRow(index, options, node);
@@ -1075,6 +1090,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
                         }
                     });
             holder.optionRecyclerView.setAdapter(optionsChipsGridAdapter);
+            hideSkipAboveTypedField(holder.skipButton, options);
         }
 
             /*for (int i = 0; i < options.size(); i++) {
@@ -1179,6 +1195,108 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
         if (mIsParentNodeIsMandatory) {
             skipButton.setVisibility(View.GONE);
         }
+    }
+
+    /**
+     * Fix for Skip shown on a mandatory question (Oedema &gt; Yes &gt; "If yes, where did you see oedema?" &gt;
+     * Other &gt; Describe): only the top level question was checked, not the nested question the field belongs
+     * to. Skip on the field unselects its answer, so it is shown only when that question is optional.
+     */
+    private void checkAndHideSkipButton(Button skipButton, Node answer, Node field) {
+        checkAndHideSkipButton(skipButton);
+        if (isAnswerOfMandatoryQuestion(mItemList, answer) || isMandatoryField(mItemList, answer, field))
+            skipButton.setVisibility(View.GONE);
+    }
+
+    /**
+     * Whether a typed question that is a row of its own (Active cycles &gt; LMP Date) is mandatory ("isRequired").
+     * A field under an answer ("Did you attain menopause?" &gt; Yes &gt; age) or the only input of a question is not
+     * a question of its own on screen: its Skip skips the question above it, so that question decides.
+     */
+    static boolean isMandatoryField(List<Node> rows, Node parent, Node field) {
+        if (!field.isRequired() || questionOfAnswer(rows, parent) != null) return false;
+        for (Node row : rows) {
+            if (row == parent) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Fix for Skip shown in the middle ("Did you attain menopause?" &gt; Yes: Skip under No / Yes, above the age
+     * field that has Submit): while a chosen answer shows its typed field, that field has the buttons, Skip
+     * (when the question is optional) and Submit, at the bottom; the question shows none of its own.
+     */
+    private void hideSkipAboveTypedField(Button skipButton, List<Node> options) {
+        if (isTypedFieldOpen(mItemList, options)) skipButton.setVisibility(View.GONE);
+    }
+
+    /** Whether one of the answers is chosen (or, just skipped, still has its row) and shows a typed field. */
+    static boolean isTypedFieldOpen(List<Node> rows, List<Node> options) {
+        for (Node option : options) {
+            if (!isTypedFieldAnswer(option)) continue;
+            if (option.isSelected()) return true;
+            for (Node row : rows) {
+                if (row == option) return true;
+            }
+        }
+        return false;
+    }
+
+    /** The answer is a typed field itself, or its only follow-up is one (drawn in the answer's row, see routeByType). */
+    private static boolean isTypedFieldAnswer(Node answer) {
+        List<Node> followUps = answer.getOptionsList();
+        if (followUps == null || followUps.isEmpty()) return hasFieldWithSkip(answer);
+        if (followUps.size() != 1) return false;
+        Node followUp = followUps.get(0);
+        return (followUp.getOptionsList() == null || followUp.getOptionsList().isEmpty()) && hasFieldWithSkip(followUp);
+    }
+
+    private static boolean hasFieldWithSkip(Node field) {
+        String type = field.getInputType();
+        if (type == null) return false;
+        switch (type) {
+            case "text":
+            case "location":
+            case "area":
+            case "number":
+            case "date":
+            case "duration":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /** Whether the answer (or, if it is not an answer of a question in the rows, the node itself) is mandatory. */
+    static boolean isAnswerOfMandatoryQuestion(List<Node> rows, Node answer) {
+        Node question = questionOfAnswer(rows, answer);
+        return question != null ? question.isRequired() : answer.isRequired();
+    }
+
+    /**
+     * The input field under an answer ("Other" &gt; Describe) was submitted or skipped. Its buttons are the only
+     * ones on screen for the question (see showOptionsDataV2), so they also complete the question itself, with
+     * the other answers selected in it (Left foot + Other), as the question's own Submit / Skip does.
+     */
+    static void completeQuestionOfAnswer(List<Node> rows, Node answer) {
+        Node question = questionOfAnswer(rows, answer);
+        if (question == null) return;
+        boolean isAnswered = !question.getSelectedNode().isEmpty();
+        Node.clearAwaitingSubmit(question);
+        question.setSelected(isAnswered);
+        question.setDataCaptured(isAnswered);
+        question.setSkipped(!isAnswered);
+    }
+
+    /** The question among the rows that has this node as one of its answers, or null. */
+    private static Node questionOfAnswer(List<Node> rows, Node answer) {
+        for (Node row : rows) {
+            if (row.getOptionsList() == null) continue;
+            for (Node option : row.getOptionsList()) {
+                if (option == answer) return row;
+            }
+        }
+        return null;
     }
 
     private void showNestedItemsV2(final Node selectedNode, final GenericViewHolder holder, List<Node> options, int index, boolean isSuperNested, boolean isGotFromChipSelected) {
@@ -1625,6 +1743,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
                 AdapterUtils.buttonProgressAnimation(mContext, skipButton, false, new AdapterUtils.OnFinishActionListener() {
                     @Override
                     public void onFinish() {
+                        completeQuestionOfAnswer(mItemList, parentNode);
                         mOnItemSelection.onSelect(node, mRootIndex, true, parentNode);
                         notifyItemChanged(index);
                     }
@@ -1738,6 +1857,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
                 AdapterUtils.buttonProgressAnimation(mContext, submitButton, true, new AdapterUtils.OnFinishActionListener() {
                     @Override
                     public void onFinish() {
+                        completeQuestionOfAnswer(mItemList, parentNode);
                         mOnItemSelection.onSelect(node, mRootIndex, false, parentNode);
                         mOnItemSelection.onTerminalNodeAnsweredForParentUpdate(parentNode.getId());
                     }
@@ -1750,7 +1870,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
         } else {
             submitButton.setCompoundDrawablesWithIntrinsicBounds(0, 0, 0, 0);
         }*/
-        checkAndHideSkipButton(skipButton);
+        checkAndHideSkipButton(skipButton, parentNode, node);
         containerLayout.addView(view);
     }
 
@@ -1866,6 +1986,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
                 AdapterUtils.buttonProgressAnimation(mContext, skipButton, false, new AdapterUtils.OnFinishActionListener() {
                     @Override
                     public void onFinish() {
+                        completeQuestionOfAnswer(mItemList, parentNode);
                         mOnItemSelection.onSelect(node, mRootIndex, true, parentNode);
                         notifyItemChanged(index);
                     }
@@ -1924,6 +2045,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
                     AdapterUtils.buttonProgressAnimation(mContext, submitButton, true, new AdapterUtils.OnFinishActionListener() {
                         @Override
                         public void onFinish() {
+                            completeQuestionOfAnswer(mItemList, parentNode);
                             mOnItemSelection.onSelect(node, mRootIndex, false, parentNode);
                             mOnItemSelection.onTerminalNodeAnsweredForParentUpdate(parentNode.getId());
 
@@ -1941,7 +2063,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
         } else {
             submitButton.setCompoundDrawablesWithIntrinsicBounds(0, 0, 0, 0);
         }*/
-        checkAndHideSkipButton(skipButton);
+        checkAndHideSkipButton(skipButton, parentNode, node);
         containerLayout.addView(view);
     }
 
@@ -2011,6 +2133,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
                 AdapterUtils.buttonProgressAnimation(mContext, skipButton, false, new AdapterUtils.OnFinishActionListener() {
                     @Override
                     public void onFinish() {
+                        completeQuestionOfAnswer(mItemList, parentNode);
                         mOnItemSelection.onSelect(node, mRootIndex, true, parentNode);
                         notifyItemChanged(index);
                     }
@@ -2068,6 +2191,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
                     AdapterUtils.buttonProgressAnimation(mContext, submitButton, true, new AdapterUtils.OnFinishActionListener() {
                         @Override
                         public void onFinish() {
+                            completeQuestionOfAnswer(mItemList, parentNode);
                             mOnItemSelection.onSelect(node, mRootIndex, false, parentNode);
                             mOnItemSelection.onTerminalNodeAnsweredForParentUpdate(parentNode.getId());
 
@@ -2094,7 +2218,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
             submitButton.setCompoundDrawablesWithIntrinsicBounds(0, 0, 0, 0);
         }
 */
-        checkAndHideSkipButton(skipButton);
+        checkAndHideSkipButton(skipButton, parentNode, node);
         containerLayout.addView(view);
     }
 
@@ -2213,6 +2337,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
                 AdapterUtils.buttonProgressAnimation(mContext, skipButton, false, new AdapterUtils.OnFinishActionListener() {
                     @Override
                     public void onFinish() {
+                        completeQuestionOfAnswer(mItemList, parentNode);
                         mOnItemSelection.onSelect(node, mRootIndex, true, parentNode);
                         notifyItemChanged(index);
                     }
@@ -2320,6 +2445,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
                     AdapterUtils.buttonProgressAnimation(mContext, submitButton, true, new AdapterUtils.OnFinishActionListener() {
                         @Override
                         public void onFinish() {
+                            completeQuestionOfAnswer(mItemList, parentNode);
                             mOnItemSelection.onSelect(node, mRootIndex, false, parentNode);
                             mOnItemSelection.onTerminalNodeAnsweredForParentUpdate(parentNode.getId());
                         }
@@ -2334,7 +2460,7 @@ public class NestedQuestionsListingAdapter extends RecyclerView.Adapter<Recycler
             submitButton.setCompoundDrawablesWithIntrinsicBounds(0, 0, 0, 0);
         }*/
 
-        checkAndHideSkipButton(skipButton);
+        checkAndHideSkipButton(skipButton, parentNode, node);
         containerLayout.addView(view);
     }
 

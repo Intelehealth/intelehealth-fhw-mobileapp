@@ -3600,6 +3600,11 @@ public class Node implements Serializable {
         // ignored when every option is a plain answer (no follow-up and no input of its own); those are shown
         // as answers to choose from. Nodes whose options lead on (e.g. "Yes" > questions) are unchanged.
         if (havingNestedQuestion && hasOnlyPlainAnswerOptions()) return false;
+        // Fix for Yes / No not showing (Patient history: Menstrual history > "Did you attain menopause?"): the mind
+        // map marks that question "havingNestedQuestion" too, so No and Yes were shown as two questions, "No" with
+        // nothing to choose and the follow-up of "Yes" open from the start. Yes and No are always answers to choose
+        // from: the follow-up is shown when Yes is chosen. "Yes" itself keeps its own "havingNestedQuestion".
+        if (havingNestedQuestion && isYesNoQuestion()) return false;
         return havingNestedQuestion;
     }
 
