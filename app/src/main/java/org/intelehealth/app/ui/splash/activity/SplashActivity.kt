@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -71,6 +72,8 @@ class SplashActivity : LanguageActivity(), BaseViewHolder.ViewHolderClickListene
         initLanguageList()
 
         binding.tvTitle.isVisible = BuildConfig.FLAVOR_client != "bmgf"
+        binding.tvAppVersion.text = getString(R.string.splash_version_name, BuildConfig.VERSION_NAME)
+        binding.tvAppVersion.paintFlags = binding.tvAppVersion.paintFlags or Paint.UNDERLINE_TEXT_FLAG
     }
 
     private fun loadConfig() {
@@ -85,10 +88,10 @@ class SplashActivity : LanguageActivity(), BaseViewHolder.ViewHolderClickListene
                     runOnUiThread { showConfigFailDialog() }
                 }
             }
-       /* } else {
-            //as we are implementing force update now thus commenting this.
-            Handler(Looper.getMainLooper()).postDelayed({ nextActivity() }, 3000)
-        }*/
+            /* } else {
+                 //as we are implementing force update now thus commenting this.
+                 Handler(Looper.getMainLooper()).postDelayed({ nextActivity() }, 3000)
+             }*/
             //Splash laguage issue.
         } else {
             // Returning user: hide the language picker (it is visible by default in the layout)

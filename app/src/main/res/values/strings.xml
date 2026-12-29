@@ -1742,5 +1742,5 @@
     <string name="feature_not_found">Feature not found</string>
     <string name="submit_associated_symptoms_before_proceeding">Please submit the Associated Symptoms section before proceeding.</string>
 
-
+    <string name="splash_version_name">Version Name: %1$s</string>
 </resources>
