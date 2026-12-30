@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lavender card with a purple left edge, on the camp Visit summary -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/colorPrimary" />
+    <item
+        android:drawable="@color/camp_details_captured_bg"
+        android:start="2dp" />
+</layer-list>

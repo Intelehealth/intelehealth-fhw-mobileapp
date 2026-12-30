@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Camp visit tag on Visit summary -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/camp_visit_icon_circle" />
+    <corners android:radius="20dp" />
+</shape>

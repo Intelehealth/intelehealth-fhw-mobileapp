@@ -1877,6 +1877,10 @@
     <string name="camp_visit_title">Is this a camp visit?</string>
     <string name="camp_visit_yes">Yes, camp visit</string>
     <string name="camp_visit_no">No, normal visit</string>
+    <string name="camp_visit_tag">Camp Visit</string>
+    <string name="ncd_screening_tag">NCD Screening</string>
+    <string name="camp_details_captured_title">Details Captured</string>
+    <string name="camp_details_captured_message">All details for this visit have been recorded. The doctor will review them and tell you the next steps.</string>
 
     <!-- NCD consent and eligibility (consent text is a placeholder until the PO shares it) -->
     <string name="ncd_consent_title">NCD Screening consent</string>

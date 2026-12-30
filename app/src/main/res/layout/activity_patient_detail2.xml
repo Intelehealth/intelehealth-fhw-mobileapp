@@ -185,6 +185,9 @@
                     </RelativeLayout>
                 </androidx.cardview.widget.CardView>
 
+                <!-- Shown while the patient is due for an NCD camp visit -->
+                <include layout="@layout/layout_ncd_camp_banner" />
+
                 <!--Header 1-->
                 <include
                     android:id="@+id/personal_card"

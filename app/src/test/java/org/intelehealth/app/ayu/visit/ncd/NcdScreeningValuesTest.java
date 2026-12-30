@@ -117,6 +117,18 @@ public class NcdScreeningValuesTest {
     }
 
     @Test
+    public void onlyAnAcceptedConsentMakesAScreeningVisit() {
+        assertTrue(NcdScreeningValues.consentAccepted(NcdScreeningValues.consent(true, "hw-1", "mr")));
+        assertFalse(NcdScreeningValues.consentAccepted(NcdScreeningValues.consent(false, "hw-1", "mr")));
+        // Plain answers saved by earlier builds
+        assertTrue(NcdScreeningValues.consentAccepted("Yes"));
+        assertFalse(NcdScreeningValues.consentAccepted("No"));
+        // Consent not asked: Normal and camp visits
+        assertFalse(NcdScreeningValues.consentAccepted(null));
+        assertFalse(NcdScreeningValues.consentAccepted(""));
+    }
+
+    @Test
     public void eligibleManHasNoPregnancyAnswerOrReason() {
         NcdEligibilityState state = new NcdEligibilityState();
         state.setMultimorbidity(false);
@@ -189,5 +201,23 @@ public class NcdScreeningValuesTest {
     public void scoreIsAPlainNumber() {
         assertEquals("1", NcdScreeningValues.cbacScore(1));
         assertEquals("12", NcdScreeningValues.cbacScore(12));
+    }
+
+    // What the screening visit saves is what the camp visit reads back
+    @Test
+    public void savedCampConditionsMatchTheSavedOutcome() {
+        NcdScreeningPlan plan = NcdScreeningPlan.of(NcdEligibilityRules.Result.ELIGIBLE, null, 5);
+        for (NcdCampRules.Condition condition : NcdCampRules.Condition.values()) {
+            assertEquals(EnumSet.of(condition), NcdScreeningValues.savedCampConditions(NcdScreeningValues.outcome(plan, EnumSet.of(condition))));
+        }
+        EnumSet<NcdCampRules.Condition> both = EnumSet.allOf(NcdCampRules.Condition.class);
+        assertEquals(both, NcdScreeningValues.savedCampConditions(NcdScreeningValues.outcome(plan, both)));
+    }
+
+    @Test
+    public void unreadableOutcomeHasNoCampConditions() {
+        for (String outcome : new String[]{null, "", "Eligible for camp", "{\"result\":\"Eligible for camp\"}", "{\"conditions\":\"Diabetes\"}"}) {
+            assertEquals(EnumSet.noneOf(NcdCampRules.Condition.class), NcdScreeningValues.savedCampConditions(outcome));
+        }
     }
 }

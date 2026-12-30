@@ -13,24 +13,74 @@
         android:paddingHorizontal="10dp"
         android:src="@drawable/arrow_right_icon8" />
 
-    <TextView
-        android:id="@+id/chief_complaint_txt"
+    <LinearLayout
+        android:id="@+id/ll_visit_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginStart="@dimen/fu_margin_start"
         android:layout_toStartOf="@+id/vs_arrowRight"
-        android:gravity="center_vertical"
-        android:lineSpacingExtra="3sp"
-        android:text="Abdominal Pain"
-        android:textAppearance="@style/details_head1"
-        android:textColor="@null"
-        android:textSize="@dimen/fu_name_txt_size" />
+        android:orientation="horizontal">
+
+        <!-- NCD screening visits only -->
+        <TextView
+            android:id="@+id/tv_ncd_screening_tag"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_ncd_screening_tag"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="2dp"
+            android:text="@string/ncd_screening_tag"
+            android:textColor="@color/white"
+            android:textSize="@dimen/fu_male_textsize"
+            android:visibility="gone" />
+
+        <!-- Camp visits only, same look as on the Visit summary -->
+        <LinearLayout
+            android:id="@+id/ll_camp_visit_tag"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_camp_visit_tag"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="2dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_camp_visit" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:text="@string/camp_visit_tag"
+                android:textColor="@color/camp_visit_icon"
+                android:textSize="@dimen/fu_male_textsize" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/chief_complaint_txt"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:lineSpacingExtra="3sp"
+            android:text="Abdominal Pain"
+            android:textAppearance="@style/details_head1"
+            android:textColor="@null"
+            android:textSize="@dimen/fu_name_txt_size" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/visitID_tv"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_below="@+id/chief_complaint_txt"
+        android:layout_below="@+id/ll_visit_title"
         android:layout_marginStart="@dimen/fu_margin_start"
         android:gravity="center_vertical"
         android:lineSpacingExtra="3sp"

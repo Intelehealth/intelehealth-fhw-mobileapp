@@ -85,9 +85,48 @@ public class NcdCampVisitRulesTest {
         assertEquals("s1", find(new PatientVisit("s1", true, null, ELIGIBLE, true)));
     }
 
-    // Closed before the visit reason: the app starts over, so camp is offered again
+    private static final String BOTH = "{\"result\":\"Eligible for camp\",\"conditions\":[\"Diabetes\",\"Hypertension\"]}";
+
+    private static NcdCampPlan plan(String visitUuid, PatientVisit... visits) {
+        return NcdCampVisitRules.planOf(Arrays.asList(visits), visitUuid);
+    }
+
+    @Test
+    public void onlyACampVisitHasACampPlan() {
+        PatientVisit[] visits = {screening("s1", BOTH), normal("n1"), camp("c1")};
+        assertNull(plan("s1", visits));
+        assertNull(plan("n1", visits));
+        assertNull(plan("missing", visits));
+        assertEquals(Arrays.asList("Diabetes Confirmation", "Hypertension Confirmation"), plan("c1", visits).confirmations());
+    }
+
+    // Each camp visit keeps the conditions of its own screening, also after a later one
+    @Test
+    public void campVisitUsesTheScreeningBeforeIt() {
+        PatientVisit[] visits = {screening("s1", ELIGIBLE), camp("c1"), screening("s2", BOTH), camp("c2")};
+        assertEquals(Collections.singletonList("Diabetes Confirmation"), plan("c1", visits).confirmations());
+        assertEquals(2, plan("c2", visits).confirmations().size());
+    }
+
+    // For example when the phone never downloaded the screening visit
+    @Test
+    public void campVisitWithoutItsScreeningHasNoConditions() {
+        assertEquals(Collections.<String>emptyList(), plan("c1", camp("c1")).confirmations());
+    }
+
+    // Closed before the visit reason: the app starts over, so camp is offered again and the new camp visit keeps its conditions
     @Test
     public void abandonedCampVisitDoesNotUseUpTheCamp() {
-        assertEquals("s1", find(screening("s1", ELIGIBLE), new PatientVisit("c1", false, "Camp", null, false)));
+        PatientVisit abandoned = new PatientVisit("c1", false, "Camp", null, false);
+        assertEquals("s1", find(screening("s1", ELIGIBLE), abandoned));
+        assertEquals(Collections.singletonList("Diabetes Confirmation"),
+                plan("c2", screening("s1", ELIGIBLE), abandoned, camp("c2")).confirmations());
+    }
+
+    // A camp visit has no reason yet while its Vitals are being filled in
+    @Test
+    public void campVisitInProgressHasItsPlanBeforeTheVisitReason() {
+        PatientVisit inProgress = new PatientVisit("c1", false, "Camp", null, false);
+        assertEquals(Collections.singletonList("Diabetes Confirmation"), plan("c1", screening("s1", ELIGIBLE), inProgress).confirmations());
     }
 }

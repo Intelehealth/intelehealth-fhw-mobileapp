@@ -188,6 +188,7 @@
     <color name="ncd_popup_icon_circle">#F2F1F7</color>
     <color name="camp_visit_icon">#683C6C</color>
     <color name="camp_visit_icon_circle">#F0E6F0</color>
+    <color name="camp_details_captured_bg">#F3F3FD</color>
     <color name="ncd_red">#E95467</color>
     <color name="ncd_red_light">#FBE9E9</color>
     <color name="ncd_red_box">#FBECEC</color>

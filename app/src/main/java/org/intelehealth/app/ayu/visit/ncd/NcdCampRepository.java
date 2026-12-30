@@ -14,7 +14,7 @@ import org.intelehealth.app.utilities.UuidDictionary;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Reads the patient's saved and downloaded visits to decide whether a camp visit can be offered. */
+/** Reads the patient's saved and downloaded visits to match camp visits to their NCD screening. */
 public final class NcdCampRepository {
 
     // The outcome is picked the same way as ObsDAO.getObsValue
@@ -38,8 +38,15 @@ public final class NcdCampRepository {
         return NcdCampVisitRules.screeningVisitForCamp(patientVisits(patientUuid));
     }
 
+    // What the visit adds as a camp visit; null for every other visit
+    @Nullable
+    public static NcdCampPlan loadPlan(String patientUuid, String visitUuid) {
+        return NcdCampVisitRules.planOf(patientVisits(patientUuid), visitUuid);
+    }
+
     private static List<NcdCampVisitRules.PatientVisit> patientVisits(String patientUuid) {
         List<NcdCampVisitRules.PatientVisit> visits = new ArrayList<>();
+        if (patientUuid == null) return visits;
         SQLiteDatabase db = IntelehealthApplication.inteleHealthDatabaseHelper.getWritableDatabase();
         try (Cursor cursor = db.rawQuery(PATIENT_VISITS, new String[]{UuidDictionary.NCD_VISIT_STAGE,
                 UuidDictionary.ENCOUNTER_NCD_SCREENING, UuidDictionary.NCD_SCREENING_OUTCOME, UuidDictionary.CURRENT_COMPLAINT, patientUuid})) {

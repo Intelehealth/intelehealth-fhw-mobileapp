@@ -71,6 +71,18 @@ public class NcdScreeningRepository {
         }
     }
 
+    // Read from the accepted NCD consent, as older screening visits have no NCD Visit Stage (read only)
+    public static boolean isScreeningVisit(String visitUuid) {
+        try {
+            String encounterUuid = new EncounterDAO().getEmergencyEncounters(visitUuid, UuidDictionary.ENCOUNTER_NCD_SCREENING);
+            if (encounterUuid == null || encounterUuid.isEmpty()) return false;
+            return NcdScreeningValues.consentAccepted(new ObsDAO().getObsValue(encounterUuid, UuidDictionary.NCD_CONSENT));
+        } catch (DAOException e) {
+            FirebaseCrashlytics.getInstance().recordException(e);
+            return false;
+        }
+    }
+
     // The saved known-case text back to its option id, from the same question file
     private static String knownCaseOptionId(Context context, String text) {
         if (text == null) return null;

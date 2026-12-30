@@ -2,9 +2,10 @@ package org.intelehealth.app.ayu.visit.ncd;
 
 import androidx.annotation.Nullable;
 
+import java.util.EnumSet;
 import java.util.List;
 
-/** Finds the screening visit a new camp visit would belong to (no Android code, so it is unit tested). */
+/** Matches camp visits to the screening visit they belong to (no Android code, so it is unit tested). */
 final class NcdCampVisitRules {
 
     /** One visit of the patient, with what was saved for its NCD screening; null where nothing was saved. */
@@ -33,6 +34,21 @@ final class NcdCampVisitRules {
         PatientVisit screening = null;
         for (PatientVisit visit : visits) screening = screeningAfter(visit, screening);
         return screening == null ? null : screening.uuid;
+    }
+
+    // The plan of a saved camp visit, from the screening it was offered for; null when the visit is not a camp visit
+    @Nullable
+    static NcdCampPlan planOf(List<PatientVisit> visits, String visitUuid) {
+        PatientVisit screening = null;
+        for (PatientVisit visit : visits) {
+            if (visit.uuid.equals(visitUuid)) {
+                if (!isCamp(visit)) return null;
+                return new NcdCampPlan(screening == null ? EnumSet.noneOf(NcdCampRules.Condition.class)
+                        : NcdScreeningValues.savedCampConditions(screening.outcomeJson));
+            }
+            screening = screeningAfter(visit, screening);
+        }
+        return null;
     }
 
     // The screening waiting for camp once this visit is counted: a camp visit uses it up, a newer eligible one replaces it

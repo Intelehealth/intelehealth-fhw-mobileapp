@@ -61,6 +61,8 @@ public class PastVisitListingAdapter extends RecyclerView.Adapter<RecyclerView.V
             genericViewHolder.pastVisitData = mItemList.get(position);
             genericViewHolder.index = position;
             genericViewHolder.chiefComplaintTextView.setText(genericViewHolder.pastVisitData.getChiefComplain());
+            genericViewHolder.ncdScreeningTag.setVisibility(genericViewHolder.pastVisitData.isNcdScreening() ? View.VISIBLE : View.GONE);
+            genericViewHolder.campVisitTag.setVisibility(genericViewHolder.pastVisitData.isCampVisit() ? View.VISIBLE : View.GONE);
 
             String hideVisitUUID = genericViewHolder.pastVisitData.getVisitUUID();
             hideVisitUUID = hideVisitUUID.substring(hideVisitUUID.length() - 4, hideVisitUUID.length());
@@ -90,9 +92,9 @@ public class PastVisitListingAdapter extends RecyclerView.Adapter<RecyclerView.V
     }
 
     private class GenericViewHolder extends RecyclerView.ViewHolder {
-        TextView chiefComplaintTextView, visitUUIDTextView, visitDateTextView, tvAbhaAddress;
+        TextView chiefComplaintTextView, visitUUIDTextView, visitDateTextView, tvAbhaAddress, ncdScreeningTag;
         PastVisitData pastVisitData;
-        View separator;
+        View separator, campVisitTag;
         int index;
 
         GenericViewHolder(View itemView) {
@@ -102,6 +104,8 @@ public class PastVisitListingAdapter extends RecyclerView.Adapter<RecyclerView.V
             visitUUIDTextView = itemView.findViewById(R.id.visitID_tv);
             visitDateTextView = itemView.findViewById(R.id.visit_date_tv);
             tvAbhaAddress = itemView.findViewById(R.id.tv_abha_address);
+            ncdScreeningTag = itemView.findViewById(R.id.tv_ncd_screening_tag);
+            campVisitTag = itemView.findViewById(R.id.ll_camp_visit_tag);
             itemView.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View view) {

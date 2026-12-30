@@ -58,6 +58,8 @@ import org.intelehealth.app.ayu.visit.ncd.CbacAssessmentState;
 import org.intelehealth.app.ayu.visit.ncd.NcdEligibilityFragment;
 import org.intelehealth.app.ayu.visit.ncd.NcdEligibilityRules;
 import org.intelehealth.app.ayu.visit.ncd.NcdEligibilityState;
+import org.intelehealth.app.ayu.visit.ncd.NcdCampPlan;
+import org.intelehealth.app.ayu.visit.ncd.NcdCampRepository;
 import org.intelehealth.app.ayu.visit.ncd.NcdScreeningPlan;
 import org.intelehealth.app.ayu.visit.ncd.NcdScreeningRepository;
 import org.intelehealth.app.ayu.visit.ncd.NcdScreeningValues;
@@ -2049,6 +2051,12 @@ public class VisitCreationActivity extends BaseActivity implements
     public NcdScreeningPlan getNcdScreeningPlan() {
         if (BuildConfig.FLAVOR_client != FlavorKeys.NAS || visitUuid == null) return null;
         return ncdScreeningRepository().loadPlan(this, visitUuid);
+    }
+
+    // Read from the saved visits, so editing later follows the same rules; null when this is not a camp visit
+    public NcdCampPlan getNcdCampPlan() {
+        if (BuildConfig.FLAVOR_client != FlavorKeys.NAS || visitUuid == null) return null;
+        return NcdCampRepository.loadPlan(patientUuid, visitUuid);
     }
 
     // Discard deletes the photo obs with the visit; the files must go too

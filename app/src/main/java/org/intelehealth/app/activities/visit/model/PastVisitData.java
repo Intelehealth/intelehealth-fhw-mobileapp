@@ -12,6 +12,10 @@ public class PastVisitData implements Parcelable {
     private String diagnostics;
     /** The ABHA address the patient was using when this visit was created; null for most visits. */
     private String abhaAddressForVisit;
+    /** Shows the "NCD Screening" tag. */
+    private boolean ncdScreening;
+    /** Shows the "Camp Visit" tag. */
+    private boolean campVisit;
 
 
     public PastVisitData() {
@@ -25,6 +29,8 @@ public class PastVisitData implements Parcelable {
         encounterVitals = in.readString();
         diagnostics = in.readString();
         abhaAddressForVisit = in.readString();
+        ncdScreening = in.readInt() == 1;
+        campVisit = in.readInt() == 1;
     }
 
     public static final Creator<PastVisitData> CREATOR = new Creator<PastVisitData>() {
@@ -87,6 +93,22 @@ public class PastVisitData implements Parcelable {
         this.abhaAddressForVisit = abhaAddressForVisit;
     }
 
+    public boolean isNcdScreening() {
+        return ncdScreening;
+    }
+
+    public void setNcdScreening(boolean ncdScreening) {
+        this.ncdScreening = ncdScreening;
+    }
+
+    public boolean isCampVisit() {
+        return campVisit;
+    }
+
+    public void setCampVisit(boolean campVisit) {
+        this.campVisit = campVisit;
+    }
+
     @Override
     public int describeContents() {
         return 0;
@@ -101,5 +123,7 @@ public class PastVisitData implements Parcelable {
         parcel.writeString(encounterVitals);
         parcel.writeString(diagnostics);
         parcel.writeString(abhaAddressForVisit);
+        parcel.writeInt(ncdScreening ? 1 : 0);
+        parcel.writeInt(campVisit ? 1 : 0);
     }
 }
