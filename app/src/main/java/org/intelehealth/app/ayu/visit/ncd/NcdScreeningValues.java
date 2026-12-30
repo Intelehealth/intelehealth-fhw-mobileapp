@@ -26,7 +26,7 @@ public final class NcdScreeningValues {
 
     // NCD Visit Stage is free text on the server, so only these exact values are sent
     static final String VISIT_STAGE_SCREENING = "Screening";
-    static final String VISIT_STAGE_CAMP = "Camp";
+    public static final String VISIT_STAGE_CAMP = "Camp";
     static final String VISIT_STAGE_FOLLOW_UP = "Follow-up";
 
     // Camp results in the NCD Screening Outcome

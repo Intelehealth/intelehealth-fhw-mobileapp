@@ -166,6 +166,8 @@ public class VisitCreationActivity extends BaseActivity implements
     public static final int STEP_0_NCD_ELIGIBILITY = 60;
     public static final int STEP_0_NCD_ELIGIBILITY_DONE = 61;
     public static final String EXTRA_NCD_CONSENT_ACCEPTED = "ncdConsentAccepted";
+    // The screening visit a new camp visit belongs to; missing for every other visit
+    public static final String EXTRA_CAMP_SCREENING_VISIT_UUID = "campScreeningVisitUuid";
     private static final String NCD_ELIGIBILITY_FRAGMENT = "NCD_ELIGIBILITY";
     // CBAC follows an Eligible NCD result, still before the first regular step
     public static final int STEP_0_CBAC_ASSESSMENT = 62;
@@ -477,6 +479,10 @@ public class VisitCreationActivity extends BaseActivity implements
                         ncdRepository.saveConsent(visitUuid, mNcdConsentAccepted, sessionManager.getAppLanguage());
                         ncdRepository.saveVisitStage(visitUuid, NcdScreeningValues.visitStage(mNcdConsentAccepted));
                     }
+                    // No NCD consent was asked, so a camp visit skips the screening steps like a Normal visit
+                    String campScreeningVisitUuid = intent.getStringExtra(EXTRA_CAMP_SCREENING_VISIT_UUID);
+                    if (campScreeningVisitUuid != null)
+                        ncdScreeningRepository().saveCampVisit(visitUuid, campScreeningVisitUuid);
                 }
             } else {
                 visitUuid = mCommonVisitData.getVisitUuid();

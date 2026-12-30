@@ -110,6 +110,8 @@ public class TeleconsultationConsentActivity extends BaseActivity implements Web
         Intent intent = new Intent(TeleconsultationConsentActivity.this, next);
         mCommonVisitData.setIntentTag("new");
         intent.putExtra("CommonVisitData", mCommonVisitData);
+        intent.putExtra(VisitCreationActivity.EXTRA_CAMP_SCREENING_VISIT_UUID,
+                getIntent().getStringExtra(VisitCreationActivity.EXTRA_CAMP_SCREENING_VISIT_UUID));
         startActivity(intent);
         finish();
     }
