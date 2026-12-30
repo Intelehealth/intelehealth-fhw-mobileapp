@@ -47,6 +47,7 @@ import org.intelehealth.app.ayu.visit.common.VisitUtils;
 import org.intelehealth.app.ayu.visit.model.BMIStatus;
 import org.intelehealth.app.ayu.visit.ncd.BpReading;
 import org.intelehealth.app.ayu.visit.ncd.BpScreeningRules;
+import org.intelehealth.app.ayu.visit.ncd.NcdCampPlan;
 import org.intelehealth.app.ayu.visit.ncd.NcdScreeningPlan;
 import org.intelehealth.app.ayu.visit.model.CommonVisitData;
 import org.intelehealth.app.database.dao.EncounterDAO;
@@ -281,8 +282,10 @@ public class VitalCollectionFragment extends Fragment implements View.OnClickLis
         // Whenever a reading changes, Next is re-checked.
         mBpReadings = new BpReadingsController(mRootView, mBpSysEditText, mBpDiaEditText,
                 () -> setDisabledSubmit(!isValidaForm()));
-        // The card only turns on when this visit is offered HTN screening; other visits keep the single BP
-        mBpReadings.setActive(BpScreeningRules.usesMultipleReadings(ncdScreeningPlan()));
+        // The card only turns on when this visit is offered HTN screening, or is a camp visit for hypertension;
+        // other visits keep the single BP
+        mBpReadings.setActive(BpScreeningRules.usesMultipleReadings(ncdScreeningPlan())
+                || NcdCampPlan.usesMultipleReadings(ncdCampPlan()));
         // Saved BP readings of these visits can't be changed from the summaries
         if (mVitalsSaved) mBpReadings.markSaved();
 
@@ -358,6 +361,12 @@ public class VitalCollectionFragment extends Fragment implements View.OnClickLis
     @Nullable
     private NcdScreeningPlan ncdScreeningPlan() {
         return getActivity() instanceof VisitCreationActivity ? ((VisitCreationActivity) getActivity()).getNcdScreeningPlan() : null;
+    }
+
+    // Camp plan of this visit; null when it is not a camp visit
+    @Nullable
+    private NcdCampPlan ncdCampPlan() {
+        return getActivity() instanceof VisitCreationActivity ? ((VisitCreationActivity) getActivity()).getNcdCampPlan() : null;
     }
 
     // Empty BP is an error when the vitals config makes it mandatory, or on visits with the readings card,

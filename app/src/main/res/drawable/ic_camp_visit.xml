@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Medical tent, for the camp visit pop-up -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Tent -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M1.4,22.6V10.5L11,1.7A1.5,1.5 0,0 1,13 1.7L22.6,10.5V22.6Z"
+        android:strokeWidth="1.5"
+        android:strokeColor="@color/camp_visit_icon"
+        android:strokeLineJoin="round" />
+    <!-- Cross -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M12,6.2V9.7M10.25,7.95H13.75"
+        android:strokeWidth="1.5"
+        android:strokeColor="@color/camp_visit_icon"
+        android:strokeLineCap="round" />
+    <!-- Open flaps -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M12,12.9C10,15.3 7.6,16.8 4.7,18.2L6.2,22.3M12,12.9C11,17 9.3,20 7.2,22.3M12,12.9C14,15.3 16.4,16.8 19.3,18.2L17.8,22.3M12,12.9C13,17 14.7,20 16.8,22.3"
+        android:strokeWidth="1.5"
+        android:strokeColor="@color/camp_visit_icon"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

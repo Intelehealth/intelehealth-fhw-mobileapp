@@ -32,6 +32,7 @@ import org.intelehealth.app.R;
 import org.intelehealth.app.app.AppConstants;
 import org.intelehealth.app.ayu.visit.VisitCreationActionListener;
 import org.intelehealth.app.ayu.visit.VisitCreationActivity;
+import org.intelehealth.app.ayu.visit.ncd.NcdCampPlan;
 import org.intelehealth.app.ayu.visit.ncd.NcdScreeningPlan;
 import org.intelehealth.app.ayu.visit.common.VisitUtils;
 import org.intelehealth.app.ayu.visit.common.adapter.NodeAdapterUtils;
@@ -84,6 +85,8 @@ public class VisitReasonCaptureFragment extends Fragment {
     private List<ReasonData> mRawReasonDataList = new ArrayList<>();
     // DM/HTN screenings the NCD result skips are left out of the list and the search; null without NCD
     private NcdScreeningPlan mNcdScreeningPlan;
+    // Camp visit: its confirmation protocols are pre-selected; null for every other visit
+    private NcdCampPlan mNcdCampPlan;
     // NCD: the DM/HTN screenings the plan leaves are pre-selected and locked; empty outside the NCD flow
     private final List<String> mLockedReasonNames = new ArrayList<>();
     private boolean mIsEditMode = false;
@@ -102,6 +105,7 @@ public class VisitReasonCaptureFragment extends Fragment {
         if (context instanceof VisitCreationActivity) {
             VisitCreationActivity activity = (VisitCreationActivity) context;
             mNcdScreeningPlan = activity.getNcdScreeningPlan();
+            mNcdCampPlan = activity.getNcdCampPlan();
             // A NAS visit without NCD answers gets no DM/HTN screening while NCD is switched off,
             // nor for a patient under 30, who is never offered NCD, nor in a Normal visit
             if (mNcdScreeningPlan == null && BuildConfig.FLAVOR_client == FlavorKeys.NAS) {
@@ -355,12 +359,14 @@ public class VisitReasonCaptureFragment extends Fragment {
         });
     }
 
-    // NCD: select the DM/HTN screenings the patient is offered, as a tap would, and lock them
+    // NCD: select the DM/HTN screenings the patient is offered (camp: the confirmations), as a tap would, and lock them
     private void preselectNcdScreenings() {
         // No NCD result (non-NCD flow): nothing is pre-selected
         if (mNcdScreeningPlan == null) return;
         mLockedReasonNames.clear();
-        for (String name : mNcdScreeningPlan.offeredScreenings()) {
+        List<String> names = new ArrayList<>(mNcdScreeningPlan.offeredScreenings());
+        if (mNcdCampPlan != null) names.addAll(mNcdCampPlan.confirmations());
+        for (String name : names) {
             if (!mFinalEnabledMMList.contains(name)) continue;
             for (ReasonData data : mRawReasonDataList) {
                 if (!data.getReasonName().equals(name)) continue;
@@ -486,6 +492,8 @@ public class VisitReasonCaptureFragment extends Fragment {
                 String fileName = s.split(".json")[0];
                 // NCD: also hides No complaints in visits without NCD answers (no plan)
                 if (NcdScreeningPlan.isHidden(mNcdScreeningPlan, fileName)) continue;
+                // Camp: the confirmation protocols only show on a camp visit for that condition
+                if (NcdCampPlan.isHidden(mNcdCampPlan, fileName)) continue;
                 //Timber.tag("VisitReasonCaptureFragment").d("File name=>%s", fileName);
                 ReasonData reasonData = new ReasonData();
                 reasonData.setReasonName(fileName);

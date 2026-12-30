@@ -58,6 +58,8 @@ import org.intelehealth.app.ayu.visit.ncd.CbacAssessmentState;
 import org.intelehealth.app.ayu.visit.ncd.NcdEligibilityFragment;
 import org.intelehealth.app.ayu.visit.ncd.NcdEligibilityRules;
 import org.intelehealth.app.ayu.visit.ncd.NcdEligibilityState;
+import org.intelehealth.app.ayu.visit.ncd.NcdCampPlan;
+import org.intelehealth.app.ayu.visit.ncd.NcdCampRepository;
 import org.intelehealth.app.ayu.visit.ncd.NcdScreeningPlan;
 import org.intelehealth.app.ayu.visit.ncd.NcdScreeningRepository;
 import org.intelehealth.app.ayu.visit.ncd.NcdScreeningValues;
@@ -166,6 +168,8 @@ public class VisitCreationActivity extends BaseActivity implements
     public static final int STEP_0_NCD_ELIGIBILITY = 60;
     public static final int STEP_0_NCD_ELIGIBILITY_DONE = 61;
     public static final String EXTRA_NCD_CONSENT_ACCEPTED = "ncdConsentAccepted";
+    // The screening visit a new camp visit belongs to; missing for every other visit
+    public static final String EXTRA_CAMP_SCREENING_VISIT_UUID = "campScreeningVisitUuid";
     private static final String NCD_ELIGIBILITY_FRAGMENT = "NCD_ELIGIBILITY";
     // CBAC follows an Eligible NCD result, still before the first regular step
     public static final int STEP_0_CBAC_ASSESSMENT = 62;
@@ -477,6 +481,10 @@ public class VisitCreationActivity extends BaseActivity implements
                         ncdRepository.saveConsent(visitUuid, mNcdConsentAccepted, sessionManager.getAppLanguage());
                         ncdRepository.saveVisitStage(visitUuid, NcdScreeningValues.visitStage(mNcdConsentAccepted));
                     }
+                    // No NCD consent was asked, so a camp visit skips the screening steps like a Normal visit
+                    String campScreeningVisitUuid = intent.getStringExtra(EXTRA_CAMP_SCREENING_VISIT_UUID);
+                    if (campScreeningVisitUuid != null)
+                        ncdScreeningRepository().saveCampVisit(visitUuid, campScreeningVisitUuid);
                 }
             } else {
                 visitUuid = mCommonVisitData.getVisitUuid();
@@ -2043,6 +2051,12 @@ public class VisitCreationActivity extends BaseActivity implements
     public NcdScreeningPlan getNcdScreeningPlan() {
         if (BuildConfig.FLAVOR_client != FlavorKeys.NAS || visitUuid == null) return null;
         return ncdScreeningRepository().loadPlan(this, visitUuid);
+    }
+
+    // Read from the saved visits, so editing later follows the same rules; null when this is not a camp visit
+    public NcdCampPlan getNcdCampPlan() {
+        if (BuildConfig.FLAVOR_client != FlavorKeys.NAS || visitUuid == null) return null;
+        return NcdCampRepository.loadPlan(patientUuid, visitUuid);
     }
 
     // Discard deletes the photo obs with the visit; the files must go too

@@ -250,6 +250,36 @@
                                         android:textColor="@null"
                                         android:textSize="@dimen/txtsize_patdetail_14sp" />
 
+                                    <!-- Camp visits only -->
+                                    <LinearLayout
+                                        android:id="@+id/ll_camp_visit_tag"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="6dp"
+                                        android:background="@drawable/bg_camp_visit_tag"
+                                        android:gravity="center_vertical"
+                                        android:orientation="horizontal"
+                                        android:paddingStart="8dp"
+                                        android:paddingTop="4dp"
+                                        android:paddingEnd="10dp"
+                                        android:paddingBottom="4dp"
+                                        android:visibility="gone">
+
+                                        <ImageView
+                                            android:layout_width="14dp"
+                                            android:layout_height="14dp"
+                                            android:contentDescription="@null"
+                                            android:src="@drawable/ic_camp_visit" />
+
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginStart="4dp"
+                                            android:text="@string/camp_visit_tag"
+                                            android:textColor="@color/camp_visit_icon"
+                                            android:textSize="12sp" />
+                                    </LinearLayout>
+
                                 </LinearLayout>
                             </RelativeLayout>
 
@@ -369,7 +399,7 @@
 
                 <!--Vitals and Other cards - end-->
 
-                <!-- Collapses to nothing when there is no camp banner -->
+                <!-- Collapses to nothing without a camp banner or camp visit card -->
                 <LinearLayout
                     android:id="@+id/ll_ncd_camp_banner_container"
                     android:layout_width="match_parent"
@@ -378,6 +408,8 @@
                     android:orientation="vertical">
 
                     <include layout="@layout/layout_ncd_camp_banner" />
+
+                    <include layout="@layout/layout_camp_details_captured" />
                 </LinearLayout>
 
                 <!--Additional notes - start-->

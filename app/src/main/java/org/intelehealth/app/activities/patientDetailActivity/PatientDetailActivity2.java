@@ -102,6 +102,7 @@ import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
@@ -128,6 +129,8 @@ import org.intelehealth.app.app.IntelehealthApplication;
 import org.intelehealth.app.ayu.visit.VisitCreationActivity;
 import org.intelehealth.app.ayu.visit.common.VisitUtils;
 import org.intelehealth.app.ayu.visit.model.CommonVisitData;
+import org.intelehealth.app.ayu.visit.ncd.NcdCampRepository;
+import org.intelehealth.app.ayu.visit.ncd.NcdScreeningRepository;
 import org.intelehealth.app.ayu.visit.ncd.NcdEligibilityRules;
 import org.intelehealth.app.database.InteleHealthDatabaseHelper;
 import org.intelehealth.app.database.dao.EncounterDAO;
@@ -363,10 +366,9 @@ public class PatientDetailActivity2 extends BaseActivity implements NetworkUtils
                         public void onDialogActionDone(int action) {
                             if (action == DialogUtils.CustomDialogListener.POSITIVE_CLICK) {
                                 // NAS with NCD on and a patient aged 30+: the HW picks Normal or NCD visit; under 30 it's always a Normal visit
-                                if (BuildConfig.FLAVOR_client == FlavorKeys.NAS && mNcdEnabled && isNcdScreeningAge()) {
+                                if (isNcdOffered()) {
                                     if (mVisitTypeDialog == null || !mVisitTypeDialog.isShowing())
-                                        mVisitTypeDialog = VisitTypeDialog.show(PatientDetailActivity2.this,
-                                                isNcdVisit -> openTeleconsultationConsent(isNcdVisit));
+                                        mVisitTypeDialog = showVisitTypeDialog();
                                 } else {
                                     openTeleconsultationConsent(false);
                                 }
@@ -572,6 +574,7 @@ public class PatientDetailActivity2 extends BaseActivity implements NetworkUtils
     protected void onResume() {
         super.onResume();
         setDisplay(patientDTO.getUuid());
+        showCampBanner();
         if (isPregnancyVisible()) {
             binding.rosterDetails.relativePregnancyHeader.setVisibility(View.VISIBLE);
         } else {
@@ -804,6 +807,7 @@ public class PatientDetailActivity2 extends BaseActivity implements NetworkUtils
         setupAbhaDetails();
         initForOpenVisit();
         initForPastVisit();
+        showNcdVisitTags();
     }
 
     /**
@@ -3028,6 +3032,8 @@ public class PatientDetailActivity2 extends BaseActivity implements NetworkUtils
             binding.setHouseholdSurveyActiveStatus(activeStatus.getActiveStatusPatientHouseholdSurvey());
             binding.setRosterQuestionnaireActiveStatus(activeStatus.getActiveStatusRosterQuestionnaireSection());
             mNcdEnabled = activeStatus.getActiveStatusNcd();
+            showCampBanner();
+            showNcdVisitTags();
         }
     }
 
@@ -3037,14 +3043,65 @@ public class PatientDetailActivity2 extends BaseActivity implements NetworkUtils
         return !TextUtils.isEmpty(dob) && NcdEligibilityRules.isScreeningAge(DateAndTimeUtils.getFloat_Age_Year_Month(dob));
     }
 
-    // isNcdVisit: the HW chose NCD visit; only then can the NCD consent follow the Teleconsultation consent
+    // NAS with NCD switched on and a patient aged 30+; screening and camp both follow this
+    private boolean isNcdOffered() {
+        return BuildConfig.FLAVOR_client == FlavorKeys.NAS && mNcdEnabled && isNcdScreeningAge();
+    }
+
+    // The Visit summary's "Eligible for camp" banner, from the end of the screening visit until a camp visit exists
+    private void showCampBanner() {
+        View banner = findViewById(R.id.ncd_camp_banner);
+        if (!isNcdOffered() || NcdCampRepository.screeningVisitForCamp(patientDTO.getUuid()) == null) {
+            banner.setVisibility(View.GONE);
+            return;
+        }
+        banner.setBackgroundResource(R.drawable.bg_ncd_camp_eligible);
+        ImageView icon = banner.findViewById(R.id.iv_ncd_camp_icon);
+        icon.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_ncd_icon_circle).mutate());
+        icon.getBackground().setTint(ContextCompat.getColor(this, R.color.ncd_green_light));
+        icon.setColorFilter(ContextCompat.getColor(this, R.color.ncd_green));
+        ((TextView) banner.findViewById(R.id.tv_ncd_camp_title)).setText(R.string.ncd_camp_eligible_title);
+        ((TextView) banner.findViewById(R.id.tv_ncd_camp_message)).setText(R.string.ncd_camp_eligible_message);
+        banner.setVisibility(View.VISIBLE);
+    }
+
+    // "NCD Screening" or "Camp Visit" tag on the open and past visits; the NCD switch loads after the lists
+    private void showNcdVisitTags() {
+        tagNcdVisits(mCurrentVisitDataList, mCurrentVisitsRecyclerView);
+        tagNcdVisits(mPastVisitDataList, mPastVisitsRecyclerView);
+    }
+
+    private void tagNcdVisits(List<PastVisitData> visits, RecyclerView visitsView) {
+        boolean ncdOn = BuildConfig.FLAVOR_client == FlavorKeys.NAS && mNcdEnabled;
+        for (PastVisitData visit : visits) {
+            visit.setNcdScreening(ncdOn && NcdScreeningRepository.isScreeningVisit(visit.getVisitUUID()));
+            visit.setCampVisit(ncdOn && NcdCampRepository.loadPlan(patientDTO.getUuid(), visit.getVisitUUID()) != null);
+        }
+        if (visitsView != null && visitsView.getAdapter() != null) visitsView.getAdapter().notifyDataSetChanged();
+    }
+
+    // Eligible for camp after an NCD screening: Camp or Normal visit. Everyone else: Normal or NCD visit
+    private AlertDialog showVisitTypeDialog() {
+        String screeningVisitUuid = NcdCampRepository.screeningVisitForCamp(patientDTO.getUuid());
+        if (screeningVisitUuid == null) return VisitTypeDialog.show(this, this::openTeleconsultationConsent);
+        return CampVisitDialog.show(this,
+                isCampVisit -> openTeleconsultationConsent(false, isCampVisit ? screeningVisitUuid : null));
+    }
+
     private void openTeleconsultationConsent(boolean isNcdVisit) {
+        openTeleconsultationConsent(isNcdVisit, null);
+    }
+
+    // isNcdVisit: the HW chose NCD visit; only then can the NCD consent follow the Teleconsultation consent
+    // campScreeningVisitUuid: the screening visit a camp visit belongs to, null for any other visit
+    private void openTeleconsultationConsent(boolean isNcdVisit, @Nullable String campScreeningVisitUuid) {
         Intent in = new Intent(PatientDetailActivity2.this, TeleconsultationConsentActivity.class);
         CommonVisitData commonVisitData = new CommonVisitData();
         commonVisitData.setPatientUuid(patientDTO.getUuid());
         commonVisitData.setPrivacyNote(privacy_value_selected);
         in.putExtra("CommonVisitData", commonVisitData);
         in.putExtra(TeleconsultationConsentActivity.EXTRA_NCD_VISIT, isNcdVisit);
+        in.putExtra(VisitCreationActivity.EXTRA_CAMP_SCREENING_VISIT_UUID, campScreeningVisitUuid);
         startActivity(in);
     }
 

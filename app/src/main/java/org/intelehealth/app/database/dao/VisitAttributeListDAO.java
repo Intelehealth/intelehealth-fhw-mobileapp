@@ -3,6 +3,8 @@ package org.intelehealth.app.database.dao;
 import static org.intelehealth.app.utilities.UuidDictionary.ADDITIONAL_NOTES;
 import static org.intelehealth.app.utilities.UuidDictionary.CONSULTATION_TYPE;
 import static org.intelehealth.app.utilities.UuidDictionary.DIAGNOSIS;
+import static org.intelehealth.app.utilities.UuidDictionary.NCD_SCREENING_VISIT;
+import static org.intelehealth.app.utilities.UuidDictionary.NCD_VISIT_STAGE;
 import static org.intelehealth.app.utilities.UuidDictionary.PRESCRIPTION_LINK;
 import static org.intelehealth.app.utilities.UuidDictionary.SPECIALITY;
 import static org.intelehealth.app.utilities.UuidDictionary.VISIT_ABHA_ADDRESS;
@@ -62,7 +64,9 @@ public class VisitAttributeListDAO extends BaseDao{
                     visitDTO.getVisit_attribute_type_uuid().equalsIgnoreCase(DIAGNOSIS) ||
                     visitDTO.getVisit_attribute_type_uuid().equalsIgnoreCase(CONSULTATION_TYPE) ||
                     visitDTO.getVisit_attribute_type_uuid().equalsIgnoreCase(VISIT_UPLOAD_TIME) ||
-                    visitDTO.getVisit_attribute_type_uuid().equalsIgnoreCase(VISIT_ABHA_ADDRESS)) {
+                    visitDTO.getVisit_attribute_type_uuid().equalsIgnoreCase(VISIT_ABHA_ADDRESS) ||
+                    visitDTO.getVisit_attribute_type_uuid().equalsIgnoreCase(NCD_VISIT_STAGE) || // so other phones know a camp visit was done
+                    visitDTO.getVisit_attribute_type_uuid().equalsIgnoreCase(NCD_SCREENING_VISIT)) {
                 visitsList.add(createVisitAttributeMap(visitDTO));
             }
         }

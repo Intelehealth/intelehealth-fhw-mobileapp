@@ -30,6 +30,7 @@ import org.intelehealth.app.app.AppConstants;
 import org.intelehealth.app.ayu.visit.VisitCreationActionListener;
 import org.intelehealth.app.ayu.visit.ncd.BpReading;
 import org.intelehealth.app.ayu.visit.ncd.BpScreeningRules;
+import org.intelehealth.app.ayu.visit.ncd.NcdCampPlan;
 import org.intelehealth.app.ayu.visit.ncd.NcdScreeningPlan;
 import org.intelehealth.app.ayu.visit.VisitCreationActivity;
 import org.intelehealth.app.ayu.visit.common.DiscardIncompleteVisitUtil;
@@ -297,7 +298,8 @@ public class VitalCollectionSummaryFragment extends Fragment {
     private void showNcdBpReadings(View view) {
         List<BpReading> readings = mVitalsObject.getBpReadings();
         NcdScreeningPlan plan = getActivity() instanceof VisitCreationActivity ? ((VisitCreationActivity) getActivity()).getNcdScreeningPlan() : null;
-        if (readings.isEmpty() || !BpScreeningRules.usesMultipleReadings(plan)) return;
+        NcdCampPlan campPlan = getActivity() instanceof VisitCreationActivity ? ((VisitCreationActivity) getActivity()).getNcdCampPlan() : null;
+        if (readings.isEmpty() || !(BpScreeningRules.usesMultipleReadings(plan) || NcdCampPlan.usesMultipleReadings(campPlan))) return;
         BpReading last = BpScreeningRules.lastReading(readings);
         int[][] rows = {{R.id.tv_bp_label, R.id.tv_bp, R.id.ll_bp_container},
                 {R.id.tv_bp_2_label, R.id.tv_bp_2, R.id.ll_bp_2_container},

@@ -147,6 +147,8 @@ import org.intelehealth.app.ayu.visit.common.adapter.SummaryViewAdapter;
 import org.intelehealth.app.ayu.visit.model.CommonVisitData;
 import org.intelehealth.app.ayu.visit.ncd.BpReading;
 import org.intelehealth.app.ayu.visit.ncd.BpScreeningRules;
+import org.intelehealth.app.ayu.visit.ncd.NcdCampPlan;
+import org.intelehealth.app.ayu.visit.ncd.NcdCampRepository;
 import org.intelehealth.app.ayu.visit.ncd.NcdCampRules;
 import org.intelehealth.app.ayu.visit.ncd.NcdScreeningPlan;
 import org.intelehealth.app.ayu.visit.ncd.NcdScreeningRepository;
@@ -504,6 +506,7 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
         super.onFeatureActiveStatusLoaded(activeStatus);
         if (activeStatus != null) {
             mFeatureActiveStatus = activeStatus;
+            showCampVisitDetails();
             findViewById(R.id.flFacilityToVisit).setVisibility(activeStatus.getVisitSummeryFacilityToVisit() ? View.VISIBLE : View.GONE);
             findViewById(R.id.flSeverity).setVisibility(activeStatus.getVisitSummerySeverityOfCase() ? View.VISIBLE : View.GONE);
             findViewById(R.id.fabStartChat).setVisibility(activeStatus.getChatSection() ? View.VISIBLE : View.GONE);
@@ -1289,7 +1292,7 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
 
     private String complaintLocalString = "", physicalExamLocaleString = "", patientHistoryLocaleString = "", familyHistoryLocaleString = "";
 
-    // NCD Hypertension screening lists every BP reading, the last one as Final BP Reading; other visits keep one BP row
+    // NCD Hypertension screening, or camp for hypertension, lists every BP reading, the last one as Final BP Reading; other visits keep one BP row
     private void showNcdBpReadings() {
         TextView[] labels = {findViewById(R.id.textView_bp_label), findViewById(R.id.textView_bp_2_label), findViewById(R.id.textView_bp_3_label)};
         TextView[] values = {bpView, findViewById(R.id.textView_bp_2_value), findViewById(R.id.textView_bp_3_value)};
@@ -1301,7 +1304,8 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
         List<BpReading> readings = ObsDAO.getBpReadings(encounterVitals);
         if (readings.isEmpty()) return;
         NcdScreeningPlan plan = new NcdScreeningRepository(sessionManager.getProviderID(), sessionManager.getCreatorID()).loadPlan(this, visitUuid);
-        if (!BpScreeningRules.usesMultipleReadings(plan)) return;
+        if (!BpScreeningRules.usesMultipleReadings(plan)
+                && !NcdCampPlan.usesMultipleReadings(NcdCampRepository.loadPlan(patientUuid, visitUuid))) return;
         BpReading last = BpScreeningRules.lastReading(readings);
         for (BpReading reading : readings) {
             int row = reading.getNumber() - 1;
@@ -1309,6 +1313,15 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
             values[row].setText(reading.toString());
             if (rows[row] != null) rows[row].setVisibility(View.VISIBLE);
         }
+    }
+
+    // Camp visit: its tag and the Details Captured card; both follow the NCD switch
+    private void showCampVisitDetails() {
+        boolean isCampVisit = BuildConfig.FLAVOR_client == FlavorKeys.NAS && mFeatureActiveStatus != null
+                && mFeatureActiveStatus.getActiveStatusNcd() && NcdCampRepository.loadPlan(patientUuid, visitUuid) != null;
+        int visibility = isCampVisit ? View.VISIBLE : View.GONE;
+        findViewById(R.id.ll_camp_visit_tag).setVisibility(visibility);
+        findViewById(R.id.camp_details_captured).setVisibility(visibility);
     }
 
     // Camp eligibility of an NCD screening visit from its CBAC, final BP and RBS; hidden otherwise
@@ -1444,6 +1457,7 @@ public class VisitSummaryActivity_New extends BaseActivity implements AdapterInt
         }
         showNcdBpReadings();
         showNcdCampBanner();
+        showCampVisitDetails();
 
         if (pulse.getValue() != null) {
             if (pulse.getValue().trim().isEmpty() || pulse.getValue().trim().equals("0"))

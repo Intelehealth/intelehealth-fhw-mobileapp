@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tells the health worker what happens next, on the Visit summary of a camp visit -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/camp_details_captured"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="@dimen/toolbar_margin_left"
+    android:layout_marginTop="20dp"
+    android:layout_marginEnd="@dimen/toolbar_margin_left"
+    android:background="@drawable/bg_camp_details_captured"
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:visibility="gone">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/camp_details_captured_title"
+        android:textColor="@color/textview_color"
+        android:textSize="@dimen/find_patient_hint_size"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:lineSpacingExtra="3sp"
+        android:text="@string/camp_details_captured_message"
+        android:textColor="@color/textview_color"
+        android:textSize="@dimen/find_patient_hint_size" />
+</LinearLayout>

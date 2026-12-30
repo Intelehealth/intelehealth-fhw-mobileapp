@@ -71,6 +71,18 @@ public class NcdScreeningRepository {
         }
     }
 
+    // Read from the accepted NCD consent, as older screening visits have no NCD Visit Stage (read only)
+    public static boolean isScreeningVisit(String visitUuid) {
+        try {
+            String encounterUuid = new EncounterDAO().getEmergencyEncounters(visitUuid, UuidDictionary.ENCOUNTER_NCD_SCREENING);
+            if (encounterUuid == null || encounterUuid.isEmpty()) return false;
+            return NcdScreeningValues.consentAccepted(new ObsDAO().getObsValue(encounterUuid, UuidDictionary.NCD_CONSENT));
+        } catch (DAOException e) {
+            FirebaseCrashlytics.getInstance().recordException(e);
+            return false;
+        }
+    }
+
     // The saved known-case text back to its option id, from the same question file
     private static String knownCaseOptionId(Context context, String text) {
         if (text == null) return null;
@@ -95,13 +107,23 @@ public class NcdScreeningRepository {
         save(visitUuid, UuidDictionary.NCD_CONSENT, NcdScreeningValues.consent(accepted, mProviderUuid, language));
     }
 
-    // A visit attribute, not an obs; saved once per visit and uploaded with the visit when it is sent
     public void saveVisitStage(String visitUuid, @Nullable String stage) {
-        if (stage == null) return;
+        saveVisitAttribute(visitUuid, UuidDictionary.NCD_VISIT_STAGE, stage);
+    }
+
+    // The stage, and the screening visit this camp visit belongs to; the screening visit itself is not changed
+    public void saveCampVisit(String campVisitUuid, String screeningVisitUuid) {
+        saveVisitStage(campVisitUuid, NcdScreeningValues.VISIT_STAGE_CAMP);
+        saveVisitAttribute(campVisitUuid, UuidDictionary.NCD_SCREENING_VISIT, screeningVisitUuid);
+    }
+
+    // A visit attribute, not an obs; saved once per visit and uploaded with the visit when it is sent
+    private void saveVisitAttribute(String visitUuid, String typeUuid, @Nullable String value) {
+        if (value == null) return;
         try {
             VisitAttributeListDAO attributes = new VisitAttributeListDAO();
-            if (attributes.isAttributeExistForVisit(visitUuid, UuidDictionary.NCD_VISIT_STAGE)) return;
-            attributes.insertVisitAttributes(visitUuid, stage, UuidDictionary.NCD_VISIT_STAGE);
+            if (attributes.isAttributeExistForVisit(visitUuid, typeUuid)) return;
+            attributes.insertVisitAttributes(visitUuid, value, typeUuid);
         } catch (DAOException e) {
             FirebaseCrashlytics.getInstance().recordException(e);
         }

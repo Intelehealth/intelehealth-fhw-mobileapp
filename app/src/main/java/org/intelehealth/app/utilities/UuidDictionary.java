@@ -127,5 +127,7 @@ public class UuidDictionary {
     public static final String NCD_SCREENING_OUTCOME = "b986dd07-699c-4672-a77e-92320f797d35";
     // Visit attribute type "NCD Visit Stage" (Screening / Camp / Follow-up)
     public static final String NCD_VISIT_STAGE = "e8ea448c-2c38-4b5d-9f5f-80db95805a69";
+    // Visit attribute type on a camp visit: the uuid of the screening visit it belongs to
+    public static final String NCD_SCREENING_VISIT = "25868866-6a75-42e9-bc2d-bc229e7ae67a";
 
 }

@@ -8,6 +8,7 @@ import org.intelehealth.app.utilities.ConsentUtils;
 import androidx.annotation.Nullable;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,7 +27,7 @@ public final class NcdScreeningValues {
 
     // NCD Visit Stage is free text on the server, so only these exact values are sent
     static final String VISIT_STAGE_SCREENING = "Screening";
-    static final String VISIT_STAGE_CAMP = "Camp";
+    public static final String VISIT_STAGE_CAMP = "Camp";
     static final String VISIT_STAGE_FOLLOW_UP = "Follow-up";
 
     // Camp results in the NCD Screening Outcome
@@ -63,6 +64,11 @@ public final class NcdScreeningValues {
         if (NO.equals(value)) return true;
         String[] parts = value.split("\\|");
         return parts.length > 3 && ConsentUtils.STATUS_DECLINED.equals(parts[3].trim());
+    }
+
+    // Also reads the plain "Yes" saved by earlier builds; false when consent was not asked
+    static boolean consentAccepted(@Nullable String value) {
+        return value != null && !value.trim().isEmpty() && !consentDeclined(value);
     }
 
     // NCD Visit Stage once NCD consent is answered: Screening when accepted, none when declined
@@ -156,6 +162,16 @@ public final class NcdScreeningValues {
         if (CAMP_ELIGIBLE.equals(result)) return Boolean.TRUE;
         if (CAMP_NOT_ELIGIBLE.equals(result)) return Boolean.FALSE;
         return null;
+    }
+
+    // Saved outcome JSON → the conditions the patient was sent to camp for, empty if unreadable
+    static Set<NcdCampRules.Condition> savedCampConditions(String outcomeJson) {
+        Set<NcdCampRules.Condition> conditions = EnumSet.noneOf(NcdCampRules.Condition.class);
+        Object names = savedField(outcomeJson, "conditions");
+        if (!(names instanceof List)) return conditions;
+        if (((List<?>) names).contains("Diabetes")) conditions.add(NcdCampRules.Condition.DIABETES);
+        if (((List<?>) names).contains("Hypertension")) conditions.add(NcdCampRules.Condition.HYPERTENSION);
+        return conditions;
     }
 
     // Saved CBAC Score → its number; the server may send it back as "4.0"
