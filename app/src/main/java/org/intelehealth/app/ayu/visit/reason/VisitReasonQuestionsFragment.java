@@ -104,13 +104,16 @@ public class VisitReasonQuestionsFragment extends Fragment {
     // before), and its position in the question list once it is shown (-1 = not shown yet).
     private int mInlineAssociateSymptomsQuestionNumber = 0;
     private int mInlineAssociateSymptomsAdapterPosition = -1;
+    // The protocol the Associated symptoms section is shown in: the first one, or the last one when several
+    // are selected and the common questions are asked once at the end
+    private int mInlineProtocolIndex = 0;
 
     /**
      * @return the protocol's question number for the Associated symptoms section when it should be shown in
      * its place among the first complaint's questions, or 0 to show it after all the questions as before.
      * It is shown in its place only when the protocol numbers it ("index") and puts it after the first
-     * question and before the last one; with several complaints, the combined section is shown in the
-     * first complaint.
+     * question and before the last one; with several complaints, the combined section is shown after all
+     * their own questions, before the common questions at the end of the last complaint.
      */
     private int findInlineAssociateSymptomsQuestionNumber() {
         if (mChiefComplainRootNodeList == null || mChiefComplainRootNodeList.size() < 2) return 0;
@@ -119,8 +122,11 @@ public class VisitReasonQuestionsFragment extends Fragment {
         if (!Node.ASSOCIATE_SYMPTOMS.equalsIgnoreCase(lastRoot.getText())
                 || lastRoot.getOptionsList() == null || lastRoot.getOptionsList().isEmpty()) return 0;
         if (Node.ASSOCIATE_SYMPTOMS.equalsIgnoreCase(firstComplain.getText())) return 0;
-        int number = firstComplain.getAssociateSymptomsQuestionNumber();
-        int questionCount = firstComplain.getOptionsList() == null ? 0 : firstComplain.getOptionsList().size();
+        // several protocols (VisitUtils.moveCommonQuestionsToEnd): only the last one has the number
+        mInlineProtocolIndex = firstComplain.getAssociateSymptomsQuestionNumber() > 0 ? 0 : mChiefComplainRootNodeList.size() - 2;
+        Node inlineComplain = mChiefComplainRootNodeList.get(mInlineProtocolIndex);
+        int number = inlineComplain.getAssociateSymptomsQuestionNumber();
+        int questionCount = inlineComplain.getOptionsList() == null ? 0 : inlineComplain.getOptionsList().size();
         return number >= 2 && number <= questionCount ? number : 0;
     }
 
@@ -136,16 +142,22 @@ public class VisitReasonQuestionsFragment extends Fragment {
      */
     private boolean isTimeToShowAssociateSymptomsInline() {
         return mInlineAssociateSymptomsQuestionNumber > 0
-                && mCurrentComplainNodeIndex == 0
+                && mCurrentComplainNodeIndex == mInlineProtocolIndex
                 && mInlineAssociateSymptomsAdapterPosition < 0
                 && !mQuestionsListingAdapter.isIsAssociateSymptomsLoaded()
                 && mCurrentComplainNodeOptionsIndex == mInlineAssociateSymptomsQuestionNumber - 1;
     }
 
     private int toComplainQuestionIndex(int adapterPosition) {
-        if (mInlineAssociateSymptomsAdapterPosition < 0) return adapterPosition;
-        if (adapterPosition >= mInlineAssociateSymptomsAdapterPosition) return adapterPosition - 1;
-        return adapterPosition;
+        int position = adapterPosition;
+        if (mInlineAssociateSymptomsAdapterPosition >= 0 && adapterPosition >= mInlineAssociateSymptomsAdapterPosition) position--;
+        // Fix for the next question showing too early with several protocols: the questions of the protocols
+        // before the current one were counted too, so changing an earlier protocol's answer moved the
+        // current protocol on. They are now below 0, i.e. already answered.
+        if (!mRootComplainBasicInfoHashMap.get(mCurrentComplainNodeIndex).isAssociateSymptom()) {
+            for (int i = 0; i < mCurrentComplainNodeIndex; i++) position -= mChiefComplainRootNodeList.get(i).getOptionsList().size();
+        }
+        return position;
     }
 
     @Override
@@ -215,7 +227,7 @@ public class VisitReasonQuestionsFragment extends Fragment {
         mInlineAssociateSymptomsQuestionNumber = findInlineAssociateSymptomsQuestionNumber();
         mInlineAssociateSymptomsAdapterPosition = -1;
         if (mInlineAssociateSymptomsQuestionNumber > 0)
-            mRootComplainBasicInfoHashMap.get(0).setAssociateSymptomsShownInline(true);
+            mRootComplainBasicInfoHashMap.get(mInlineProtocolIndex).setAssociateSymptomsShownInline(true);
         mQuestionsListingAdapter = new QuestionsListingAdapter(recyclerView, getActivity(), false, false, null, mCurrentComplainNodeIndex, mRootComplainBasicInfoHashMap, mIsEditMode, itemSelectionListener);
         mQuestionsListingAdapter.setAssociateSymptomsInline(mInlineAssociateSymptomsQuestionNumber > 0);
 //        mQuestionsListingAdapter = new QuestionsListingAdapter(recyclerView, getActivity(), false, false, null, mCurrentComplainNodeIndex, mRootComplainBasicInfoHashMap, mIsEditMode, new OnItemSelection() {
@@ -308,6 +320,15 @@ public class VisitReasonQuestionsFragment extends Fragment {
 //        });
 
         recyclerView.setAdapter(mQuestionsListingAdapter);
+        mProtocolInTitle = null;
+        // Called when the list scrolls and also when a new question changes which ones are on screen
+        recyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrolled(@NonNull RecyclerView list, int dx, int dy) {
+                // after the list finished its layout, as the title above it may change height
+                list.post(() -> updateProtocolInTitle(list));
+            }
+        });
         mQuestionsListingAdapter.setRootNodeIndex(mCurrentComplainNodeIndex);
         mQuestionsListingAdapter.addItem(mCurrentNode.getOptionsList().get(mCurrentComplainNodeOptionsIndex), mChiefComplainRootNodeList.get(mCurrentComplainNodeIndex).getEngineVersion());
 
@@ -338,6 +359,62 @@ public class VisitReasonQuestionsFragment extends Fragment {
         }
         return view;
     }
+
+    // The protocol (or Associated symptoms section) the title shows, null until it was set from here
+    private Node mProtocolInTitle = null;
+
+    /**
+     * Fix for the title staying on the first protocol when several are selected (e.g. Runny nose + Wrist
+     * pain): shows the protocol of the question on screen, also when scrolling back to an earlier protocol.
+     * With one protocol the title is left as it is.
+     */
+    private void updateProtocolInTitle(RecyclerView recyclerView) {
+        if (!isAdded() || !(getActivity() instanceof VisitCreationActivity) || !hasSeveralProtocols()) return;
+        int position = findQuestionOnScreen(recyclerView);
+        if (position < 0 || position >= mQuestionsListingAdapter.geItems().size()) return;
+        Node protocol = findProtocolOfQuestion(mQuestionsListingAdapter.geItems().get(position));
+        if (protocol == null || protocol == mProtocolInTitle) return;
+        mProtocolInTitle = protocol;
+        ((VisitCreationActivity) getActivity()).showProtocolInTitle(protocol);
+    }
+
+    private boolean hasSeveralProtocols() {
+        int protocols = 0;
+        for (Node root : mChiefComplainRootNodeList) {
+            if (!Node.ASSOCIATE_SYMPTOMS.equalsIgnoreCase(root.getText())) protocols++;
+        }
+        return protocols > 1;
+    }
+
+    /**
+     * While answering, the lowest question on screen is the one being asked. In edit mode every question is
+     * listed already, so it is the one in the middle of the screen (or the last one at the end of the list).
+     */
+    private int findQuestionOnScreen(RecyclerView recyclerView) {
+        LinearLayoutManager layoutManager = (LinearLayoutManager) recyclerView.getLayoutManager();
+        if (layoutManager == null) return RecyclerView.NO_POSITION;
+        if (mIsEditMode && recyclerView.canScrollVertically(1)) {
+            View middle = recyclerView.findChildViewUnder(recyclerView.getWidth() / 2f, recyclerView.getHeight() / 2f);
+            // no question exactly there (the gap between two): keep the title until the next scroll
+            return middle == null ? RecyclerView.NO_POSITION : recyclerView.getChildAdapterPosition(middle);
+        }
+        return layoutManager.findLastVisibleItemPosition();
+    }
+
+    private Node findProtocolOfQuestion(Node question) {
+        for (Node root : mChiefComplainRootNodeList) {
+            if (root == question) return root; // the Associated symptoms section is listed as one item
+            if (root.getOptionsList() == null) continue;
+            for (Node option : root.getOptionsList()) {
+                if (option != question) continue;
+                // asked once for all the selected protocols, so it belongs to none of them
+                boolean askedOnce = VisitUtils.isCommonQuestion(question) && !VisitUtils.hasCommonQuestion(mChiefComplainRootNodeList.get(0));
+                return askedOnce ? question : root;
+            }
+        }
+        return null;
+    }
+
     private Set<String> mLoadedIds = new HashSet<String>();
     private class DefaultOnItemSelection implements OnItemSelection {
 
@@ -469,6 +546,7 @@ public class VisitReasonQuestionsFragment extends Fragment {
     }
 
     private boolean completeProcess(OnItemSelection itemSelection, int index) {
+        int previousComplainNodeIndex = mCurrentComplainNodeIndex;
         if (mCurrentComplainNodeOptionsIndex < mCurrentNode.getOptionsList().size() - 1)
             mCurrentComplainNodeOptionsIndex++;
         else {
@@ -503,7 +581,10 @@ public class VisitReasonQuestionsFragment extends Fragment {
             return false;
         } else {
             //linearLayoutManager.setStackFromEnd(false);
-            if (mCurrentComplainNodeOptionsIndex != index && isTimeToShowAssociateSymptomsInline()) {
+            // Fix for the questions stopping after a protocol with a single question: the next protocol's
+            // first question has the same index as the one just answered
+            boolean isNextQuestion = mCurrentComplainNodeIndex != previousComplainNodeIndex || mCurrentComplainNodeOptionsIndex != index;
+            if (isNextQuestion && isTimeToShowAssociateSymptomsInline()) {
                 // Fix for question numbers not matching the protocol index: the next question comes after
                 // the Associated symptoms section in the protocol, so show the section here first. The
                 // question index steps back so that the section's Submit brings up that next question.
@@ -514,7 +595,7 @@ public class VisitReasonQuestionsFragment extends Fragment {
                 mCurrentComplainNodeOptionsIndex--;
                 return true;
             }
-            if (mCurrentComplainNodeOptionsIndex != index) {
+            if (isNextQuestion) {
                 mQuestionsListingAdapter.addItem(mCurrentNode.getOptionsList().get(mCurrentComplainNodeOptionsIndex),
                         mChiefComplainRootNodeList.get(mCurrentComplainNodeIndex).getEngineVersion());
                 return true;

@@ -837,6 +837,23 @@ public class PatientDetailActivity2 extends BaseActivity implements NetworkUtils
     }
 
     /**
+     * Shows the gender and age after the patient name in the top card, e.g. "Test Protocols (M, 54 years)".
+     * Uses the same text as the Gender and Age rows. A value that is not available is left out.
+     */
+    private void showGenderAndAgeBesideName() {
+        List<String> details = new ArrayList<>();
+        if (patientDTO.getGender() != null && !patientDTO.getGender().trim().isEmpty()) {
+            details.add(gender.getText().toString().trim());
+        }
+        if (patientDTO.getDateofbirth() != null) {
+            details.add(patientage.getText().toString().trim().replaceAll("\\s+", " "));
+        }
+        name_txtview.setText(details.isEmpty()
+                ? patientName
+                : patientName + " (" + String.join(", ", details) + ")");
+    }
+
+    /**
      * changing fields status based on config data
      */
     private void configAllFields() {
@@ -1828,6 +1845,8 @@ public class PatientDetailActivity2 extends BaseActivity implements NetworkUtils
                 gender.setText(patientDTO.getGender());
             }
         }
+
+        showGenderAndAgeBesideName();
 
         // setting address1
         if (patientDTO.getAddress1() == null || patientDTO.getAddress1().equals("")) {

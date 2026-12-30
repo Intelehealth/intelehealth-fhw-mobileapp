@@ -536,6 +536,12 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
         mChiefComplainRootNodeList = new ArrayList<>();
         mCommonAssociateSymptoms = null;
         try {
+            // A visit saved before the common questions were asked once at the end has them, with their
+            // answers, in every protocol: keep it that way, so no saved answer is lost
+            mKeepCommonQuestionsInProtocols = false;
+            for (int i = 0; i < savedNodes.size() && i < mSelectedComplainList.size() - 1; i++) {
+                if (VisitUtils.hasCommonQuestion(savedNodes.get(i))) mKeepCommonQuestionsInProtocols = true;
+            }
             loadChiefComplainNodeForSelectedNames(mSelectedComplainList);
             List<Node> mergedNodes = VisitUtils.mergeSavedAnswers(mChiefComplainRootNodeList, savedNodes);
             // Fix for question numbers not matching the protocol index, in edit mode: the merged list
@@ -550,6 +556,7 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
             return savedNodes;
         } finally {
             mCommonAssociateSymptoms = null;
+            mKeepCommonQuestionsInProtocols = false;
         }
     }
 
@@ -724,6 +731,7 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
                     mSummaryFrameLayout.setVisibility(View.GONE);
                 }
                 mSelectedComplainList = (List<ReasonData>) object;
+                mProtocolNameInTitle = null; // a new selection starts with its first protocol
                 loadChiefComplainNodeForSelectedNames(mSelectedComplainList);
                 mStep3ProgressBar.setProgress(60);
                 //Toast.makeText(this, "Show vital summary", Toast.LENGTH_SHORT).show();
@@ -939,22 +947,22 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
 
     private List<Node> loadPhysicalExam() {
         ArrayList<String> physicalExams = new ArrayList<>();
-        ArrayList<String> childNodeSelectedPhysicalExams = new ArrayList<>();
-        if (mChiefComplainRootNodeList != null && mChiefComplainRootNodeList.size() - 1 >= mCurrentComplainNodeIndex) {
-            childNodeSelectedPhysicalExams = mChiefComplainRootNodeList.get(mCurrentComplainNodeIndex).getPhysicalExamList();
-        }
+        // Fix for the physical exam with more than one protocol selected (e.g. Fever + Flatulence): only the
+        // first protocol's exams were asked. The exams of all the selected protocols are now collected into one
+        // list; an exam that several protocols ask for is shown only once (the set below drops the same entry,
+        // PhysicalExam.matchSelections the same exam written differently). With one protocol nothing changes.
+        if (mChiefComplainRootNodeList != null) {
+            for (Node protocol : mChiefComplainRootNodeList) {
+                // the common Associated symptoms block at the end of the list is not a protocol
+                if (protocol == null || Node.ASSOCIATE_SYMPTOMS.equalsIgnoreCase(protocol.getText())) continue;
 
-        if (!childNodeSelectedPhysicalExams.isEmpty()) {
-            physicalExams.addAll(childNodeSelectedPhysicalExams); //For Selected child nodes
-        }
+                physicalExams.addAll(protocol.getPhysicalExamList()); //For Selected child nodes
 
-        ArrayList<String> rootNodePhysicalExams = new ArrayList<>();
-        if (mChiefComplainRootNodeList != null && mChiefComplainRootNodeList.size() - 1 >= mCurrentComplainNodeIndex) {
-            rootNodePhysicalExams = parseExams(mChiefComplainRootNodeList.get(mCurrentComplainNodeIndex));
-        }
-
-        if (rootNodePhysicalExams != null && !rootNodePhysicalExams.isEmpty()) {
-            physicalExams.addAll(rootNodePhysicalExams); //For Root Node
+                ArrayList<String> rootNodePhysicalExams = parseExams(protocol);
+                if (rootNodePhysicalExams != null) {
+                    physicalExams.addAll(rootNodePhysicalExams); //For Root Node
+                }
+            }
         }
 
         Set<String> selectedExams = new LinkedHashSet<>(physicalExams);
@@ -1050,8 +1058,10 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
     }
 
     private Node mCommonAssociateSymptoms = null;
+    private boolean mKeepCommonQuestionsInProtocols = false;
 
     private void loadChiefComplainNodeForSelectedNames(List<ReasonData> selectedComplains) {
+        List<Node> loadedProtocols = new ArrayList<>();
         for (int i = 0; i < selectedComplains.size(); i++) {
             String fileName = selectedComplains.get(i).getReasonName() + ".json";
             if (BuildConfig.FLAVOR_client == FlavorKeys.UNFPA) {
@@ -1123,6 +1133,7 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
             }*/
             mainNode.setOptionsList(optionList);
             mChiefComplainRootNodeList.add(mainNode);
+            loadedProtocols.add(mainNode);
 
         }
         if (mCommonAssociateSymptoms != null) {
@@ -1133,6 +1144,8 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
             //optionList.add(associateSymptoms);
             mChiefComplainRootNodeList.add(mCommonAssociateSymptoms);
         }
+        // Fix for the common questions repeated for every selected protocol: ask them once, at the end
+        if (!mKeepCommonQuestionsInProtocols) VisitUtils.moveCommonQuestionsToEnd(loadedProtocols, mCommonAssociateSymptoms);
 
 
     }
@@ -2185,8 +2198,10 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
 
             case STEP_3_VISIT_REASON_QUESTION:
                 currentScreenIndex = visitReasonScreenIndex;
-                title = getString(R.string.visit_reason, currentScreenIndex, adjustedTotalScreen)
-                        + " : " + mSelectedComplainList.get(0).getReasonNameLocalized();
+                title = getString(R.string.visit_reason, currentScreenIndex, adjustedTotalScreen);
+                // empty for the common questions, which belong to all the selected protocols
+                if (mProtocolNameInTitle == null || !mProtocolNameInTitle.isEmpty())
+                    title += " : " + (mProtocolNameInTitle != null ? mProtocolNameInTitle : mSelectedComplainList.get(0).getReasonNameLocalized());
                 break;
             case STEP_3_VISIT_REASON_QUESTION_SUMMARY:
                 currentScreenIndex = visitReasonScreenIndex;
@@ -2222,6 +2237,37 @@ public class VisitCreationActivity extends BaseActivity implements VisitCreation
     }
 
 
+
+    // Name shown in the visit reason title; null shows the first selected protocol
+    private String mProtocolNameInTitle = null;
+
+    /**
+     * Fix for the title staying on the first protocol when several are selected (e.g. Runny nose + Wrist
+     * pain): it always used the first selected protocol. The question screen now reports which protocol the
+     * question on screen belongs to.
+     *
+     * @param protocol the protocol, the common Associated symptoms section, or a common question
+     */
+    public void showProtocolInTitle(Node protocol) {
+        if (protocol == null) return;
+        String name = protocol.findDisplay();
+        if (Node.ASSOCIATE_SYMPTOMS.equalsIgnoreCase(protocol.getText())) {
+            name = getString(R.string.associated_symptoms_header_visit_creation);
+        } else if (VisitUtils.isCommonQuestion(protocol)) {
+            name = "";
+        } else if (mSelectedComplainList != null) {
+            // the same name the user picked it by, as for the first protocol
+            for (ReasonData reason : mSelectedComplainList) {
+                if (reason.getReasonName() != null && reason.getReasonName().equalsIgnoreCase(protocol.getText())
+                        && reason.getReasonNameLocalized() != null) {
+                    name = reason.getReasonNameLocalized();
+                    break;
+                }
+            }
+        }
+        mProtocolNameInTitle = name;
+        setTitle(STEP_3_VISIT_REASON_QUESTION);
+    }
 
     private AgeLimit getPatientAge() {
         return patientAge != null ? patientAge : AgeLimit.fromYearMonthFloat(float_ageYear_Month);

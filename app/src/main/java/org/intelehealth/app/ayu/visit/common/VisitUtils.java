@@ -10,7 +10,9 @@ import org.intelehealth.app.utilities.CustomLog;
 
 import java.text.DecimalFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 public class VisitUtils {
 
@@ -215,6 +217,114 @@ AB NEGATIVE = 1231*/
             // No options left: the symptom is answered with the app's own Yes / No only
             symptom.setOptionsList(new ArrayList<>());
         }
+    }
+
+    // The closing questions the protocols share, in the order they are asked after "Associated symptoms". Each
+    // row lists the names the protocols use for one question.
+    private static final String[][] COMMON_QUESTION_NAMES = {
+            {"other associated symptoms", "any other associated symptoms", "any associated symptoms", "do you have any other symptoms"},
+            {"any treatment sought", "have you taken any treatment (including self-medication or home remedies) or seen any health provider for this problem"},
+            {"additional information"}};
+
+    /**
+     * @return the place of a common question among the common questions (0, 1, 2), or -1 for a question of
+     * the protocol itself
+     */
+    private static int getCommonQuestionOrder(Node question) {
+        if (question == null || question.getText() == null) return -1;
+        String name = question.getText().replaceAll("[*?]", "").trim().replaceAll("\\s+", " ").toLowerCase(Locale.ENGLISH);
+        for (int i = 0; i < COMMON_QUESTION_NAMES.length; i++) {
+            if (Arrays.asList(COMMON_QUESTION_NAMES[i]).contains(name)) return i;
+        }
+        return -1;
+    }
+
+    public static boolean isCommonQuestion(Node question) {
+        return getCommonQuestionOrder(question) >= 0;
+    }
+
+    public static boolean hasCommonQuestion(Node protocol) {
+        if (protocol == null || protocol.getOptionsList() == null) return false;
+        for (Node question : protocol.getOptionsList()) if (isCommonQuestion(question)) return true;
+        return false;
+    }
+
+    /**
+     * Fix for the common questions asked once per protocol when several are selected: "Other associated
+     * symptoms", "Any treatment sought" and "Additional information" are taken out of every protocol and
+     * asked once, after the questions of all the protocols and after "Associated symptoms". They are kept at
+     * the end of the last protocol, so the saved visit reason keeps its format. The symptoms of all the
+     * protocols' "Other associated symptoms" are joined into one list, without those "Associated symptoms"
+     * already asks. With one protocol nothing changes.
+     *
+     * @param protocols         the selected protocols, without the common Associated symptoms section
+     * @param associateSymptoms the common Associated symptoms section, or null when there is none
+     */
+    public static void moveCommonQuestionsToEnd(List<Node> protocols, Node associateSymptoms) {
+        if (protocols == null || protocols.size() < 2) return;
+        Node[] commonQuestions = new Node[COMMON_QUESTION_NAMES.length];
+        for (Node protocol : protocols) {
+            List<Node> ownQuestions = new ArrayList<>();
+            for (Node question : protocol.getOptionsList()) if (!isCommonQuestion(question)) ownQuestions.add(question);
+            // the question screen needs at least one question per protocol
+            if (ownQuestions.isEmpty()) continue;
+            for (Node question : protocol.getOptionsList()) {
+                int order = getCommonQuestionOrder(question);
+                if (order < 0) continue;
+                if (commonQuestions[order] == null) commonQuestions[order] = question;
+                else {
+                    if (question.isRequired()) commonQuestions[order].setRequired(true);
+                    if (order == 0) joinAnswers(commonQuestions[order], question);
+                }
+            }
+            protocol.setOptionsList(ownQuestions);
+            // "Associated symptoms" is no longer one of this protocol's numbered questions
+            protocol.setAssociateSymptomsQuestionNumber(0);
+        }
+        if (commonQuestions[0] != null) removeAnswersAskedIn(associateSymptoms, commonQuestions[0]);
+
+        Node lastProtocol = protocols.get(protocols.size() - 1);
+        boolean hasAssociateSymptoms = associateSymptoms != null && associateSymptoms.getOptionsList() != null
+                && !associateSymptoms.getOptionsList().isEmpty();
+        if (hasAssociateSymptoms && !hasCommonQuestion(lastProtocol)) {
+            lastProtocol.setAssociateSymptomsQuestionNumber(lastProtocol.getOptionsList().size() + 1);
+        }
+        for (Node question : commonQuestions) {
+            if (question != null) lastProtocol.getOptionsList().add(question);
+        }
+    }
+
+    /** Adds the answers of the other question that this one does not have; "Other" and "None" stay last. */
+    private static void joinAnswers(Node question, Node other) {
+        List<Node> answers = new ArrayList<>(question.getOptionsList());
+        for (Node answer : other.getOptionsList()) {
+            if (findAnswer(answers, answer) == null) answers.add(answer);
+        }
+        List<Node> last = new ArrayList<>();
+        for (String name : new String[]{"other", "none"}) {
+            for (Node answer : answers) if (answerName(answer).equals(name)) last.add(answer);
+        }
+        answers.removeAll(last);
+        answers.addAll(last);
+        question.setOptionsList(answers);
+        question.setMultiChoice(true);
+    }
+
+    private static void removeAnswersAskedIn(Node associateSymptoms, Node question) {
+        if (associateSymptoms == null || associateSymptoms.getOptionsList() == null) return;
+        question.getOptionsList().removeIf(answer -> !answerName(answer).equals("other") && !answerName(answer).equals("none")
+                && (answer.getOptionsList() == null || answer.getOptionsList().isEmpty())
+                && findAnswer(associateSymptoms.getOptionsList(), answer) != null);
+    }
+
+    private static Node findAnswer(List<Node> answers, Node target) {
+        for (Node answer : answers) if (answerName(answer).equals(answerName(target))) return answer;
+        return null;
+    }
+
+    private static String answerName(Node answer) {
+        String name = answer.getText() == null ? "" : answer.getText().trim().replaceAll("\\s+", " ").toLowerCase(Locale.ENGLISH);
+        return name.equals("others") ? "other" : name;
     }
 
     /**
